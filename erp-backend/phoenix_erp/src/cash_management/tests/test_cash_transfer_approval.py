@@ -72,7 +72,7 @@ class CashTransferRoutesTests(TestCase):
     def test_frontend_workflow_routes_exist(self):
         for name in ('submit', 'approve', 'reject', 'post-to-gl'):
             try:
-                url = reverse(f'cash-transfer-{name}', kwargs={'pk': 1})
+                url = reverse(f'cash_management:cash-transfer-{name}', kwargs={'pk': 1})
             except NoReverseMatch:
                 self.fail(f'no route for cash transfer {name}')
             self.assertTrue(url.endswith(
