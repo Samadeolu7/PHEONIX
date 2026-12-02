@@ -257,6 +257,16 @@ class BankTransferApprovalPermissionTests(TestCase):
         self.assertIsNotNone(result)
         self.assertEqual(result.status_code, status.HTTP_403_FORBIDDEN)
 
+    def test_bank_to_cashier_matrix_grant_may_approve_without_role(self):
+        """A can_approve grant on banks:bank-transfers in the roles &
+        permissions matrix is enough on its own — no supervisor/manager role
+        name needed — so admins manage bank-to-cashier approval there too."""
+        transfer = BankTransfer(source_type='bank', destination_type='cashier')
+        with patch('permissions.services.PermissionResolver.resolve') as mock_resolve:
+            mock_resolve.return_value = SimpleNamespace(can_approve=True)
+            result = self.viewset._check_approval_permission(_request(self.outsider), transfer)
+        self.assertIsNone(result)
+
     def test_second_approve_skips_bank_to_cashier_branch(self):
         """allow_bank_to_cashier=False (used by second_approve()) must fall
         through to the bank-to-bank PermissionResolver check instead of the

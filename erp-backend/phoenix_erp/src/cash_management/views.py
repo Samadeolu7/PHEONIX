@@ -412,13 +412,70 @@ class CashReconciliationViewSet(viewsets.ModelViewSet):
         return Response(result_serializer.data)
 
 
+def check_cash_transfer_approval(user, transfer) -> str | None:
+    """Return an error message if ``user`` may not approve / reject / post
+    ``transfer``, or None if they may.
+
+    Driven entirely by the roles & permissions matrix: the user needs
+    ``can_approve`` on cash-management:cash-transfers (RolePermissionPolicy or
+    a user override), within their ``approval_limit`` if one is set. So an
+    admin decides who approves (supervisor, branch manager, director ...) on
+    the Permission Setup page — no role names are hard-coded here.
+
+    Maker-checker: whoever created or submitted the transfer can never sign it
+    off themselves.
+    """
+    from permissions.services import PermissionResolver
+
+    if user.id and user.id in {transfer.created_by_id, transfer.submitted_by_id}:
+        return 'You cannot approve or reject a transfer you initiated.'
+
+    if getattr(user, 'is_superuser', False) or PermissionResolver._is_wildcard(user):
+        return None
+
+    eff = PermissionResolver.resolve(
+        user, module=CashTransferViewSet.permission_module,
+        page=CashTransferViewSet.permission_page, action='approve',
+    )
+    if not eff.can_approve:
+        return ('You do not have approval permission for cash transfers. '
+                'Ask an administrator to grant "Approve" on Cash Transfers '
+                'in the roles & permissions matrix.')
+    if eff.approval_limit is not None and transfer.amount > Decimal(str(eff.approval_limit)):
+        return (f'Amount {transfer.amount} exceeds your approval limit of '
+                f'{eff.approval_limit}.')
+    return None
+
+
 class CashTransferViewSet(viewsets.ModelViewSet):
+    """Cashier → bank cash transfers.
+
+    Access follows the roles & permissions matrix (cash-management:
+    cash-transfers): can_view to list, can_create to raise and submit, and
+    can_approve (plus approval limit) to approve, reject and post — see
+    check_cash_transfer_approval().
+    """
     permission_module = 'cash-management'
     permission_page = 'cash-transfers'
     queryset = CashTransfer.objects.all()
     serializer_class = CashTransferSerializer
     permission_classes = [permissions.IsAuthenticated]
-    
+
+    # Actions whose authority is checked per transfer by
+    # check_cash_transfer_approval() instead of the generic matrix flag for
+    # their HTTP method (e.g. 'post' would otherwise only need can_create).
+    _APPROVAL_ACTIONS = ('approve', 'reject', 'post_to_gl', 'execute_action')
+
+    def get_permissions(self):
+        perms = super().get_permissions()
+        if self.action not in self._APPROVAL_ACTIONS:
+            try:
+                from permissions.permission_classes import HasActionPermission
+                perms.append(HasActionPermission())
+            except ImportError:
+                pass
+        return perms
+
     def get_queryset(self):
         queryset = super().get_queryset()
 
@@ -455,24 +512,29 @@ class CashTransferViewSet(viewsets.ModelViewSet):
             bank_deposit_slip=serializer.validated_data.get('bank_deposit_slip', ''),
             notes=serializer.validated_data.get('notes', '')
         )
-        
+        serializer.instance = transfer
         return transfer
-    
-    @action(detail=True, methods=['post'])
-    def execute_action(self, request, pk=None):
-        transfer = self.get_object()
-        
-        serializer = CashTransferActionSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        
-        action_type = serializer.validated_data['action']
-        notes = serializer.validated_data.get('notes', '')
-        
+
+    # ── Workflow ──────────────────────────────────────────────────────────
+
+    def _respond(self, transfer, message):
+        transfer.refresh_from_db()
+        return Response({
+            'message': message,
+            'transfer': CashTransferSerializer(transfer, context=self.get_serializer_context()).data,
+        })
+
+    def _do(self, request, transfer, action_type, notes=''):
+        """Run one workflow step; returns a Response."""
+        if action_type in ('approve', 'reject', 'post'):
+            error = check_cash_transfer_approval(request.user, transfer)
+            if error:
+                return Response({'error': error}, status=status.HTTP_403_FORBIDDEN)
+
         try:
             if action_type == 'submit':
                 transfer.submit(request.user)
                 message = 'Transfer submitted for approval'
-            
             elif action_type == 'approve':
                 result = transfer.approve(request.user, notes)
                 if result == 'first_approval':
@@ -481,29 +543,61 @@ class CashTransferViewSet(viewsets.ModelViewSet):
                     message = 'Second approval recorded and transfer posted to GL'
                 else:
                     message = 'Transfer approved and posted to GL'
-            
             elif action_type == 'reject':
+                if not (notes or '').strip():
+                    return Response({'error': 'Rejection reason is required.'},
+                                    status=status.HTTP_400_BAD_REQUEST)
                 transfer.reject(request.user, notes)
                 message = 'Transfer rejected'
-            
+            elif action_type == 'post':
+                transfer.post(request.user)
+                message = 'Transfer posted to GL'
             else:
-                return Response(
-                    {'error': 'Invalid action'},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-            
-            result_serializer = CashTransferSerializer(transfer)
-            return Response({
-                'message': message,
-                'transfer': result_serializer.data
-            })
-        
+                return Response({'error': 'Invalid action'}, status=status.HTTP_400_BAD_REQUEST)
         except Exception as e:
-            logger.error(f"Error executing transfer action: {e}")
-            return Response(
-                {'error': str(e)},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+            logger.error(f"Error executing cash transfer {action_type}: {e}")
+            return Response({'error': _error_message(e)}, status=status.HTTP_400_BAD_REQUEST)
+
+        logger.info(f"Cash transfer {transfer.transfer_number} {action_type} by {request.user}")
+        return self._respond(transfer, message)
+
+    @action(detail=True, methods=['post'])
+    def submit(self, request, pk=None):
+        return self._do(request, self.get_object(), 'submit')
+
+    @action(detail=True, methods=['post'])
+    def approve(self, request, pk=None):
+        notes = request.data.get('approval_notes') or request.data.get('notes') or ''
+        return self._do(request, self.get_object(), 'approve', notes)
+
+    @action(detail=True, methods=['post'])
+    def reject(self, request, pk=None):
+        reason = (request.data.get('rejection_reason') or request.data.get('reason')
+                  or request.data.get('notes') or '')
+        return self._do(request, self.get_object(), 'reject', reason)
+
+    @action(detail=True, methods=['post'], url_path='post')
+    def post_to_gl(self, request, pk=None):
+        return self._do(request, self.get_object(), 'post')
+
+    @action(detail=True, methods=['post'])
+    def execute_action(self, request, pk=None):
+        serializer = CashTransferActionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        action_type = serializer.validated_data['action']
+        transfer = self.get_object()
+        if action_type == 'submit':
+            # Submitting is the maker's step: same matrix flag as raising one.
+            from permissions.services import PermissionResolver
+            user = request.user
+            if not (user.is_superuser or PermissionResolver._is_wildcard(user)):
+                eff = PermissionResolver.resolve(
+                    user, module=self.permission_module, page=self.permission_page, action='submit',
+                )
+                if not eff.can_create:
+                    return Response({'error': 'You do not have permission to submit cash transfers.'},
+                                    status=status.HTTP_403_FORBIDDEN)
+        return self._do(request, transfer, action_type, serializer.validated_data.get('notes', ''))
 
 
 class BankReconciliationViewSet(ScopedModelViewSet):

@@ -441,7 +441,8 @@ class BankTransferSerializer(TenantModelSerializer):
             return False
 
         if obj.source_type == 'bank' and obj.destination_type == 'cashier':
-            return BankTransfer.can_user_manage_bank_to_cashier(user)
+            return (BankTransfer.can_user_manage_bank_to_cashier(user)
+                    or _bank_transfer_approve_grant(user))
         if obj.source_type == 'bank':
             return _bank_transfer_approve_grant(user)
         if obj.destination_type == 'cashier':
