@@ -38,11 +38,13 @@ import {
   ChevronUp,
   Eye,
   EyeOff,
+  AlertTriangle,
   Wrench,
 } from 'lucide-react';
 import {
   loanService,
   LoanAccount,
+  UncollectedFee,
   LoanGuarantor,
   LoanRepaymentSchedule,
   LoanTransactionRow,
@@ -1502,6 +1504,77 @@ function AddGuarantorModal({ loanId, onClose, onSuccess }: AddGuarantorModalProp
 
 // ── Page ───────────────────────────────────────────────────────────────────
 
+// ─── Uncollected fees ────────────────────────────────────────────────────────
+// Approval/disbursement fees are posted after the loan action succeeds; if that
+// posting fails (e.g. the person disbursing has no till in the client's branch)
+// the loan still goes ahead. List those fees so they can be collected.
+
+const FEE_TRIGGER_LABEL: Record<UncollectedFee['posting_trigger'], string> = {
+  registration: 'at registration',
+  approval: 'at approval',
+  disbursement: 'at disbursement',
+};
+
+function UncollectedFeesBanner({ loan, onCollected }: { loan: LoanAccount; onCollected: () => void }) {
+  const fees = loan.uncollected_fees ?? [];
+  const [busyTrigger, setBusyTrigger] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const triggers = Array.from(new Set(fees.map((f) => f.posting_trigger)));
+
+  async function collect(trigger: UncollectedFee['posting_trigger']) {
+    const list = fees.filter((f) => f.posting_trigger === trigger);
+    const total = list.reduce((sum, f) => sum + Number(f.amount), 0);
+    const viaTill = list.some((f) => f.debit_destination !== 'savings');
+    const msg = viaTill
+      ? `Collect ₦${fmt(total)} in fees ${FEE_TRIGGER_LABEL[trigger]} from the client? The cash goes into your till.`
+      : `Debit ₦${fmt(total)} in fees ${FEE_TRIGGER_LABEL[trigger]} from the client's savings?`;
+    if (!window.confirm(msg)) return;
+    setBusyTrigger(trigger);
+    setError(null);
+    try {
+      await loanService.collectLoanFees(loan.id, trigger);
+      toast.success('Fees collected.');
+      onCollected();
+    } catch (e) {
+      setError(extractApiError(e, 'Could not collect the fees.'));
+    } finally {
+      setBusyTrigger(null);
+    }
+  }
+
+  return (
+    <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+      <div className="flex items-start gap-2">
+        <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+        <div className="flex-1 space-y-2">
+          <p className="font-semibold">Fees not collected</p>
+          <ul className="space-y-0.5">
+            {fees.map((f) => (
+              <li key={f.id}>
+                {f.name} — ₦{fmt(f.amount)} <span className="text-amber-700">({FEE_TRIGGER_LABEL[f.posting_trigger]})</span>
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap gap-2">
+            {triggers.map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => collect(t)}
+                disabled={busyTrigger !== null}
+                className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-50"
+              >
+                {busyTrigger === t ? 'Collecting…' : `Collect fees ${FEE_TRIGGER_LABEL[t]}`}
+              </button>
+            ))}
+          </div>
+          {error && <p className="text-xs text-red-700">{error}</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function LoanAccountDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -1619,10 +1692,17 @@ export default function LoanAccountDetailPage() {
     toast.error(msg);
   }
 
+  function reportFeeWarnings(result: unknown) {
+    const warnings = (result as { warnings?: unknown })?.warnings;
+    if (Array.isArray(warnings)) {
+      warnings.forEach((w) => toast.warning(String(w), { duration: 15000 }));
+    }
+  }
+
   async function handleApprove() {
     if (!loan) return;
     if (!window.confirm('Approve this loan application?')) return;
-    approveLoanMutation.mutate(loan.id, { onError: reportApproveError });
+    approveLoanMutation.mutate(loan.id, { onSuccess: reportFeeWarnings, onError: reportApproveError });
   }
 
   function handleLiquidityOverride(reason: string) {
@@ -1630,9 +1710,10 @@ export default function LoanAccountDetailPage() {
     approveLoanMutation.mutate(
       { id: loan.id, overrideReason: reason },
       {
-        onSuccess: () => {
+        onSuccess: (result: unknown) => {
           setLiquidityGate(null);
           toast.success('Loan approved under director override. A different director must disburse it.');
+          reportFeeWarnings(result);
         },
         onError: (e: unknown) => {
           setLiquidityGate(null);
@@ -2015,6 +2096,11 @@ export default function LoanAccountDetailPage() {
             enabled={!!loan.branch}
             defaultExpanded
           />
+        )}
+
+        {/* Fees that should have been collected but were never posted */}
+        {(loan.uncollected_fees?.length ?? 0) > 0 && (
+          <UncollectedFeesBanner loan={loan} onCollected={() => refetchLoan()} />
         )}
 
         {/* Summary Grid */}

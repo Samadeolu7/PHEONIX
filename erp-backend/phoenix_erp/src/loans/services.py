@@ -393,6 +393,61 @@ def apply_loan_fees(
     return results
 
 
+def _fee_trigger_dates(loan_account: LoanAccount) -> dict:
+    """Date each fee trigger was reached for this loan (missing = not reached)."""
+    dates = {}
+    registered = loan_account.application_date or (
+        loan_account.created_at.date() if loan_account.created_at else None
+    )
+    if registered:
+        dates['registration'] = registered
+    if loan_account.approval_date:
+        dates['approval'] = loan_account.approval_date
+    disbursed = loan_account.original_disbursement_date or loan_account.disbursement_date
+    if disbursed:
+        dates['disbursement'] = disbursed
+    return dates
+
+
+def uncollected_loan_fees(loan_account: LoanAccount) -> list[dict]:
+    """
+    Fee lines this loan should already have paid but that were never posted.
+
+    Approval and disbursement fees are posted after the loan action itself
+    succeeds, and a failure there (e.g. no till for the staff member in the
+    client's branch) only comes back as a warning — so the loan goes ahead
+    without its fee. This lists those fees so staff can see and collect them.
+
+    Only fee lines that existed when their trigger was reached are counted, so
+    loans booked before a fee was configured are not flagged.
+    """
+    trigger_dates = _fee_trigger_dates(loan_account)
+    posted_ids = set(
+        loan_account.fee_applications.filter(posted=True).values_list('fee_config_id', flat=True)
+    )
+    loan_amount = loan_account.approved_amount or loan_account.requested_amount or Decimal('0')
+    result = []
+    for fee in loan_account.product.fee_lines.filter(is_active=True).order_by('order', 'name'):
+        if fee.pk in posted_ids:
+            continue
+        reached_on = trigger_dates.get(fee.posting_trigger)
+        if reached_on is None:
+            continue
+        if fee.created_at and fee.created_at.date() > reached_on:
+            continue
+        amount = fee.calculate(loan_amount)
+        if amount <= Decimal('0.00'):
+            continue
+        result.append({
+            'id': fee.pk,
+            'name': fee.name,
+            'amount': str(amount),
+            'posting_trigger': fee.posting_trigger,
+            'debit_destination': fee.debit_destination,
+        })
+    return result
+
+
 class DisbursementService:
     """Encapsulates the disbursement approval/rejection/execution workflow."""
 
