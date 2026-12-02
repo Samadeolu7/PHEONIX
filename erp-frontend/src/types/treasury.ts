@@ -130,6 +130,9 @@ export interface CashTransfer {
   posted_at?: string;
   posted_by?: number;
   journal_entry?: number;
+  /** Server-computed: may the current user approve / reject / post this
+   * transfer (roles & permissions matrix: Cash Transfers → Approve). */
+  can_approve?: boolean;
   created_at: string;
   updated_at: string;
 }

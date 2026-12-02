@@ -280,7 +280,7 @@ const CashTransferListPage: React.FC = () => {
                               Submit
                             </button>
                           )}
-                          {t.status === 'pending' && (
+                          {t.status === 'pending' && t.can_approve && (
                             <>
                               <button
                                 title="Approve transfer"
@@ -300,7 +300,10 @@ const CashTransferListPage: React.FC = () => {
                               </button>
                             </>
                           )}
-                          {t.status === 'approved' && (
+                          {(t.status === 'pending' || t.status === 'approved') && !t.can_approve && (
+                            <span className="text-xs text-gray-400">Awaiting approval</span>
+                          )}
+                          {t.status === 'approved' && t.can_approve && (
                             <button
                               title="Post to GL"
                               onClick={() => handlePost(t.id)}

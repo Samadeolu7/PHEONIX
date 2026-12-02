@@ -75,9 +75,13 @@ def check_transfer_approval_permission(transfer, user, *, allow_bank_to_cashier=
         # Bank-to-cashier: same role gate as initiating one (branch manager /
         # supervisor / director / admin) — see BankTransfer.can_user_manage_bank_to_cashier
         # for why this is a separate, looser gate than plain bank-to-bank.
-        if not BankTransfer.can_user_manage_bank_to_cashier(user):
-            return ('Only branch managers, supervisors, and directors can approve '
-                    'bank-to-cashier transfers')
+        # A can_approve grant on banks:bank-transfers in the roles &
+        # permissions matrix also qualifies, so admins can manage this from
+        # Permission Setup like every other transfer type.
+        if not (BankTransfer.can_user_manage_bank_to_cashier(user)
+                or _has_bank_transfer_approve_grant(user)):
+            return ('Only branch managers, supervisors, directors, or staff granted '
+                    'approval on Bank Transfers can approve bank-to-cashier transfers')
     elif transfer.source_type == 'bank':
         # Bank-to-bank transfers require director/admin approval — driven by
         # RolePermissionPolicy(module='banks', page='bank-transfers').can_approve.

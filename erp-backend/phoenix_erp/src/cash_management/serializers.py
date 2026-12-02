@@ -388,6 +388,7 @@ class CashTransferSerializer(serializers.ModelSerializer):
     submitted_by_name = serializers.SerializerMethodField()
     approved_by_name = serializers.SerializerMethodField()
     status_display = serializers.CharField(source='get_status_display', read_only=True)
+    can_approve = serializers.SerializerMethodField()
     
     class Meta:
         model = CashTransfer
@@ -401,7 +402,7 @@ class CashTransferSerializer(serializers.ModelSerializer):
             'approved_at', 'approved_by', 'approved_by_name',
             'approval_notes', 'rejection_reason',
             'posted_at', 'posted_by', 'journal_entry',
-            'notes', 'created_at', 'updated_at'
+            'notes', 'can_approve', 'created_at', 'updated_at'
         ]
         read_only_fields = [
             'id', 'transfer_number', 'status',
@@ -422,6 +423,22 @@ class CashTransferSerializer(serializers.ModelSerializer):
     
     def get_approved_by_name(self, obj):
         return obj.approved_by.get_full_name() if obj.approved_by else None
+
+    def get_can_approve(self, obj):
+        """Whether the requesting user may approve / reject / post this
+        transfer right now — the same check the endpoints enforce
+        (cash_management.views.check_cash_transfer_approval), so the buttons
+        shown never disagree with what the server accepts."""
+        request = self.context.get('request')
+        user = getattr(request, 'user', None) if request else None
+        if not user or not getattr(user, 'is_authenticated', False):
+            return False
+        if obj.status not in ('pending', 'approved'):
+            return False
+        if obj.status == 'pending' and obj.approved_by_id == user.id:
+            return False  # already gave the first of two approvals
+        from .views import check_cash_transfer_approval
+        return check_cash_transfer_approval(user, obj) is None
 
 
 class CashTransferActionSerializer(serializers.Serializer):
