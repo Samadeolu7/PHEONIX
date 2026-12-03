@@ -33,6 +33,7 @@ export default function UncollectedLoanFeesPage() {
     queryFn: () => loanService.listUncollectedFees(),
   });
   const [busy, setBusy] = useState<number | null>(null);
+  const [bulk, setBulk] = useState<{ done: number; total: number } | null>(null);
   const [errors, setErrors] = useState<Record<number, string>>({});
   const [search, setSearch] = useState('');
 
@@ -44,22 +45,54 @@ export default function UncollectedLoanFeesPage() {
 
   const grandTotal = filtered.reduce((sum, r) => sum + Number(r.total), 0);
 
-  async function collect(row: UncollectedFeesRow) {
+  /** Post every trigger's fees for one loan. Returns an error message, or '' on success. */
+  async function collectRow(row: UncollectedFeesRow): Promise<string> {
     const triggers = Array.from(new Set(row.fees.map((f) => f.posting_trigger)));
-    if (!window.confirm(`Collect ₦${fmt(row.total)} in fees for ${row.loan_number} (${row.client_name}) from savings?`)) return;
-    setBusy(row.id);
-    setErrors((prev) => ({ ...prev, [row.id]: '' }));
     try {
       for (const t of triggers) {
         await loanService.collectLoanFees(row.id, t);
       }
-      toast.success(`Fees collected for ${row.loan_number}.`);
+      return '';
     } catch (e) {
-      setErrors((prev) => ({ ...prev, [row.id]: apiError(e, 'Could not collect the fees.') }));
-    } finally {
-      setBusy(null);
-      refetch();
+      return apiError(e, 'Could not collect the fees.');
     }
+  }
+
+  async function collect(row: UncollectedFeesRow) {
+    if (!window.confirm(`Collect ₦${fmt(row.total)} in fees for ${row.loan_number} (${row.client_name}) from savings?`)) return;
+    setBusy(row.id);
+    setErrors((prev) => ({ ...prev, [row.id]: '' }));
+    const err = await collectRow(row);
+    setErrors((prev) => ({ ...prev, [row.id]: err }));
+    if (!err) toast.success(`Fees collected for ${row.loan_number}.`);
+    setBusy(null);
+    refetch();
+  }
+
+  // Loans one at a time, so one client's short savings doesn't stop the rest.
+  async function collectAll() {
+    const list = filtered;
+    if (list.length === 0) return;
+    if (!window.confirm(
+      `Collect ₦${fmt(grandTotal)} in fees for ${list.length} loan${list.length === 1 ? '' : 's'} from the clients' savings?\n\n` +
+      'Loans whose savings can\'t cover their fees are skipped and marked with the reason.'
+    )) return;
+    setBulk({ done: 0, total: list.length });
+    let ok = 0;
+    const failed: Record<number, string> = {};
+    for (const [i, row] of list.entries()) {
+      setBusy(row.id);
+      const err = await collectRow(row);
+      if (err) failed[row.id] = err; else ok += 1;
+      setBulk({ done: i + 1, total: list.length });
+    }
+    setBusy(null);
+    setBulk(null);
+    setErrors(failed);
+    const nFailed = Object.keys(failed).length;
+    if (nFailed === 0) toast.success(`Fees collected for all ${ok} loan${ok === 1 ? '' : 's'}.`);
+    else toast.warning(`Collected for ${ok} loan${ok === 1 ? '' : 's'}; ${nFailed} could not be collected — see the reasons in the list.`, { duration: 15000 });
+    refetch();
   }
 
   return (
@@ -91,6 +124,18 @@ export default function UncollectedLoanFeesPage() {
         <span className="text-sm text-gray-600">
           {filtered.length} loan{filtered.length === 1 ? '' : 's'} · ₦{fmt(grandTotal)} uncollected
         </span>
+        {filtered.length > 0 && (
+          <button
+            type="button"
+            onClick={collectAll}
+            disabled={busy !== null || bulk !== null}
+            className="ml-auto rounded-lg bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-700 disabled:opacity-50"
+          >
+            {bulk
+              ? `Collecting… ${bulk.done}/${bulk.total}`
+              : `Collect all ${filtered.length === rows.length ? '' : 'shown '}(${filtered.length}) from savings`}
+          </button>
+        )}
       </div>
 
       {isLoading && <p className="text-sm text-gray-500">Loading…</p>}
@@ -147,7 +192,7 @@ export default function UncollectedLoanFeesPage() {
                       <button
                         type="button"
                         onClick={() => collect(r)}
-                        disabled={busy !== null}
+                        disabled={busy !== null || bulk !== null}
                         className="whitespace-nowrap rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-50"
                       >
                         {busy === r.id ? 'Collecting…' : 'Collect from savings'}
