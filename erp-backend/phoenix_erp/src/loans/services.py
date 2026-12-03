@@ -198,6 +198,104 @@ def create_loan_account_shell(client, product, user, branch, tenant):
     return loan_number, gl_account
 
 
+# Fees due at these triggers are always debited from the client's savings.
+SAVINGS_ONLY_TRIGGERS = ('approval', 'disbursement')
+
+
+def _withdrawable(savings_account) -> Decimal:
+    return savings_account.available_balance - (savings_account.minimum_balance or Decimal('0'))
+
+
+def _fee_savings_candidates(client, fee) -> list:
+    """Client's usable savings accounts, fee's default product first, then largest balance."""
+    from savings.models import SavingsAccount
+
+    accounts = list(
+        SavingsAccount.objects
+        .filter(client=client, status__in=_REQUIREMENT_COUNTABLE_STATUSES)
+        .select_related('account', 'product')
+    )
+    default = fee.default_savings_product
+
+    def rank(acct):
+        preferred = bool(
+            default and acct.product.code == default.code
+            and acct.product.product_type == default.product_type
+        )
+        return (0 if preferred else 1, -_withdrawable(acct))
+
+    return sorted(accounts, key=rank)
+
+
+def _savings_account_for_fee(client, fee, amount: Decimal, savings_account_id=None):
+    """
+    Pick the savings account to debit ``amount`` for ``fee``: the one asked
+    for, else the fee's default savings product, else whichever account can
+    cover it. Raises ValidationError when no account holds enough.
+    """
+    candidates = _fee_savings_candidates(client, fee)
+    if savings_account_id:
+        chosen = [a for a in candidates if str(a.pk) == str(savings_account_id)]
+        candidates = chosen + [a for a in candidates if a not in chosen]
+    if not candidates:
+        raise ValidationError(
+            f"Fee '{fee.name}' (₦{amount:,.2f}) is taken from savings, but "
+            f"{client.full_name} has no active savings account."
+        )
+    for acct in candidates:
+        if _withdrawable(acct) >= amount:
+            return acct
+    best = max(candidates, key=_withdrawable)
+    raise ValidationError(
+        f"Insufficient savings for fee '{fee.name}': needs ₦{amount:,.2f}, "
+        f"{client.full_name}'s savings can cover ₦{max(_withdrawable(best), Decimal('0')):,.2f} "
+        f"({best.account_number}). Deposit into savings first."
+    )
+
+
+def check_loan_fees_collectable(loan_account: LoanAccount, trigger: str) -> None:
+    """
+    Raise ValidationError (listing every problem) if the fees due at
+    ``trigger`` can't be taken from the client's savings. Call before
+    approving/disbursing so the action is refused rather than going ahead
+    without its fees.
+    """
+    if trigger not in SAVINGS_ONLY_TRIGGERS:
+        return
+    posted = set(
+        loan_account.fee_applications.filter(posted=True).values_list('fee_config_id', flat=True)
+    )
+    loan_amount = loan_account.approved_amount or loan_account.requested_amount or Decimal('0')
+    client = loan_account.client
+    remaining = {}  # savings pk -> withdrawable left after earlier fees
+    errors = []
+    total = Decimal('0')
+    for fee in loan_account.product.fee_lines.filter(
+        posting_trigger=trigger, is_active=True,
+    ).select_related('default_savings_product'):
+        if fee.pk in posted:
+            continue
+        amount = fee.calculate(loan_amount)
+        if amount <= 0:
+            continue
+        total += amount
+        candidates = _fee_savings_candidates(client, fee)
+        for acct in candidates:
+            remaining.setdefault(acct.pk, _withdrawable(acct))
+        pick = next((a for a in candidates if remaining[a.pk] >= amount), None)
+        if pick is None:
+            errors.append(f"{fee.name} ₦{amount:,.2f}")
+        else:
+            remaining[pick.pk] -= amount
+    if errors:
+        available = sum((max(v, Decimal('0')) for v in remaining.values()), Decimal('0'))
+        raise ValidationError(
+            f"{client.full_name}'s savings can't cover the {trigger} fees "
+            f"(total ₦{total:,.2f}; savings available ₦{available:,.2f}). "
+            f"Not covered: {', '.join(errors)}. Deposit into the client's savings first."
+        )
+
+
 @db_transaction.atomic
 def apply_loan_fees(
     loan_account: LoanAccount,
@@ -272,7 +370,13 @@ def apply_loan_fees(
         fee_route = fee_routing.get(fee.pk) or {}
         destination = fee.debit_destination
 
-        if destination == 'user_choice':
+        if trigger in SAVINGS_ONLY_TRIGGERS:
+            # Fees due at approval/disbursement are taken from the client's
+            # savings: the approver/disburser isn't receiving cash at a till,
+            # and a till lookup failing here used to let the loan go ahead
+            # with its fees silently skipped (LN-20261126-2B9F99).
+            destination = 'savings'
+        elif destination == 'user_choice':
             # Take the user's explicit choice; default to cashier if not provided
             destination = fee_route.get('destination', 'cashier')
 
@@ -281,50 +385,9 @@ def apply_loan_fees(
         savings_record: Optional[SavingsAccount] = None
 
         if destination == 'savings':
-            # Find the target savings account for this client
-            savings_account_id = fee_route.get('savings_account_id')
-            if savings_account_id:
-                savings_record = (
-                    SavingsAccount.objects
-                    .filter(pk=savings_account_id, client=client,
-                            status__in=_REQUIREMENT_COUNTABLE_STATUSES)
-                    .select_related('account')
-                    .first()
-                )
-            if not savings_record and fee.default_savings_product_id:
-                # Fall back to the configured default savings product
-                savings_record = (
-                    SavingsAccount.objects
-                    .filter(
-                        client=client,
-                        product__code=fee.default_savings_product.code,
-                        product__product_type=fee.default_savings_product.product_type,
-                        status__in=_REQUIREMENT_COUNTABLE_STATUSES,
-                    )
-                    .select_related('account')
-                    .first()
-                )
-            if not savings_record:
-                # Last resort: first active savings account for this client
-                savings_record = (
-                    SavingsAccount.objects
-                    .filter(client=client, status__in=_REQUIREMENT_COUNTABLE_STATUSES)
-                    .select_related('account')
-                    .order_by('opened_on')
-                    .first()
-                )
-            if not savings_record:
-                raise ValidationError(
-                    f"Fee '{fee.name}' is configured to debit savings, but client "
-                    f"{client.full_name} has no active savings account."
-                )
-            available = savings_record.available_balance
-            if available < amount:
-                raise ValidationError(
-                    f"Insufficient savings balance for fee '{fee.name}': "
-                    f"required ₦{amount:,.2f}, available ₦{available:,.2f} "
-                    f"in {savings_record.account_number}."
-                )
+            savings_record = _savings_account_for_fee(
+                client, fee, amount, fee_route.get('savings_account_id'),
+            )
             debit_account = savings_record.account
         else:
             # destination == 'cashier'
@@ -413,21 +476,28 @@ def uncollected_loan_fees(loan_account: LoanAccount) -> list[dict]:
     """
     Fee lines this loan should already have paid but that were never posted.
 
-    Approval and disbursement fees are posted after the loan action itself
-    succeeds, and a failure there (e.g. no till for the staff member in the
-    client's branch) only comes back as a warning — so the loan goes ahead
-    without its fee. This lists those fees so staff can see and collect them.
+    Before approval/disbursement fees were posted in the same step as the
+    loan action, a failure there (e.g. no till for the approver in the
+    client's branch) only came back as a warning, so loans went ahead without
+    their fees. This lists those fees so staff can see and collect them.
 
     Only fee lines that existed when their trigger was reached are counted, so
-    loans booked before a fee was configured are not flagged.
+    loans booked before a fee was configured are not flagged. Uses .all() so a
+    caller can prefetch ``fee_applications`` and ``product__fee_lines``.
     """
+    if loan_account.status in ('rejected', 'cancelled'):
+        return []
     trigger_dates = _fee_trigger_dates(loan_account)
-    posted_ids = set(
-        loan_account.fee_applications.filter(posted=True).values_list('fee_config_id', flat=True)
-    )
+    posted_ids = {
+        a.fee_config_id for a in loan_account.fee_applications.all() if a.posted
+    }
     loan_amount = loan_account.approved_amount or loan_account.requested_amount or Decimal('0')
+    fees = sorted(
+        (f for f in loan_account.product.fee_lines.all() if f.is_active),
+        key=lambda f: (f.order, f.name),
+    )
     result = []
-    for fee in loan_account.product.fee_lines.filter(is_active=True).order_by('order', 'name'):
+    for fee in fees:
         if fee.pk in posted_ids:
             continue
         reached_on = trigger_dates.get(fee.posting_trigger)
@@ -443,9 +513,62 @@ def uncollected_loan_fees(loan_account: LoanAccount) -> list[dict]:
             'name': fee.name,
             'amount': str(amount),
             'posting_trigger': fee.posting_trigger,
-            'debit_destination': fee.debit_destination,
+            'debit_destination': (
+                'savings' if fee.posting_trigger in SAVINGS_ONLY_TRIGGERS else fee.debit_destination
+            ),
         })
     return result
+
+
+def loans_with_uncollected_fees(queryset) -> list[dict]:
+    """Every loan in ``queryset`` with uncollected fees, with the client's usable savings."""
+    from django.db.models import Prefetch
+    from savings.models import SavingsAccount
+
+    loans = list(
+        queryset
+        .filter(product__fee_lines__is_active=True)
+        .exclude(status__in=('rejected', 'cancelled'))
+        .distinct()
+        .select_related('client', 'branch', 'product__product')
+        .prefetch_related('fee_applications', 'product__fee_lines')
+    )
+    rows = []
+    for loan in loans:
+        fees = uncollected_loan_fees(loan)
+        if fees:
+            rows.append((loan, fees))
+    if not rows:
+        return []
+
+    savings_by_client = {}
+    for acct in (
+        SavingsAccount.objects
+        .filter(client_id__in={loan.client_id for loan, _ in rows},
+                status__in=_REQUIREMENT_COUNTABLE_STATUSES)
+        .select_related('account')
+    ):
+        savings_by_client[acct.client_id] = (
+            savings_by_client.get(acct.client_id, Decimal('0')) + max(_withdrawable(acct), Decimal('0'))
+        )
+
+    out = []
+    for loan, fees in rows:
+        total = sum((Decimal(f['amount']) for f in fees), Decimal('0'))
+        out.append({
+            'id': loan.pk,
+            'loan_number': loan.loan_number,
+            'client_name': loan.client.full_name,
+            'branch_name': loan.branch.name if loan.branch_id else '',
+            'product_name': loan.product.product.name,
+            'status': loan.status,
+            'disbursement_date': loan.disbursement_date,
+            'fees': fees,
+            'total': str(total),
+            'savings_available': str(savings_by_client.get(loan.client_id, Decimal('0'))),
+        })
+    out.sort(key=lambda r: (r['disbursement_date'] is None, r['disbursement_date']), reverse=True)
+    return out
 
 
 class DisbursementService:

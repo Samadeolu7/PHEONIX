@@ -2260,6 +2260,17 @@ export const FEATURE_REGISTRY: FeatureCard[] = [
     isNew: true,
   },
   {
+    id: 'loans-mod-uncollected-fees',
+    title: '🧾 Uncollected Loan Fees',
+    description: 'Loans whose approval or disbursement fees were never charged — collect them from savings',
+    path: '/loans/uncollected-fees',
+    icon: AlertTriangle,
+    requiredPermission: 'loan-accounts-view',
+    moduleId: 'loans',
+    category: 'Reports',
+    isNew: true,
+  },
+  {
     id: 'loans-mod-defaulters',
     title: '⚠️ Defaulters Report',
     description: 'Clients in default — overdue balance, days past due, and assigned officer',
