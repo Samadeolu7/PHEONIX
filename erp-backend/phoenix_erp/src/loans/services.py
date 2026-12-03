@@ -106,42 +106,36 @@ def remap_fee_routing(fee_routing: dict, from_product, to_product) -> dict:
     return remapped
 
 
-def check_savings_requirement(client, loan_product, requested_amount: Decimal) -> None:
+def check_savings_requirement(client, loan_product, requested_amount: Decimal,
+                              less: Decimal = Decimal('0')) -> None:
     """
-    Hard-block check: raise ValidationError if the client does not hold enough
-    savings to satisfy any active requirement on the loan product.
-
-    Args:
-        client:           clients.Client instance.
-        loan_product:     loans.LoanProduct instance.
-        requested_amount: The loan amount being applied for.
-
-    Raises:
-        ValidationError: describing EVERY unsatisfied requirement, so the user
-                         sees all failures at once rather than one at a time.
+    Hard-block check: raise ValidationError (one message per unmet rule) if
+    the client doesn't hold the savings this loan product requires — its own
+    savings requirements, or the default 10% of the loan amount when it has
+    none. See loans/savings_requirement.py.
     """
-    requirements = loan_product.savings_requirements.filter(is_active=True).select_related(
-        'savings_product'
+    from .savings_requirement import check_savings_requirement as _check
+    _check(client, loan_product, requested_amount, less=less)
+
+
+def _posted_fee_ids(loan_account: LoanAccount) -> set:
+    """Fee lines already posted on this loan (unscoped: older rows have no tenant)."""
+    return set(
+        LoanFeeApplication._base_manager
+        .filter(loan_account=loan_account, posted=True, is_deleted=False)
+        .values_list('fee_config_id', flat=True)
     )
-    if not requirements.exists():
-        return
 
-    errors = []
-    for req in requirements:
-        current_balance = _client_savings_balance_for_product(client, req.savings_product)
-        minimum_required = req.required_amount(requested_amount)
 
-        if current_balance < minimum_required:
-            shortfall = minimum_required - current_balance
-            errors.append(
-                f"Insufficient {req.savings_product.name} balance: "
-                f"required ₦{minimum_required:,.2f}, "
-                f"available ₦{current_balance:,.2f} "
-                f"(short by ₦{shortfall:,.2f})."
-            )
-
-    if errors:
-        raise ValidationError(errors)
+def unposted_fee_total(loan_account: LoanAccount, trigger: str) -> Decimal:
+    """Total of this loan's active fees for ``trigger`` that haven't been posted yet."""
+    posted = _posted_fee_ids(loan_account)
+    loan_amount = loan_account.approved_amount or loan_account.requested_amount or Decimal('0')
+    total = Decimal('0')
+    for fee in loan_account.product.fee_lines.filter(posting_trigger=trigger, is_active=True):
+        if fee.pk not in posted:
+            total += max(fee.calculate(loan_amount), Decimal('0'))
+    return total
 
 
 def create_loan_account_shell(client, product, user, branch, tenant):
@@ -262,9 +256,7 @@ def check_loan_fees_collectable(loan_account: LoanAccount, trigger: str) -> None
     """
     if trigger not in SAVINGS_ONLY_TRIGGERS:
         return
-    posted = set(
-        loan_account.fee_applications.filter(posted=True).values_list('fee_config_id', flat=True)
-    )
+    posted = _posted_fee_ids(loan_account)
     loan_amount = loan_account.approved_amount or loan_account.requested_amount or Decimal('0')
     client = loan_account.client
     remaining = {}  # savings pk -> withdrawable left after earlier fees
@@ -361,7 +353,17 @@ def apply_loan_fees(
         defaults={'description': f'Loan Fees at {trigger.title()}'},
     )
 
+    already_posted = {
+        a.fee_config_id: a
+        for a in LoanFeeApplication._base_manager.filter(
+            loan_account=loan_account, posted=True, is_deleted=False,
+        )
+    }
     for fee in fee_lines:
+        if fee.pk in already_posted:
+            # Collected before — never charge it again.
+            results.append(already_posted[fee.pk])
+            continue
         amount = fee.calculate(loan_amount)
         if amount <= Decimal('0.00'):
             continue
@@ -398,7 +400,10 @@ def apply_loan_fees(
             debit_account = cashier_account
 
         # ── Upsert the application record ────────────────────────────────
-        app, created = LoanFeeApplication.objects.get_or_create(
+        # Unscoped lookup: older rows were saved with no tenant and are
+        # invisible to the tenant-scoped default manager, which made this
+        # create a second row and hit the unique (loan, fee) constraint.
+        app, created = LoanFeeApplication._base_manager.get_or_create(
             loan_account=loan_account,
             fee_config=fee,
             defaults={
@@ -407,11 +412,16 @@ def apply_loan_fees(
                 'savings_account_debited': savings_record,
                 'owner': loan_account.owner,
                 'branch': loan_account.branch,
+                'tenant': loan_account.tenant,
             },
         )
-        if not created and app.posted:
+        if not created and app.posted and not app.is_deleted:
             results.append(app)
             continue
+        if not created and app.is_deleted:
+            app.is_deleted = False
+            app.posted = False
+            app.save(update_fields=['is_deleted', 'posted', 'updated_at'])
         if not created:
             app.calculated_amount = amount
             app.debit_destination_used = destination
@@ -488,9 +498,12 @@ def uncollected_loan_fees(loan_account: LoanAccount) -> list[dict]:
     if loan_account.status in ('rejected', 'cancelled'):
         return []
     trigger_dates = _fee_trigger_dates(loan_account)
-    posted_ids = {
-        a.fee_config_id for a in loan_account.fee_applications.all() if a.posted
-    }
+    if 'fee_applications' in getattr(loan_account, '_prefetched_objects_cache', {}):
+        posted_ids = {
+            a.fee_config_id for a in loan_account.fee_applications.all() if a.posted and not a.is_deleted
+        }
+    else:
+        posted_ids = _posted_fee_ids(loan_account)
     loan_amount = loan_account.approved_amount or loan_account.requested_amount or Decimal('0')
     fees = sorted(
         (f for f in loan_account.product.fee_lines.all() if f.is_active),
@@ -531,7 +544,10 @@ def loans_with_uncollected_fees(queryset) -> list[dict]:
         .exclude(status__in=('rejected', 'cancelled'))
         .distinct()
         .select_related('client', 'branch', 'product__product')
-        .prefetch_related('fee_applications', 'product__fee_lines')
+        .prefetch_related(
+            Prefetch('fee_applications', queryset=LoanFeeApplication._base_manager.all()),
+            'product__fee_lines',
+        )
     )
     rows = []
     for loan in loans:

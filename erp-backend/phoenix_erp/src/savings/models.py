@@ -317,6 +317,10 @@ class SavingsAccount(TimeStampedModel, BranchScopedModel, SoftDeleteModel):
                 )
             raise ValidationError("Insufficient funds")
 
+        # Savings an open loan requires the client to keep can't be withdrawn.
+        from loans.savings_requirement import check_withdrawal_lien
+        check_withdrawal_lien(self, amount)
+
         from transactions.models import (
             Transaction as JournalEntry,
             TransactionEntry as JournalEntryLine,

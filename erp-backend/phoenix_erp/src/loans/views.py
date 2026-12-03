@@ -291,6 +291,41 @@ class LoanAccountViewSet(ScopedModelViewSet):
         from .services import loans_with_uncollected_fees
         return Response(loans_with_uncollected_fees(self.filter_queryset(self.get_queryset())))
 
+    @action(detail=False, methods=['get'], url_path='savings-shortfalls')
+    def savings_shortfalls(self, request):
+        """
+        Open loans whose client holds less savings than the loan requires, and
+        loan products (per branch) with no savings requirement set, which use
+        the default 10% of the loan amount.
+        """
+        from common.views import resolve_effective_branch
+        from .savings_requirement import savings_shortfalls, default_percent
+
+        loans = savings_shortfalls(self.filter_queryset(self.get_queryset()))
+
+        products = LoanProduct.objects.filter(is_deleted=False).select_related('product', 'branch')
+        branch = resolve_effective_branch(request)
+        if branch is not None:
+            products = products.filter(branch=branch)
+        elif getattr(request.user, 'tenant_id', None):
+            products = products.filter(branch__tenant_id=request.user.tenant_id)
+        products = products.exclude(
+            pk__in=LoanProductSavingsRequirement.objects.filter(is_active=True, is_deleted=False)
+            .values('loan_product_id')
+        )
+        return Response({
+            'default_percent': str(default_percent()),
+            'loans': loans,
+            'products_without_requirement': [
+                {
+                    'id': p.pk,
+                    'name': p.product.name,
+                    'branch_name': p.branch.name if p.branch_id else '',
+                }
+                for p in products.order_by('branch__name', 'product__name')
+            ],
+        })
+
     @action(detail=False, methods=['get'], url_path='defaulters')
     def defaulters(self, request):
         """
@@ -660,7 +695,11 @@ class LoanAccountViewSet(ScopedModelViewSet):
         # Approval fees come from the client's savings; refuse up front if they
         # can't be covered, rather than approving without them.
         from .services import check_loan_fees_collectable
+        from .savings_requirement import check_loan_savings
         try:
+            # The client must still hold the required savings (default 10% of
+            # the loan) after the approval fees come out of it.
+            check_loan_savings(loan, 'approval')
             check_loan_fees_collectable(loan, 'approval')
         except ValidationError as exc:
             return Response({'detail': ' '.join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
@@ -2387,6 +2426,8 @@ class LoanDisbursementViewSet(ScopedModelViewSet):
         try:
             # Disbursement fees come from the client's savings; the loan is
             # disbursed only if they post too.
+            from .savings_requirement import check_loan_savings
+            check_loan_savings(disbursement.loan, 'disbursement')
             check_loan_fees_collectable(disbursement.loan, 'disbursement')
             with _dbtx.atomic():
                 DisbursementService.execute(
@@ -2436,6 +2477,8 @@ class LoanDisbursementViewSet(ScopedModelViewSet):
         try:
             # Disbursement fees come from the client's savings; the loan is
             # disbursed only if they post too.
+            from .savings_requirement import check_loan_savings
+            check_loan_savings(disbursement.loan, 'disbursement')
             check_loan_fees_collectable(disbursement.loan, 'disbursement')
             with _dbtx.atomic():
                 # Loan approval IS the disbursement approval (3-person flow).

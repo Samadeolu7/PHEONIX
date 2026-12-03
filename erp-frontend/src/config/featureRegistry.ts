@@ -2260,6 +2260,17 @@ export const FEATURE_REGISTRY: FeatureCard[] = [
     isNew: true,
   },
   {
+    id: 'loans-mod-savings-shortfalls',
+    title: '🐷 Loan Savings Shortfalls',
+    description: 'Open loans whose client holds less savings than required (default 10% of the loan amount)',
+    path: '/loans/savings-shortfalls',
+    icon: AlertTriangle,
+    requiredPermission: 'loan-accounts-view',
+    moduleId: 'loans',
+    category: 'Reports',
+    isNew: true,
+  },
+  {
     id: 'loans-mod-uncollected-fees',
     title: '🧾 Uncollected Loan Fees',
     description: 'Loans whose approval or disbursement fees were never charged — collect them from savings',
