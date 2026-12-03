@@ -652,7 +652,7 @@ class LoanFeeApplicationSerializer(TenantModelSerializer):
         model = LoanFeeApplication
         fields = [
             'id', 'loan_account', 'fee_config', 'fee_name',
-            'gl_account_name', 'calculated_amount',
+            'gl_account_name', 'calculated_amount', 'amount_collected',
             'posted', 'posting_date', 'journal_entry',
             'owner', 'branch', 'created_at', 'updated_at',
         ]

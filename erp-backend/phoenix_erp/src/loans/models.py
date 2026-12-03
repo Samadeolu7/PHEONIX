@@ -3511,6 +3511,14 @@ class LoanFeeApplication(TimeStampedModel, BranchScopedModel, SoftDeleteModel):
         max_digits=18, decimal_places=2,
         help_text="Amount computed at the time the fee was applied.",
     )
+    amount_collected = models.DecimalField(
+        max_digits=18, decimal_places=2, default=Decimal('0.00'),
+        help_text=(
+            "How much of the fee has been collected so far. A fee the client's "
+            "savings couldn't cover is collected in parts from later deposits; "
+            "posted becomes True once this reaches calculated_amount."
+        ),
+    )
     posted = models.BooleanField(default=False)
     posting_date = models.DateField(null=True, blank=True)
     journal_entry = models.ForeignKey(

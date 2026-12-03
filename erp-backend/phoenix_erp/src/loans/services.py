@@ -197,7 +197,12 @@ SAVINGS_ONLY_TRIGGERS = ('approval', 'disbursement')
 
 
 def _withdrawable(savings_account) -> Decimal:
-    return savings_account.available_balance - (savings_account.minimum_balance or Decimal('0'))
+    """
+    What can be taken from savings for loan fees: the real balance above the
+    account's minimum. Overdraft is ignored — fees must never push savings
+    negative.
+    """
+    return savings_account.current_balance - (savings_account.minimum_balance or Decimal('0'))
 
 
 def _fee_savings_candidates(client, fee) -> list:
@@ -364,7 +369,13 @@ def apply_loan_fees(
             # Collected before — never charge it again.
             results.append(already_posted[fee.pk])
             continue
-        amount = fee.calculate(loan_amount)
+        full_amount = fee.calculate(loan_amount)
+        partly = (
+            LoanFeeApplication._base_manager
+            .filter(loan_account=loan_account, fee_config=fee, is_deleted=False)
+            .values_list('amount_collected', flat=True).first()
+        ) or Decimal('0.00')
+        amount = full_amount - partly
         if amount <= Decimal('0.00'):
             continue
 
@@ -407,7 +418,7 @@ def apply_loan_fees(
             loan_account=loan_account,
             fee_config=fee,
             defaults={
-                'calculated_amount': amount,
+                'calculated_amount': full_amount,
                 'debit_destination_used': destination,
                 'savings_account_debited': savings_record,
                 'owner': loan_account.owner,
@@ -423,7 +434,7 @@ def apply_loan_fees(
             app.posted = False
             app.save(update_fields=['is_deleted', 'posted', 'updated_at'])
         if not created:
-            app.calculated_amount = amount
+            app.calculated_amount = full_amount
             app.debit_destination_used = destination
             app.savings_account_debited = savings_record
             app.save(update_fields=['calculated_amount', 'debit_destination_used', 'savings_account_debited', 'updated_at'])
@@ -455,11 +466,12 @@ def apply_loan_fees(
         journal.post()
 
         app.posted = True
+        app.amount_collected = full_amount
         app.posting_date = timezone.now().date()
         app.journal_entry = journal
         app.debit_destination_used = destination
         app.savings_account_debited = savings_record
-        app.save(update_fields=['posted', 'posting_date', 'journal_entry', 'debit_destination_used', 'savings_account_debited', 'updated_at'])
+        app.save(update_fields=['posted', 'amount_collected', 'posting_date', 'journal_entry', 'debit_destination_used', 'savings_account_debited', 'updated_at'])
 
         results.append(app)
 
@@ -499,11 +511,11 @@ def uncollected_loan_fees(loan_account: LoanAccount) -> list[dict]:
         return []
     trigger_dates = _fee_trigger_dates(loan_account)
     if 'fee_applications' in getattr(loan_account, '_prefetched_objects_cache', {}):
-        posted_ids = {
-            a.fee_config_id for a in loan_account.fee_applications.all() if a.posted and not a.is_deleted
-        }
+        apps = [a for a in loan_account.fee_applications.all() if not a.is_deleted]
     else:
-        posted_ids = _posted_fee_ids(loan_account)
+        apps = list(LoanFeeApplication._base_manager.filter(loan_account=loan_account, is_deleted=False))
+    posted_ids = {a.fee_config_id for a in apps if a.posted}
+    collected = {a.fee_config_id: a.amount_collected for a in apps if not a.posted}
     loan_amount = loan_account.approved_amount or loan_account.requested_amount or Decimal('0')
     fees = sorted(
         (f for f in loan_account.product.fee_lines.all() if f.is_active),
@@ -518,19 +530,130 @@ def uncollected_loan_fees(loan_account: LoanAccount) -> list[dict]:
             continue
         if fee.created_at and fee.created_at.date() > reached_on:
             continue
-        amount = fee.calculate(loan_amount)
+        full_amount = fee.calculate(loan_amount)
+        amount = full_amount - collected.get(fee.pk, Decimal('0.00'))
         if amount <= Decimal('0.00'):
             continue
         result.append({
             'id': fee.pk,
             'name': fee.name,
             'amount': str(amount),
+            'full_amount': str(full_amount),
             'posting_trigger': fee.posting_trigger,
             'debit_destination': (
                 'savings' if fee.posting_trigger in SAVINGS_ONLY_TRIGGERS else fee.debit_destination
             ),
         })
     return result
+
+
+FEE_RECOVERY_SERIES = 'LFREC'
+
+
+def _post_fee_from_savings(loan, fee, savings_account, amount: Decimal, full_amount: Decimal, posted_by=None):
+    """Debit ``amount`` of ``fee`` from ``savings_account`` and record it on the loan's fee record."""
+    from transactions.models import (
+        Transaction as JournalEntry,
+        TransactionEntry as JournalEntryLine,
+        TransactionSeries,
+    )
+    from interbranch.services import add_entry
+
+    series, _ = TransactionSeries.objects.get_or_create(
+        code=FEE_RECOVERY_SERIES, defaults={'description': 'Loan Fees Collected from Savings'},
+    )
+    journal = JournalEntry.objects.create(
+        series=series,
+        date=timezone.now().date(),
+        description=f"{fee.name} for loan {loan.loan_number} ({loan.client.full_name})",
+        owner=loan.owner,
+        branch=loan.branch,
+        created_by=posted_by,
+        tenant=loan.tenant,
+    )
+    add_entry(journal, savings_account.account, JournalEntryLine.DEBIT, amount)
+    JournalEntryLine.objects.create(
+        transaction=journal, account=fee.gl_income_account,
+        side=JournalEntryLine.CREDIT, amount=amount,
+    )
+    journal.post()
+
+    app, _ = LoanFeeApplication._base_manager.get_or_create(
+        loan_account=loan, fee_config=fee,
+        defaults={
+            'calculated_amount': full_amount, 'owner': loan.owner,
+            'branch': loan.branch, 'tenant': loan.tenant,
+        },
+    )
+    app.is_deleted = False
+    app.calculated_amount = full_amount
+    app.amount_collected = (app.amount_collected or Decimal('0.00')) + amount
+    app.posted = app.amount_collected >= full_amount
+    app.posting_date = timezone.now().date()
+    app.journal_entry = journal
+    app.debit_destination_used = 'savings'
+    app.savings_account_debited = savings_account
+    app.save(update_fields=[
+        'is_deleted', 'calculated_amount', 'amount_collected', 'posted', 'posting_date',
+        'journal_entry', 'debit_destination_used', 'savings_account_debited', 'updated_at',
+    ])
+    return app
+
+
+@db_transaction.atomic
+def recover_fees_from_savings(client, posted_by=None, savings_account=None,
+                              loans=None, triggers=None) -> dict:
+    """
+    Take a client's uncollected loan fees from their savings, as much as the
+    savings allows: part of a fee if that's all there is, never below the
+    account's minimum balance and never negative. Whatever is left is taken
+    the next time savings is deposited (SavingsAccount.deposit calls this).
+
+    savings_account: only this account (a deposit); else all the client's
+                     usable savings, largest balance first.
+    loans:           only these loans; else all the client's loans.
+    triggers:        only fees due at these triggers.
+
+    Returns {'collected': Decimal, 'remaining': Decimal}.
+    """
+    from savings.models import SavingsAccount
+
+    if loans is None:
+        loans = list(
+            LoanAccount.objects.filter(client=client)
+            .exclude(status__in=('rejected', 'cancelled'))
+            .select_related('product', 'client')
+            .order_by('application_date', 'pk')
+        )
+    if savings_account is not None:
+        accounts = [savings_account]
+    else:
+        accounts = sorted(
+            SavingsAccount.objects.filter(client=client, status__in=_REQUIREMENT_COUNTABLE_STATUSES)
+            .select_related('account'),
+            key=lambda a: -_withdrawable(a),
+        )
+
+    collected = Decimal('0.00')
+    remaining = Decimal('0.00')
+    for loan in loans:
+        for item in uncollected_loan_fees(loan):
+            if triggers and item['posting_trigger'] not in triggers:
+                continue
+            owed = Decimal(item['amount'])
+            fee = LoanProductFee._base_manager.select_related('gl_income_account').get(pk=item['id'])
+            for acct in accounts:
+                if owed <= 0:
+                    break
+                acct.account.refresh_from_db(fields=['balance'])
+                take = min(owed, max(_withdrawable(acct), Decimal('0.00')))
+                if take <= 0:
+                    continue
+                _post_fee_from_savings(loan, fee, acct, take, Decimal(item['full_amount']), posted_by)
+                owed -= take
+                collected += take
+            remaining += owed
+    return {'collected': collected, 'remaining': remaining}
 
 
 def loans_with_uncollected_fees(queryset) -> list[dict]:

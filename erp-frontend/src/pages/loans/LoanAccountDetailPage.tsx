@@ -1527,13 +1527,14 @@ function UncollectedFeesBanner({ loan, onCollected }: { loan: LoanAccount; onCol
     const viaTill = list.some((f) => f.debit_destination !== 'savings');
     const msg = viaTill
       ? `Collect ₦${fmt(total)} in fees ${FEE_TRIGGER_LABEL[trigger]} from the client? The cash goes into your till.`
-      : `Debit ₦${fmt(total)} in fees ${FEE_TRIGGER_LABEL[trigger]} from the client's savings?`;
+      : `Debit ₦${fmt(total)} in fees ${FEE_TRIGGER_LABEL[trigger]} from the client's savings? If savings is short, the rest comes from the next deposit.`;
     if (!window.confirm(msg)) return;
     setBusyTrigger(trigger);
     setError(null);
     try {
-      await loanService.collectLoanFees(loan.id, trigger);
-      toast.success('Fees collected.');
+      const res = await loanService.collectLoanFees(loan.id, trigger);
+      const left = Number(res?.remaining ?? 0);
+      toast.success(left > 0 ? `Part collected; ₦${fmt(left)} will come from the next savings deposit.` : 'Fees collected.');
       onCollected();
     } catch (e) {
       setError(extractApiError(e, 'Could not collect the fees.'));
