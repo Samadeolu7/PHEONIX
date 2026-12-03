@@ -81,7 +81,7 @@ const LoanDisbursementPage: React.FC = () => {
   const { loanId } = useParams<{ loanId: string }>();
   const navigate = useNavigate();
   const { user, selectedRole } = useAuth();
-  const { success, error: showError } = useToast();
+  const { success, error: showError, warning: showWarning } = useToast();
 
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
   const [loadingBankAccounts, setLoadingBankAccounts] = useState(true);
@@ -153,7 +153,13 @@ const LoanDisbursementPage: React.FC = () => {
         },
       },
       {
-        onSuccess: () => success('Loan disbursed successfully'),
+        onSuccess: (result: any) => {
+          success('Loan disbursed successfully');
+          // Fees are posted after the disbursement; a failure there doesn't undo it,
+          // so make sure the person disbursing sees it.
+          const warnings: string[] = Array.isArray(result?.warnings) ? result.warnings : [];
+          warnings.forEach((w) => showWarning(`${w} The loan page lists fees still to collect.`, { duration: 15000 }));
+        },
         onError: (err: any) => {
           const gate = asLiquidityGate(err);
           if (gate) {

@@ -250,7 +250,7 @@ class LoanAccountListSerializer(TenantModelSerializer):
     client_image = serializers.ImageField(source='client.image', read_only=True, use_url=True)
     client_phone = serializers.CharField(source='client.phone_primary', read_only=True, default='')
     group_name = serializers.CharField(source='client.group.name', read_only=True, default='')
-    product_name = serializers.CharField(source='product.name', read_only=True)
+    product_name = serializers.CharField(source='product.product.name', read_only=True, default='')
     assigned_officer_name = serializers.SerializerMethodField()
     total_outstanding = serializers.DecimalField(
         max_digits=18, decimal_places=2, read_only=True
@@ -317,7 +317,7 @@ class LoanAccountDetailSerializer(TenantModelSerializer):
     client_bank_account_name = serializers.CharField(source='client.bank_account_name', read_only=True)
     client_bank_account_number = serializers.CharField(source='client.bank_account_number', read_only=True)
     client_bvn = serializers.CharField(source='client.bvn', read_only=True)
-    product_name = serializers.CharField(source='product.name', read_only=True)
+    product_name = serializers.CharField(source='product.product.name', read_only=True, default='')
     product_requires_guarantor = serializers.BooleanField(source='product.requires_guarantor', read_only=True)
     product_min_guarantors = serializers.IntegerField(source='product.min_guarantors', read_only=True)
     total_outstanding = serializers.DecimalField(
@@ -340,6 +340,12 @@ class LoanAccountDetailSerializer(TenantModelSerializer):
     contractual_interest_total = serializers.SerializerMethodField()
     unearned_interest_remaining = serializers.SerializerMethodField()
     correction_window_expires_at = serializers.SerializerMethodField()
+    uncollected_fees = serializers.SerializerMethodField()
+
+    def get_uncollected_fees(self, obj):
+        """Fees due at registration/approval/disbursement that were never posted."""
+        from .services import uncollected_loan_fees
+        return uncollected_loan_fees(obj)
 
     def get_correction_window_expires_at(self, obj):
         """Last date a LoanDisbursementCorrection may be REQUESTED for this loan
@@ -366,7 +372,7 @@ class LoanAccountDetailSerializer(TenantModelSerializer):
             'requested_amount', 'approved_amount', 'disbursed_amount',
             'interest_rate', 'interest_method',
             'processing_fee', 'insurance_amount',
-            'total_charges', 'charges_summary',
+            'total_charges', 'charges_summary', 'uncollected_fees',
             'term_months', 'term_unit',
             'repayment_frequency', 'installment_amount', 'number_of_installments',
             # Status & dates

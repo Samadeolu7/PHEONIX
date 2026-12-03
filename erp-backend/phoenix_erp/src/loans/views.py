@@ -2634,21 +2634,31 @@ class LoanFeeApplicationViewSet(ScopedModelViewSet):
         """Manually trigger fee posting for a given trigger (registration/approval/disbursement)."""
         from .models import LoanAccount
         loan_pk = loan_pk or request.data.get('loan_account') or request.query_params.get('loan_account')
-        loan = LoanAccount.objects.get(pk=loan_pk)
-        trigger = request.query_params.get('trigger', 'registration')
+        loan = LoanAccount.objects.filter(pk=loan_pk).first()
+        if loan is None:
+            return Response({'detail': 'Loan account not found.'}, status=404)
+        trigger = request.query_params.get('trigger') or request.data.get('trigger') or 'registration'
         if trigger not in ('registration', 'approval', 'disbursement'):
             return Response({'detail': 'trigger must be registration, approval or disbursement'}, status=400)
 
-        cashier_account_id = request.data.get('cashier_account_id') or request.query_params.get('cashier_account_id')
-        try:
-            cashier_account = PaymentRoutingService.resolve_cashier_gl_account(
-                request.user, acting_branch=cash_acting_branch(request),
-                owner=loan.owner,
-                branch=loan.branch,
-                cashier_account_id=cashier_account_id,
-            )
-        except ValidationError as exc:
-            return Response({'detail': str(exc)}, status=400)
+        # Only a fee collected in cash needs the staff member's till; fees
+        # debited from savings must still be collectable by anyone.
+        cashier_account = None
+        needs_cashier = loan.product.fee_lines.filter(
+            posting_trigger=trigger, is_active=True,
+            debit_destination__in=('cashier', 'user_choice'),
+        ).exists()
+        if needs_cashier:
+            cashier_account_id = request.data.get('cashier_account_id') or request.query_params.get('cashier_account_id')
+            try:
+                cashier_account = PaymentRoutingService.resolve_cashier_gl_account(
+                    request.user, acting_branch=cash_acting_branch(request),
+                    owner=loan.owner,
+                    branch=loan.branch,
+                    cashier_account_id=cashier_account_id,
+                )
+            except ValidationError as exc:
+                return Response({'detail': ' '.join(exc.messages)}, status=400)
 
         fee_routing = request.data.get('fee_routing') or {}
         if isinstance(fee_routing, str):
@@ -2667,6 +2677,8 @@ class LoanFeeApplicationViewSet(ScopedModelViewSet):
                 cashier_account=cashier_account,
                 fee_routing=fee_routing,
             )
+        except ValidationError as exc:
+            return Response({'detail': ' '.join(exc.messages)}, status=400)
         except Exception as exc:
             return Response({'detail': str(exc)}, status=400)
 

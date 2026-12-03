@@ -69,6 +69,14 @@ export interface LoanProduct {
   updated_at: string;
 }
 
+export interface UncollectedFee {
+  id: number;
+  name: string;
+  amount: string;
+  posting_trigger: 'registration' | 'approval' | 'disbursement';
+  debit_destination: 'cashier' | 'savings' | 'user_choice';
+}
+
 export interface LoanAccountList {
   id: number;
   loan_number: string;
@@ -137,6 +145,8 @@ export interface LoanAccount extends LoanAccountList {
   installment_amount: string;
   total_charges: string;
   charges_summary: ChargesSummary;
+  /** Fees due at registration/approval/disbursement that were never posted. */
+  uncollected_fees?: UncollectedFee[];
   next_due_date: string | null;
   last_payment_date: string | null;
   application_notes: string;
@@ -847,6 +857,11 @@ export const loanService = {
   },
 
   // ===== LOAN PRODUCT FEES =====
+
+  /** Post this loan's unposted fees for one trigger (cash goes to the caller's till). */
+  async collectLoanFees(loanId: number, trigger: UncollectedFee['posting_trigger']): Promise<unknown> {
+    return api.post(`${BASE}/fee-applications/apply/?trigger=${trigger}`, { loan_account: loanId });
+  },
 
   async listProductFees(loanProductId: number): Promise<LoanProductFee[]> {
     const res = await api.get(`${BASE}/product-fees/`, { params: { loan_product: loanProductId } });
