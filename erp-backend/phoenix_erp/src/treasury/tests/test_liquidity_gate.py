@@ -2,7 +2,7 @@ from datetime import timedelta
 from decimal import Decimal
 from unittest import mock
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -125,6 +125,8 @@ class LiquidityGateTests(TestCase):
         self.assertIsNone(gate.enforce_disbursement(self.loan, self.maker))
 
 
+# Savings rules are tested in loans/tests/test_savings_lien.py.
+@override_settings(LOAN_DEFAULT_SAVINGS_REQUIREMENT_PERCENT='0')
 class ApproveEndpointTests(TestCase):
     """The approve action must return 409 + explanation, then approve once a director overrides."""
 
@@ -172,6 +174,8 @@ class ApproveEndpointTests(TestCase):
         self.assertEqual(len(r.data['days']), 21)
 
 
+# Savings rules are tested in loans/tests/test_savings_lien.py.
+@override_settings(LOAN_DEFAULT_SAVINGS_REQUIREMENT_PERCENT='0')
 class DisburseEndpointTests(TestCase):
     """Loan approved under an override: only a *different* director who acknowledges can disburse it."""
 

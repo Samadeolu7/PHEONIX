@@ -142,3 +142,39 @@ class ApprovalFeesFromSavingsTests(UncollectedFeesTests.__bases__[0]):
         self.assertEqual(rows[0]["loan_number"], "LN-FEE-2")
         self.assertEqual(Decimal(rows[0]["total"]), Decimal("3500.00"))
         self.assertEqual(Decimal(rows[0]["savings_available"]), Decimal("1000.00"))
+
+
+class TenantlessFeeApplicationTests(ApprovalFeesFromSavingsTests):
+    """
+    Production: "duplicate key value violates unique constraint" on Collect.
+    Fee records saved with no tenant were hidden by the tenant-scoped manager,
+    so posted fees showed as uncollected and collecting tried to insert again.
+    """
+
+    def _tenantless_app(self, fee, posted):
+        app = LoanFeeApplication.objects.create(
+            loan_account=self.loan, fee_config=fee, calculated_amount=fee.fixed_amount,
+            posted=posted, owner=self.user, branch=self.branch_a,
+        )
+        LoanFeeApplication._base_manager.filter(pk=app.pk).update(tenant=None)
+        return app
+
+    def test_posted_tenantless_fees_are_not_listed_or_charged_again(self):
+        from loans.services import apply_loan_fees
+        for fee in self.loan_product.fee_lines.all():
+            self._tenantless_app(fee, posted=True)
+        LoanAccount.objects.filter(pk=self.loan.pk).update(status="active", approval_date=date.today())
+        self.loan.refresh_from_db()
+        self.assertEqual(uncollected_loan_fees(self.loan), [])
+        apps = apply_loan_fees(self.loan, "approval", posted_by=self.user)  # no savings needed: nothing to post
+        self.assertEqual(len(apps), 2)
+        self.assertEqual(LoanFeeApplication._base_manager.filter(loan_account=self.loan).count(), 2)
+
+    def test_unposted_tenantless_fee_is_posted_without_duplicate(self):
+        from loans.services import apply_loan_fees
+        self._savings(self.sav_a, Decimal("10000.00"))
+        for fee in self.loan_product.fee_lines.all():
+            self._tenantless_app(fee, posted=False)
+        apps = apply_loan_fees(self.loan, "approval", posted_by=self.user)
+        self.assertTrue(all(a.posted for a in apps))
+        self.assertEqual(LoanFeeApplication._base_manager.filter(loan_account=self.loan).count(), 2)

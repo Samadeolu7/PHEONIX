@@ -545,6 +545,7 @@ const BudgetVarianceReportPage = lazy(() => import('./pages/budgets/BudgetVarian
 const LoanVerificationPage = lazy(() => import('./pages/loans/LoanVerificationPage'));
 const LoanDisbursementPage = lazy(() => import('./pages/loans/LoanDisbursementPage'));
 const UncollectedLoanFeesPage = lazy(() => import('./pages/loans/UncollectedLoanFeesPage'));
+const LoanSavingsShortfallsPage = lazy(() => import('./pages/loans/LoanSavingsShortfallsPage'));
 
 // Business Day Management page (Feature #3)
 const BusinessDayManagementPage = lazy(() => import('./pages/common/BusinessDayManagementPage'));
@@ -4101,6 +4102,16 @@ function App() {
                                   element={
                                     <ProtectedRoute requiredPermission="loan-accounts-view" module="loans" page="loan-verification">
                                       <LoanVerificationPage />
+                                    </ProtectedRoute>
+                                  }
+                                />
+
+                                {/* Open loans whose client holds less savings than required */}
+                                <Route
+                                  path="/loans/savings-shortfalls"
+                                  element={
+                                    <ProtectedRoute requiredPermission="loan-accounts-view" module="loans" page="loan-accounts">
+                                      <LoanSavingsShortfallsPage />
                                     </ProtectedRoute>
                                   }
                                 />

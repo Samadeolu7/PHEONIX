@@ -560,6 +560,11 @@ LOAN_DISBURSEMENT_CORRECTION_WINDOW_DAYS = int(
     os.environ.get('LOAN_DISBURSEMENT_CORRECTION_WINDOW_DAYS', '7')
 )
 
+# Savings a client must hold (and keep, while the loan is open) as a % of the
+# loan amount, for loan products with no savings requirement of their own.
+# See loans/savings_requirement.py. Set to 0 to turn the default off.
+LOAN_DEFAULT_SAVINGS_REQUIREMENT_PERCENT = os.environ.get('LOAN_DEFAULT_SAVINGS_REQUIREMENT_PERCENT', '10')
+
 # A wrong-customer disbursement correction (LoanDisbursementCorrection) may
 # only be requested within this many days of the loan's ORIGINAL disbursement
 # date. Keeps the feature scoped to genuine same-week data-entry slips rather

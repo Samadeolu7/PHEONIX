@@ -471,6 +471,10 @@ def initiate_withdrawal(
             f"requested ₦{amount:,.2f}."
         )
 
+    # Savings an open loan requires the client to keep can't be withdrawn.
+    from loans.savings_requirement import check_withdrawal_lien
+    check_withdrawal_lien(savings_account, amount)
+
     # ── Resolve tier ─────────────────────────────────────────────────────────
     tier = _resolve_tier(savings_account.owner, amount)
     if tier is None:

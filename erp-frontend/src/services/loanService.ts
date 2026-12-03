@@ -133,6 +133,27 @@ export interface UncollectedFeesRow {
   savings_available: string;
 }
 
+export interface SavingsShortfallRow {
+  id: number;
+  loan_number: string;
+  client_id: number;
+  client_name: string;
+  branch_name: string;
+  product_name: string;
+  status: string;
+  loan_amount: string;
+  requirement: string;
+  required: string;
+  savings_balance: string;
+  shortfall: string;
+}
+
+export interface SavingsShortfallReport {
+  default_percent: string;
+  loans: SavingsShortfallRow[];
+  products_without_requirement: { id: number; name: string; branch_name: string }[];
+}
+
 export interface LoanAccount extends LoanAccountList {
   product_requires_guarantor: boolean;
   product_min_guarantors: number;
@@ -871,6 +892,10 @@ export const loanService = {
   },
 
   // ===== LOAN PRODUCT FEES =====
+
+  async getSavingsShortfalls(): Promise<SavingsShortfallReport> {
+    return api.get(`${BASE}/accounts/savings-shortfalls/`);
+  },
 
   async listUncollectedFees(): Promise<UncollectedFeesRow[]> {
     const res = await api.get(`${BASE}/accounts/uncollected-fees/`);
