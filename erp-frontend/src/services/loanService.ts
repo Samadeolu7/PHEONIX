@@ -119,6 +119,20 @@ export interface ChargesSummary {
   total_charges: string;
 }
 
+export interface UncollectedFeesRow {
+  id: number;
+  loan_number: string;
+  client_name: string;
+  branch_name: string;
+  product_name: string;
+  status: string;
+  disbursement_date: string | null;
+  fees: UncollectedFee[];
+  total: string;
+  /** What the client can currently have taken from savings (above minimum balance). */
+  savings_available: string;
+}
+
 export interface LoanAccount extends LoanAccountList {
   product_requires_guarantor: boolean;
   product_min_guarantors: number;
@@ -858,7 +872,12 @@ export const loanService = {
 
   // ===== LOAN PRODUCT FEES =====
 
-  /** Post this loan's unposted fees for one trigger (cash goes to the caller's till). */
+  async listUncollectedFees(): Promise<UncollectedFeesRow[]> {
+    const res = await api.get(`${BASE}/accounts/uncollected-fees/`);
+    return Array.isArray(res) ? res : (res?.results ?? []);
+  },
+
+  /** Post this loan's unposted fees for one trigger (approval/disbursement fees come from savings). */
   async collectLoanFees(loanId: number, trigger: UncollectedFee['posting_trigger']): Promise<unknown> {
     return api.post(`${BASE}/fee-applications/apply/?trigger=${trigger}`, { loan_account: loanId });
   },

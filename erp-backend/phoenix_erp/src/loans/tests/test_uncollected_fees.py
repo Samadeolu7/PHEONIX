@@ -87,3 +87,58 @@ class UncollectedFeesTests(_LoanEnvTestCase):
         data = LoanAccountDetailSerializer(self.loan).data
         self.assertEqual(data["product_name"], "Weekly Loan")
         self.assertEqual(len(data["uncollected_fees"]), 1)
+
+
+class ApprovalFeesFromSavingsTests(UncollectedFeesTests.__bases__[0]):
+    """Approval/disbursement fees always come from savings, whatever the fee line says."""
+
+    def setUp(self):
+        super().setUp()
+        self.loan_product.savings_requirements.all().delete()
+        self.fee_income = _acct(self.user, self.branch_a, "Fee Income", "4200", Account.INCOME)
+        for name, amt in (("Risk Premium", "3000.00"), ("SMS Fee", "500.00")):
+            LoanProductFee.objects.create(
+                loan_product=self.loan_product, name=name, fee_type="fixed",
+                fixed_amount=Decimal(amt), gl_income_account=self.fee_income,
+                posting_trigger="approval", debit_destination="cashier",
+                owner=self.user, branch=self.branch_a,
+            )
+        gl = _acct(self.user, self.branch_a, "Loan GL", "1302", Account.LOAN,
+                   level=Account.LEVEL_CHILD, parent=self.loan_parent)
+        self.loan = LoanAccount.objects.create(
+            client=self.client_obj, product=self.loan_product, account=gl,
+            loan_number="LN-FEE-2", requested_amount=Decimal("150000.00"),
+            interest_rate=Decimal("20.00"), term_months=60,
+            repayment_frequency="daily", status="pending",
+            owner=self.user, branch=self.branch_a,
+        )
+
+    def test_short_savings_is_refused_up_front(self):
+        from django.core.exceptions import ValidationError
+        from loans.services import check_loan_fees_collectable
+        self._savings(self.sav_a, Decimal("3200.00"))
+        with self.assertRaises(ValidationError) as ctx:
+            check_loan_fees_collectable(self.loan, "approval")
+        self.assertIn("Deposit into the client's savings first", " ".join(ctx.exception.messages))
+
+    def test_fees_debit_savings_without_a_till(self):
+        from loans.services import apply_loan_fees, check_loan_fees_collectable
+        acct = self._savings(self.sav_a, Decimal("10000.00"))
+        check_loan_fees_collectable(self.loan, "approval")
+        apps = apply_loan_fees(self.loan, "approval", posted_by=self.user)  # no cashier_account
+        self.assertEqual(len(apps), 2)
+        self.assertTrue(all(a.posted and a.debit_destination_used == "savings" for a in apps))
+        self.assertTrue(all(a.savings_account_debited_id == acct.pk for a in apps))
+        LoanAccount.objects.filter(pk=self.loan.pk).update(status="approved", approval_date=date.today())
+        self.loan.refresh_from_db()
+        self.assertEqual(uncollected_loan_fees(self.loan), [])
+
+    def test_listing_shows_loan_and_savings_available(self):
+        from loans.services import loans_with_uncollected_fees
+        self._savings(self.sav_a, Decimal("1000.00"))
+        LoanAccount.objects.filter(pk=self.loan.pk).update(status="active", approval_date=date.today())
+        rows = loans_with_uncollected_fees(LoanAccount.objects.all())
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["loan_number"], "LN-FEE-2")
+        self.assertEqual(Decimal(rows[0]["total"]), Decimal("3500.00"))
+        self.assertEqual(Decimal(rows[0]["savings_available"]), Decimal("1000.00"))

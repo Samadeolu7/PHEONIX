@@ -324,6 +324,7 @@ export const ROUTE_TO_PAGE: Record<string, RouteMapping> = {
   '/loans/accounts': { module: 'loans', page: 'loan-accounts', action: 'view' },
   '/loans/accounts/:id': { module: 'loans', page: 'loan-accounts', action: 'view' },
   '/loans/accounts/create': { module: 'loans', page: 'loan-accounts', action: 'create' },
+  '/loans/uncollected-fees': { module: 'loans', page: 'loan-accounts', action: 'view' },
   '/loans/collection': { module: 'loans', page: 'loan-collection', action: 'view' },
   '/loans/disbursements': { module: 'loans', page: 'loan-disbursements', action: 'view' },
   '/loans/disbursements/:loanId': { module: 'loans', page: 'loan-disbursements', action: 'create' },

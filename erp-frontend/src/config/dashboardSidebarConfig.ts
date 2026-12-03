@@ -306,6 +306,7 @@ export const DASHBOARD_SIDEBAR_CONFIG: SidebarConfig = {
         leaf('Online Applications', '/loans/online-applications'),
         leaf('Loan Verification', '/loans/verification'),
         leaf('Loan Disbursements', '/loans/disbursements'),
+        leaf('Uncollected Loan Fees', '/loans/uncollected-fees'),
         leaf('Loan Collection', '/loans/collection'),
         leaf('Pending Bank Repayments', '/loans/pending-bank-repayments'),
         leaf('Resolution Cases', '/banks/reconciliations/resolutions'),

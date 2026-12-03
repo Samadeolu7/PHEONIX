@@ -281,6 +281,16 @@ class LoanAccountViewSet(ScopedModelViewSet):
 
         return qs
 
+    @action(detail=False, methods=['get'], url_path='uncollected-fees')
+    def uncollected_fees(self, request):
+        """
+        Loans (in the user's scope / selected branch) with fees that should
+        already have been charged but were never posted, plus how much the
+        client has in savings to cover them.
+        """
+        from .services import loans_with_uncollected_fees
+        return Response(loans_with_uncollected_fees(self.filter_queryset(self.get_queryset())))
+
     @action(detail=False, methods=['get'], url_path='defaulters')
     def defaulters(self, request):
         """
@@ -647,6 +657,14 @@ class LoanAccountViewSet(ScopedModelViewSet):
         except Exception:
             pass
 
+        # Approval fees come from the client's savings; refuse up front if they
+        # can't be covered, rather than approving without them.
+        from .services import check_loan_fees_collectable
+        try:
+            check_loan_fees_collectable(loan, 'approval')
+        except ValidationError as exc:
+            return Response({'detail': ' '.join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
+
         # Liquidity gate: don't let this loan eat into cash the branch has committed to
         # upcoming payouts (savings withdrawals, bank-loan instalments/shares). A director
         # may override with a reason after seeing the impact. See treasury/services/gate.py.
@@ -665,13 +683,19 @@ class LoanAccountViewSet(ScopedModelViewSet):
                     logger.exception("Liquidity gate failed for loan %s; allowing approval", loan.loan_number)
                     gate_result = liquidity_gate.GateResult(True)
                 if gate_result.allowed:
-                    loan.approve(request.user)
+                    # Approval and its fees succeed or fail together: a loan
+                    # must never be approved with its approval fees skipped.
+                    from django.db import transaction as _approve_tx
+                    from .services import apply_loan_fees
+                    with _approve_tx.atomic():
+                        loan.approve(request.user)
+                        apply_loan_fees(loan, 'approval', posted_by=request.user)
                     if gate_result.outcome:
                         liquidity_gate.record_decision(
                             loan, LiquidityDecision.STAGE_APPROVAL, gate_result.outcome,
                             request.user, gate_result.reason, gate_result.assessment)
         except ValidationError as exc:
-            return Response({'detail': str(exc.message)}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({'detail': ' '.join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
 
         if not gate_result.allowed:
             # Returned (not raised) so the audit row below is committed with the request.
@@ -680,33 +704,6 @@ class LoanAccountViewSet(ScopedModelViewSet):
                     loan, LiquidityDecision.STAGE_APPROVAL, LiquidityDecision.OUTCOME_BLOCKED,
                     request.user, '', gate_result.assessment)
             return Response(gate_result.payload(), status=status.HTTP_409_CONFLICT)
-
-        # Post any fees configured to trigger at approval
-        from .services import apply_loan_fees
-        _needs_cashier = loan.product.fee_lines.filter(
-            posting_trigger='approval', is_active=True,
-            debit_destination__in=('cashier', 'user_choice'),
-        ).exists()
-        _cashier_acct = None
-        if _needs_cashier:
-            try:
-                _cashier_acct = self._resolve_cashier_account(
-                    loan,
-                    cashier_account_id=request.data.get('cashier_account_id'),
-                )
-            except DRFValidationError:
-                pass  # apply_loan_fees will raise its own error if cashier is missing
-        try:
-            apply_loan_fees(
-                loan, 'approval',
-                posted_by=request.user,
-                cashier_account=_cashier_acct,
-            )
-        except (ValidationError, Exception) as exc:
-            # Loan is already approved — don't reverse it, return a warning instead
-            response_data = LoanAccountDetailSerializer(loan, context={'request': request}).data
-            response_data['warnings'] = [f"Approval fees could not be posted: {exc}. Use the fee-apply endpoint to retry."]
-            return Response(response_data)
 
         return Response(LoanAccountDetailSerializer(loan, context={'request': request}).data)
 
@@ -2354,8 +2351,7 @@ class LoanDisbursementViewSet(ScopedModelViewSet):
         try:
             DisbursementService.approve(disbursement, request.user)
         except ValidationError as exc:
-            msg = exc.message if hasattr(exc, 'message') else str(exc)
-            return Response({'detail': msg}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({'detail': ' '.join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(self.get_serializer(disbursement).data)
 
     @action(detail=True, methods=['post'])
@@ -2385,60 +2381,30 @@ class LoanDisbursementViewSet(ScopedModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        from .services import DisbursementService, apply_loan_fees
+        from .services import DisbursementService, apply_loan_fees, check_loan_fees_collectable
+        from django.db import transaction as _dbtx
         from treasury.services.gate import LiquidityBlocked
         try:
-            DisbursementService.execute(
-                disbursement=disbursement,
-                bank_account_id=disbursement_account_id,
-                disbursed_by_user=request.user,
-                notes=notes,
-                acknowledge_impact=_truthy(request.data.get('acknowledge_impact')),
-                liquidity_note=request.data.get('liquidity_note', ''),
-            )
+            # Disbursement fees come from the client's savings; the loan is
+            # disbursed only if they post too.
+            check_loan_fees_collectable(disbursement.loan, 'disbursement')
+            with _dbtx.atomic():
+                DisbursementService.execute(
+                    disbursement=disbursement,
+                    bank_account_id=disbursement_account_id,
+                    disbursed_by_user=request.user,
+                    notes=notes,
+                    acknowledge_impact=_truthy(request.data.get('acknowledge_impact')),
+                    liquidity_note=request.data.get('liquidity_note', ''),
+                )
+                apply_loan_fees(disbursement.loan, 'disbursement', posted_by=request.user)
         except LiquidityBlocked as lb:
             self._record_liquidity_block(disbursement.loan, lb, request.user)
             return Response(lb.payload(), status=status.HTTP_409_CONFLICT)
         except ValidationError as exc:
-            msg = exc.message if hasattr(exc, 'message') else str(exc)
-            return Response({'detail': msg}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({'detail': ' '.join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Post any disbursement-trigger fees (non-fatal — warn on failure)
-        loan = disbursement.loan
-        _fee_warnings = []
-        if loan.product.fee_lines.filter(posting_trigger='disbursement', is_active=True).exists():
-            _needs_cashier = loan.product.fee_lines.filter(
-                posting_trigger='disbursement', is_active=True,
-                debit_destination__in=('cashier', 'user_choice'),
-            ).exists()
-            _cashier_acct = None
-            if _needs_cashier:
-                try:
-                    _cashier_acct = PaymentRoutingService.resolve_cashier_gl_account(
-                        request.user, acting_branch=cash_acting_branch(request), owner=loan.owner, branch=loan.branch,
-                    )
-                except ValidationError as exc:
-                    _fee_warnings.append(
-                        f"Could not resolve cashier for disbursement fees: {exc}. "
-                        "Use the fee-apply endpoint to post them manually."
-                    )
-            if not _fee_warnings:
-                try:
-                    apply_loan_fees(
-                        loan, 'disbursement',
-                        posted_by=request.user,
-                        cashier_account=_cashier_acct,
-                    )
-                except (ValidationError, Exception) as exc:
-                    _fee_warnings.append(
-                        f"Disbursement fees could not be posted: {exc}. "
-                        "Use the fee-apply endpoint to retry."
-                    )
-
-        response_data = self.get_serializer(disbursement).data
-        if _fee_warnings:
-            response_data['warnings'] = _fee_warnings
-        return Response(response_data)
+        return Response(self.get_serializer(disbursement).data)
 
     @action(detail=True, methods=['post'])
     def disburse(self, request, pk=None):
@@ -2463,11 +2429,14 @@ class LoanDisbursementViewSet(ScopedModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        from .services import DisbursementService, apply_loan_fees
+        from .services import DisbursementService, apply_loan_fees, check_loan_fees_collectable
         from django.db import transaction as _dbtx
         from treasury.services.gate import LiquidityBlocked
 
         try:
+            # Disbursement fees come from the client's savings; the loan is
+            # disbursed only if they post too.
+            check_loan_fees_collectable(disbursement.loan, 'disbursement')
             with _dbtx.atomic():
                 # Loan approval IS the disbursement approval (3-person flow).
                 # Just execute — maker-checker (creator ≠ disburser, approver ≠ disburser)
@@ -2480,39 +2449,14 @@ class LoanDisbursementViewSet(ScopedModelViewSet):
                     acknowledge_impact=_truthy(request.data.get('acknowledge_impact')),
                     liquidity_note=request.data.get('liquidity_note', ''),
                 )
+                apply_loan_fees(disbursement.loan, 'disbursement', posted_by=request.user)
         except LiquidityBlocked as lb:
             self._record_liquidity_block(disbursement.loan, lb, request.user)
             return Response(lb.payload(), status=status.HTTP_409_CONFLICT)
         except ValidationError as exc:
-            msg = exc.message if hasattr(exc, 'message') else str(exc)
-            return Response({'detail': msg}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({'detail': ' '.join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Post disbursement-trigger fees (non-fatal)
-        loan = disbursement.loan
-        _fee_warnings = []
-        if loan.product.fee_lines.filter(posting_trigger='disbursement', is_active=True).exists():
-            _needs_cashier = loan.product.fee_lines.filter(
-                posting_trigger='disbursement', is_active=True,
-                debit_destination__in=('cashier', 'user_choice'),
-            ).exists()
-            _cashier_acct = None
-            if _needs_cashier:
-                try:
-                    _cashier_acct = PaymentRoutingService.resolve_cashier_gl_account(
-                        request.user, acting_branch=cash_acting_branch(request), owner=loan.owner, branch=loan.branch,
-                    )
-                except ValidationError as exc:
-                    _fee_warnings.append(f"Could not resolve cashier for fees: {exc}.")
-            if not _fee_warnings:
-                try:
-                    apply_loan_fees(loan, 'disbursement', posted_by=request.user, cashier_account=_cashier_acct)
-                except Exception as exc:
-                    _fee_warnings.append(f"Disbursement fees could not be posted: {exc}.")
-
-        response_data = self.get_serializer(disbursement).data
-        if _fee_warnings:
-            response_data['warnings'] = _fee_warnings
-        return Response(response_data)
+        return Response(self.get_serializer(disbursement).data)
 
     @action(detail=True, methods=['post'])
     def reject(self, request, pk=None):
@@ -2536,8 +2480,7 @@ class LoanDisbursementViewSet(ScopedModelViewSet):
         try:
             DisbursementService.reject(disbursement, request.user, reason)
         except ValidationError as exc:
-            msg = exc.message if hasattr(exc, 'message') else str(exc)
-            return Response({'detail': msg}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({'detail': ' '.join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(self.get_serializer(disbursement).data)
 
 
@@ -2643,8 +2586,9 @@ class LoanFeeApplicationViewSet(ScopedModelViewSet):
 
         # Only a fee collected in cash needs the staff member's till; fees
         # debited from savings must still be collectable by anyone.
+        from .services import SAVINGS_ONLY_TRIGGERS
         cashier_account = None
-        needs_cashier = loan.product.fee_lines.filter(
+        needs_cashier = trigger not in SAVINGS_ONLY_TRIGGERS and loan.product.fee_lines.filter(
             posting_trigger=trigger, is_active=True,
             debit_destination__in=('cashier', 'user_choice'),
         ).exists()
