@@ -110,9 +110,9 @@ def check_savings_requirement(client, loan_product, requested_amount: Decimal,
                               less: Decimal = Decimal('0')) -> None:
     """
     Hard-block check: raise ValidationError (one message per unmet rule) if
-    the client doesn't hold the savings this loan product requires — its own
-    savings requirements, or the default 10% of the loan amount when it has
-    none. See loans/savings_requirement.py.
+    the client doesn't hold the savings this loan product's own savings
+    requirements call for (none set = none required). See
+    loans/savings_requirement.py.
     """
     from .savings_requirement import check_savings_requirement as _check
     _check(client, loan_product, requested_amount, less=less)
@@ -135,7 +135,136 @@ def unposted_fee_total(loan_account: LoanAccount, trigger: str) -> Decimal:
     for fee in loan_account.product.fee_lines.filter(posting_trigger=trigger, is_active=True):
         if fee.pk not in posted:
             total += max(fee.calculate(loan_amount), Decimal('0'))
+    if trigger == 'approval':
+        total += sum((c[1] for c in product_upfront_charges(loan_account)), Decimal('0'))
     return total
+
+
+def product_upfront_charges(loan_account: LoanAccount) -> list:
+    """
+    The loan product's own processing fee and insurance (the fields on the
+    product form), for products with no fee lines — the same rule
+    LoanAccount.approve() uses. Returns [(name, amount, income GL account)],
+    empty once they've been collected for this loan.
+
+    These used to be recorded only as outstanding_fees on the loan, which no
+    repayment ever collects (schedules carry no fees), so they were never
+    actually received. They are now taken from savings at approval.
+    """
+    product = loan_account.product
+    if product.fee_lines.filter(is_active=True).exists():
+        return []
+    if _product_charges_journal(loan_account) is not None:
+        return []
+    amount = loan_account.approved_amount or loan_account.requested_amount or Decimal('0')
+    out = []
+    pf = Decimal(product.calculate_processing_fee(amount) or 0).quantize(Decimal('0.01'))
+    if pf > 0:
+        out.append(('Processing fee', pf, product.fee_income_account))
+    ins = Decimal(product.calculate_insurance(amount) or 0).quantize(Decimal('0.01'))
+    if ins > 0:
+        out.append(('Insurance', ins, product.insurance_income_account))
+    return out
+
+
+def _product_charges_reference(loan_account) -> str:
+    return f"LNCHG-{loan_account.loan_number}"
+
+
+def _product_charges_journal(loan_account):
+    from transactions.models import Transaction as JournalEntry
+    return (
+        JournalEntry._base_manager
+        .filter(workflow_reference=_product_charges_reference(loan_account))
+        .first()
+    )
+
+
+def _savings_with_room(client, amount: Decimal, used: dict):
+    """Client's savings account that can cover ``amount`` after ``used`` (pk -> already earmarked)."""
+    from savings.models import SavingsAccount
+
+    accounts = sorted(
+        SavingsAccount.objects.filter(client=client, status__in=_REQUIREMENT_COUNTABLE_STATUSES)
+        .select_related('account'),
+        key=lambda a: -_withdrawable(a),
+    )
+    for acct in accounts:
+        if _withdrawable(acct) - used.get(acct.pk, Decimal('0')) >= amount:
+            return acct
+    return None
+
+
+def check_product_charges_collectable(loan_account: LoanAccount) -> None:
+    """Refuse approval if the product's processing fee/insurance can't be taken from savings."""
+    charges = product_upfront_charges(loan_account)
+    if not charges:
+        return
+    errors, used, total = [], {}, Decimal('0')
+    for name, amount, gl in charges:
+        total += amount
+        if gl is None:
+            errors.append(
+                f"{name}: the loan product has no "
+                f"{'fee income' if name == 'Processing fee' else 'insurance income'} account set"
+            )
+            continue
+        acct = _savings_with_room(loan_account.client, amount, used)
+        if acct is None:
+            errors.append(f"{name} ₦{amount:,.2f}: not covered by savings")
+        else:
+            used[acct.pk] = used.get(acct.pk, Decimal('0')) + amount
+    if errors:
+        raise ValidationError(
+            f"Can't collect this loan's charges (total ₦{total:,.2f}) from "
+            f"{loan_account.client.full_name}'s savings: {'; '.join(errors)}. "
+            "Deposit into the client's savings (or fix the product setup) first."
+        )
+
+
+def collect_product_charges(loan_account: LoanAccount, posted_by=None):
+    """Take the product's processing fee/insurance from savings, in one journal entry."""
+    from transactions.models import (
+        Transaction as JournalEntry,
+        TransactionEntry as JournalEntryLine,
+        TransactionSeries,
+    )
+    from interbranch.services import add_entry
+
+    charges = product_upfront_charges(loan_account)
+    if not charges:
+        return None
+    check_product_charges_collectable(loan_account)
+    series, _ = TransactionSeries.objects.get_or_create(
+        code='LFAPR', defaults={'description': 'Loan Fees at Approval'},
+    )
+    journal = JournalEntry.objects.create(
+        series=series,
+        date=timezone.now().date(),
+        description=(
+            f"{' and '.join(c[0].lower() for c in charges).capitalize()} for loan "
+            f"{loan_account.loan_number} ({loan_account.client.full_name})"
+        ),
+        workflow_reference=_product_charges_reference(loan_account),
+        owner=loan_account.owner,
+        branch=loan_account.branch,
+        created_by=posted_by,
+        tenant=loan_account.tenant,
+    )
+    used = {}
+    for name, amount, gl in charges:
+        acct = _savings_with_room(loan_account.client, amount, used)
+        used[acct.pk] = used.get(acct.pk, Decimal('0')) + amount
+        add_entry(journal, acct.account, JournalEntryLine.DEBIT, amount)
+        JournalEntryLine.objects.create(
+            transaction=journal, account=gl, side=JournalEntryLine.CREDIT, amount=amount,
+        )
+    journal.post()
+
+    # Collected in cash terms now — not left owing on the loan.
+    LoanAccount.objects.filter(pk=loan_account.pk).update(outstanding_fees=Decimal('0.00'))
+    loan_account.outstanding_fees = Decimal('0.00')
+    return journal
 
 
 def create_loan_account_shell(client, product, user, branch, tenant):
@@ -261,6 +390,8 @@ def check_loan_fees_collectable(loan_account: LoanAccount, trigger: str) -> None
     """
     if trigger not in SAVINGS_ONLY_TRIGGERS:
         return
+    if trigger == 'approval':
+        check_product_charges_collectable(loan_account)
     posted = _posted_fee_ids(loan_account)
     loan_amount = loan_account.approved_amount or loan_account.requested_amount or Decimal('0')
     client = loan_account.client

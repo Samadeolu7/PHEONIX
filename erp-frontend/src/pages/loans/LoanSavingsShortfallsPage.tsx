@@ -1,7 +1,6 @@
 /**
- * Open loans whose client holds less savings than the loan requires (the
- * product's own requirement, or the default 10% of the loan amount), and
- * loan products with no requirement set (which use the default).
+ * Open loans whose client holds less savings than their loan product
+ * requires, and loan products with no savings requirement set.
  */
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -35,8 +34,8 @@ export default function LoanSavingsShortfallsPage() {
         <div>
           <h1 className="text-xl font-semibold text-gray-900">Loan Savings Shortfalls</h1>
           <p className="text-sm text-gray-500">
-            Open loans whose client holds less savings than required. Products with no savings requirement set use{' '}
-            {data ? `${Number(data.default_percent)}%` : 'the default share'} of the loan amount.
+            Open loans whose client holds less savings than their loan product requires. Savings is only
+            required where the product sets a savings requirement.
           </p>
         </div>
         <button
@@ -50,7 +49,7 @@ export default function LoanSavingsShortfallsPage() {
 
       {products.length > 0 && (
         <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-          <p className="font-semibold">Loan products with no savings requirement set (using the default)</p>
+          <p className="font-semibold">Loan products with no savings requirement set (no savings required)</p>
           <ul className="mt-1 list-disc pl-5">
             {products.map((p) => (
               <li key={p.id}>

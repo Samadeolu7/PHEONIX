@@ -2,12 +2,9 @@
 Savings a client must hold for a loan, and keep holding while it is open.
 
 Rules:
-  - A loan product's own active LoanProductSavingsRequirement rows apply
-    (e.g. "10% of the loan amount in Regular Savings").
-  - A product with none falls back to LOAN_DEFAULT_SAVINGS_REQUIREMENT_PERCENT
-    (default 10%) of the loan amount, counted across all the client's savings.
-    Requirements are cloned per branch only when a branch is created, so a
-    branch's copy of a product could otherwise end up with no rule at all.
+  - Only a loan product's own active LoanProductSavingsRequirement rows apply
+    (e.g. "10% of the loan amount in Regular Savings"). A product with none
+    requires no savings. Requirements are set per branch copy of a product.
   - Measured against the loan amount (approved, else requested).
   - Checked when the application is created, again at approval and at
     disbursement (after the fees taken from savings at that step), and held
@@ -18,9 +15,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Optional
-
-from django.conf import settings
 from django.core.exceptions import ValidationError
 
 # Savings account statuses whose balance counts (see loans/services.py).
@@ -29,21 +23,16 @@ COUNTABLE_STATUSES = ('active', 'dormant')
 OPEN_LOAN_STATUSES = ('approved', 'disbursed', 'active', 'defaulted')
 
 
-def default_percent() -> Decimal:
-    return Decimal(str(getattr(settings, 'LOAN_DEFAULT_SAVINGS_REQUIREMENT_PERCENT', '10')))
-
-
 @dataclass
 class Requirement:
     label: str                    # e.g. "Regular Savings"
-    savings_product: Optional[object]  # products.Product, or None = all savings
+    savings_product: object       # products.Product whose balance counts
     amount: Decimal               # minimum balance required
-    source: str                   # 'product' or 'default'
 
     @property
     def key(self):
         sp = self.savings_product
-        return (sp.code, sp.product_type) if sp is not None else None
+        return (sp.code, sp.product_type)
 
 
 def loan_amount_of(loan) -> Decimal:
@@ -51,19 +40,11 @@ def loan_amount_of(loan) -> Decimal:
 
 
 def requirements_for(loan_product, loan_amount: Decimal) -> list[Requirement]:
-    reqs = list(
-        loan_product.savings_requirements.filter(is_active=True).select_related('savings_product')
-    )
-    if reqs:
-        return [
-            Requirement(r.savings_product.name, r.savings_product, r.required_amount(loan_amount), 'product')
-            for r in reqs
-        ]
-    pct = default_percent()
-    if pct <= 0:
-        return []
-    amount = (Decimal(loan_amount) * pct / Decimal('100')).quantize(Decimal('0.01'))
-    return [Requirement('savings', None, amount, 'default')]
+    """The product's own active savings requirements (none set = none required)."""
+    return [
+        Requirement(r.savings_product.name, r.savings_product, r.required_amount(loan_amount))
+        for r in loan_product.savings_requirements.filter(is_active=True).select_related('savings_product')
+    ]
 
 
 def _counted_accounts(client, key):
@@ -99,10 +80,7 @@ def check_savings_requirement(client, loan_product, loan_amount: Decimal,
         balance = savings_balance(client, req.key)
         after = balance - less
         if after < req.amount:
-            what = (
-                f"{req.label} balance" if req.source == 'product'
-                else f"savings balance ({default_percent():g}% of the loan amount)"
-            )
+            what = f"{req.label} balance"
             fees = f" after ₦{less:,.2f} in fees" if less > 0 else ""
             errors.append(
                 f"Insufficient {what}: required ₦{req.amount:,.2f}, "
@@ -185,10 +163,7 @@ def savings_shortfalls(loan_queryset) -> list[dict]:
                     'product_name': loan.product.product.name,
                     'status': loan.status,
                     'loan_amount': str(loan_amount_of(loan)),
-                    'requirement': (
-                        f"{req.label} (set on product)" if req.source == 'product'
-                        else f"{default_percent():g}% of loan in savings (default)"
-                    ),
+                    'requirement': f"{req.label} (set on product)",
                     'required': str(req.amount),
                     'savings_balance': str(balance),
                     'shortfall': str(req.amount - balance),

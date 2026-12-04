@@ -151,7 +151,6 @@ export interface SavingsShortfallRow {
 }
 
 export interface SavingsShortfallReport {
-  default_percent: string;
   loans: SavingsShortfallRow[];
   products_without_requirement: { id: number; name: string; branch_name: string }[];
 }
