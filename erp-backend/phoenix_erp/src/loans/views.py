@@ -294,12 +294,11 @@ class LoanAccountViewSet(ScopedModelViewSet):
     @action(detail=False, methods=['get'], url_path='savings-shortfalls')
     def savings_shortfalls(self, request):
         """
-        Open loans whose client holds less savings than the loan requires, and
-        loan products (per branch) with no savings requirement set, which use
-        the default 10% of the loan amount.
+        Open loans whose client holds less savings than their loan product
+        requires, and loan products (per branch) with no savings requirement set.
         """
         from common.views import resolve_effective_branch
-        from .savings_requirement import savings_shortfalls, default_percent
+        from .savings_requirement import savings_shortfalls
 
         loans = savings_shortfalls(self.filter_queryset(self.get_queryset()))
 
@@ -314,7 +313,6 @@ class LoanAccountViewSet(ScopedModelViewSet):
             .values('loan_product_id')
         )
         return Response({
-            'default_percent': str(default_percent()),
             'loans': loans,
             'products_without_requirement': [
                 {
@@ -726,9 +724,13 @@ class LoanAccountViewSet(ScopedModelViewSet):
                     # must never be approved with its approval fees skipped.
                     from django.db import transaction as _approve_tx
                     from .services import apply_loan_fees
+                    from .services import collect_product_charges
                     with _approve_tx.atomic():
                         loan.approve(request.user)
                         apply_loan_fees(loan, 'approval', posted_by=request.user)
+                        # Product-level processing fee/insurance (products
+                        # without fee lines) — from savings, like fee lines.
+                        collect_product_charges(loan, posted_by=request.user)
                     if gate_result.outcome:
                         liquidity_gate.record_decision(
                             loan, LiquidityDecision.STAGE_APPROVAL, gate_result.outcome,

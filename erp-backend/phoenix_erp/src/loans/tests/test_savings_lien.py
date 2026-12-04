@@ -1,14 +1,13 @@
 """
-Loans found with no savings although every loan should hold at least 10% of
-the loan amount in savings. The requirement was set per loan product (per
-branch copy) and checked only when the application was created, so a
-product with no requirement, a withdrawal after applying, or the approval
-fees taken from savings could leave a loan without it.
+A loan product's savings requirement used to be checked only when the
+application was created, so a withdrawal after applying, or the approval
+fees taken from savings, could leave a loan without it. It is now rechecked
+at approval/disbursement (net of fees) and held as a lien on withdrawals.
+Only products that set a requirement require savings.
 """
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
-from django.test import override_settings
 
 from accounts.models import Account
 from loans.models import LoanAccount, LoanProductFee
@@ -33,24 +32,20 @@ class _WithLoan(_LoanEnvTestCase):
         )
 
 
-class DefaultRequirementTests(_WithLoan):
-    def setUp(self):
-        super().setUp()
+class ProductOnlyRequirementTests(_WithLoan):
+    """Savings is only required where the loan product sets a requirement."""
+
+    def test_product_without_requirement_needs_no_savings(self):
         self.loan_product.savings_requirements.all().delete()
+        check_savings_requirement(self.client_obj, self.loan_product, Decimal("150000"))
+        acct = self._savings(self.sav_a, Decimal("5000.00"))
+        self._loan()
+        check_withdrawal_lien(acct, Decimal("5000.00"))
 
-    def test_product_without_requirement_needs_ten_percent(self):
-        self._savings(self.sav_a, Decimal("14999.99"))
-        with self.assertRaises(ValidationError) as ctx:
+    def test_product_requirement_still_applies(self):
+        self._savings(self.sav_a, Decimal("9999.99"))
+        with self.assertRaises(ValidationError):
             check_savings_requirement(self.client_obj, self.loan_product, Decimal("150000"))
-        self.assertIn("required ₦15,000.00", " ".join(ctx.exception.messages))
-
-    def test_any_savings_product_counts_for_the_default(self):
-        self._savings(self.sav_b, Decimal("15000.00"))
-        check_savings_requirement(self.client_obj, self.loan_product, Decimal("150000"))
-
-    @override_settings(LOAN_DEFAULT_SAVINGS_REQUIREMENT_PERCENT="0")
-    def test_default_can_be_turned_off(self):
-        check_savings_requirement(self.client_obj, self.loan_product, Decimal("150000"))
 
 
 class RecheckNetOfFeesTests(_WithLoan):
@@ -106,3 +101,51 @@ class ShortfallReportTests(_WithLoan):
         rows = savings_shortfalls(LoanAccount.objects.all())
         self.assertEqual([r["loan_number"] for r in rows], ["LN-SHORT"])
         self.assertEqual(Decimal(rows[0]["shortfall"]), Decimal("6000.00"))
+
+
+class ProductProcessingFeeTests(_WithLoan):
+    """
+    A product's own processing fee (product form, no fee lines) used to be
+    recorded only as outstanding_fees, which nothing collects. It is now taken
+    from savings at approval, and approval is refused if savings can't cover it.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.loan_product.savings_requirements.all().delete()
+        self.fee_income = _acct(self.user, self.branch_a, "Fee Income", "4200", Account.INCOME)
+        self.loan_product.processing_fee_type = "percentage"
+        self.loan_product.processing_fee_percentage = Decimal("2.00")
+        self.loan_product.fee_income_account = self.fee_income
+        self.loan_product.save()
+        self.loan = self._loan(status="pending")
+
+    def test_refused_when_savings_short(self):
+        from loans.services import check_loan_fees_collectable
+        self._savings(self.sav_a, Decimal("2999.99"))
+        with self.assertRaises(ValidationError) as ctx:
+            check_loan_fees_collectable(self.loan, "approval")
+        self.assertIn("Processing fee ₦3,000.00", " ".join(ctx.exception.messages))
+
+    def test_refused_when_product_has_no_fee_income_account(self):
+        from loans.services import check_loan_fees_collectable
+        self.loan_product.fee_income_account = None
+        self.loan_product.save()
+        self._savings(self.sav_a, Decimal("5000.00"))
+        with self.assertRaises(ValidationError):
+            check_loan_fees_collectable(self.loan, "approval")
+
+    def test_collected_from_savings_once(self):
+        from loans.services import check_loan_fees_collectable, collect_product_charges
+        acct = self._savings(self.sav_a, Decimal("5000.00"))
+        check_loan_fees_collectable(self.loan, "approval")
+        LoanAccount.objects.filter(pk=self.loan.pk).update(outstanding_fees=Decimal("3000.00"))
+        self.loan.refresh_from_db()
+        self.assertIsNotNone(collect_product_charges(self.loan, posted_by=self.user))
+        acct.account.refresh_from_db()
+        self.assertEqual(acct.account.balance, Decimal("2000.00"))
+        self.loan.refresh_from_db()
+        self.assertEqual(self.loan.outstanding_fees, Decimal("0.00"))
+        self.assertIsNone(collect_product_charges(self.loan, posted_by=self.user))
+        acct.account.refresh_from_db()
+        self.assertEqual(acct.account.balance, Decimal("2000.00"))

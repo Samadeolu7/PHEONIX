@@ -2262,7 +2262,7 @@ export const FEATURE_REGISTRY: FeatureCard[] = [
   {
     id: 'loans-mod-savings-shortfalls',
     title: '🐷 Loan Savings Shortfalls',
-    description: 'Open loans whose client holds less savings than required (default 10% of the loan amount)',
+    description: 'Open loans whose client holds less savings than their loan product requires',
     path: '/loans/savings-shortfalls',
     icon: AlertTriangle,
     requiredPermission: 'loan-accounts-view',
