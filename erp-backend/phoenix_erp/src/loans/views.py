@@ -2656,6 +2656,30 @@ class LoanFeeApplicationViewSet(ScopedModelViewSet):
                 fee_routing = {}
         fee_routing = {int(k): v for k, v in fee_routing.items() if str(k).isdigit()}
 
+        if trigger in SAVINGS_ONLY_TRIGGERS:
+            # Collect what the client's savings holds now (part of a fee if
+            # that's all there is, never negative); the rest is taken from
+            # their next savings deposit.
+            from .services import recover_fees_from_savings
+            try:
+                result = recover_fees_from_savings(
+                    loan.client, posted_by=request.user, loans=[loan], triggers=(trigger,),
+                )
+            except ValidationError as exc:
+                return Response({'detail': ' '.join(exc.messages)}, status=400)
+            if result['collected'] <= 0 and result['remaining'] > 0:
+                return Response(
+                    {'detail': (
+                        f"{loan.client.full_name} has no savings available for these fees "
+                        f"(₦{result['remaining']:,.2f}). They will be taken from the next savings deposit."
+                    )},
+                    status=400,
+                )
+            return Response({
+                'collected': str(result['collected']),
+                'remaining': str(result['remaining']),
+            })
+
         try:
             applications = apply_loan_fees(
                 loan,

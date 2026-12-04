@@ -234,6 +234,19 @@ class SavingsAccount(TimeStampedModel, BranchScopedModel, SoftDeleteModel):
         except Exception:
             pass
 
+        # Loan fees the client's savings couldn't cover earlier are taken from
+        # this deposit (never below the minimum balance, never negative). A
+        # failure here must not undo the deposit itself.
+        try:
+            with transaction.atomic():
+                from loans.services import recover_fees_from_savings
+                recover_fees_from_savings(self.client, posted_by=transacted_by, savings_account=self)
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception(
+                "Could not collect outstanding loan fees from deposit on %s", self.account_number,
+            )
+
         return journal_entry
 
     # After any savings → loan diversion, the savings left behind must still

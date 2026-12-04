@@ -72,7 +72,9 @@ export interface LoanProduct {
 export interface UncollectedFee {
   id: number;
   name: string;
+  /** Still to collect (full fee minus anything already taken). */
   amount: string;
+  full_amount?: string;
   posting_trigger: 'registration' | 'approval' | 'disbursement';
   debit_destination: 'cashier' | 'savings' | 'user_choice';
 }
@@ -903,7 +905,14 @@ export const loanService = {
   },
 
   /** Post this loan's unposted fees for one trigger (approval/disbursement fees come from savings). */
-  async collectLoanFees(loanId: number, trigger: UncollectedFee['posting_trigger']): Promise<unknown> {
+  /**
+   * Approval/disbursement fees: takes what the client's savings holds now (never negative);
+   * `remaining` is taken from their next savings deposit.
+   */
+  async collectLoanFees(
+    loanId: number,
+    trigger: UncollectedFee['posting_trigger'],
+  ): Promise<{ collected?: string; remaining?: string }> {
     return api.post(`${BASE}/fee-applications/apply/?trigger=${trigger}`, { loan_account: loanId });
   },
 

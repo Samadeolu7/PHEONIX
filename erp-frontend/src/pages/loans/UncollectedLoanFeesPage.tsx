@@ -45,26 +45,29 @@ export default function UncollectedLoanFeesPage() {
 
   const grandTotal = filtered.reduce((sum, r) => sum + Number(r.total), 0);
 
-  /** Post every trigger's fees for one loan. Returns an error message, or '' on success. */
-  async function collectRow(row: UncollectedFeesRow): Promise<string> {
+  /** Collect every trigger's fees for one loan. Returns what is still owed, or an error. */
+  async function collectRow(row: UncollectedFeesRow): Promise<{ err: string; remaining: number }> {
     const triggers = Array.from(new Set(row.fees.map((f) => f.posting_trigger)));
+    let remaining = 0;
     try {
       for (const t of triggers) {
-        await loanService.collectLoanFees(row.id, t);
+        const res = await loanService.collectLoanFees(row.id, t);
+        remaining += Number(res?.remaining ?? 0);
       }
-      return '';
+      return { err: '', remaining };
     } catch (e) {
-      return apiError(e, 'Could not collect the fees.');
+      return { err: apiError(e, 'Could not collect the fees.'), remaining: Number(row.total) };
     }
   }
 
   async function collect(row: UncollectedFeesRow) {
-    if (!window.confirm(`Collect ₦${fmt(row.total)} in fees for ${row.loan_number} (${row.client_name}) from savings?`)) return;
+    if (!window.confirm(`Collect ₦${fmt(row.total)} in fees for ${row.loan_number} (${row.client_name}) from savings?\n\nIf savings is short, what's there is taken now and the rest from the next deposit.`)) return;
     setBusy(row.id);
     setErrors((prev) => ({ ...prev, [row.id]: '' }));
-    const err = await collectRow(row);
+    const { err, remaining } = await collectRow(row);
     setErrors((prev) => ({ ...prev, [row.id]: err }));
-    if (!err) toast.success(`Fees collected for ${row.loan_number}.`);
+    if (!err && remaining > 0) toast.success(`Part collected for ${row.loan_number}; ₦${fmt(remaining)} will come from the next savings deposit.`);
+    else if (!err) toast.success(`Fees collected for ${row.loan_number}.`);
     setBusy(null);
     refetch();
   }
@@ -75,23 +78,28 @@ export default function UncollectedLoanFeesPage() {
     if (list.length === 0) return;
     if (!window.confirm(
       `Collect ₦${fmt(grandTotal)} in fees for ${list.length} loan${list.length === 1 ? '' : 's'} from the clients' savings?\n\n` +
-      'Loans whose savings can\'t cover their fees are skipped and marked with the reason.'
+      'Where savings is short, what\'s there is taken now and the rest from the client\'s next savings deposit. Savings never goes negative.'
     )) return;
     setBulk({ done: 0, total: list.length });
-    let ok = 0;
+    let full = 0;
+    let part = 0;
     const failed: Record<number, string> = {};
     for (const [i, row] of list.entries()) {
       setBusy(row.id);
-      const err = await collectRow(row);
-      if (err) failed[row.id] = err; else ok += 1;
+      const { err, remaining } = await collectRow(row);
+      if (err) failed[row.id] = err;
+      else if (remaining > 0) part += 1;
+      else full += 1;
       setBulk({ done: i + 1, total: list.length });
     }
     setBusy(null);
     setBulk(null);
     setErrors(failed);
     const nFailed = Object.keys(failed).length;
-    if (nFailed === 0) toast.success(`Fees collected for all ${ok} loan${ok === 1 ? '' : 's'}.`);
-    else toast.warning(`Collected for ${ok} loan${ok === 1 ? '' : 's'}; ${nFailed} could not be collected — see the reasons in the list.`, { duration: 15000 });
+    const parts = [`Fully collected: ${full}`];
+    if (part) parts.push(`part collected (rest from next deposit): ${part}`);
+    if (nFailed) parts.push(`nothing collected (no savings yet — will come from next deposit): ${nFailed}`);
+    (nFailed || part ? toast.warning : toast.success)(parts.join('; ') + '.', { duration: 15000 });
     refetch();
   }
 
@@ -101,7 +109,8 @@ export default function UncollectedLoanFeesPage() {
         <div>
           <h1 className="text-xl font-semibold text-gray-900">Uncollected Loan Fees</h1>
           <p className="text-sm text-gray-500">
-            Loans whose approval or disbursement fees were never charged. Collecting takes them from the client's savings.
+            Loans whose fees were never fully charged. Collecting takes them from the client's savings — what's there now,
+            and the rest automatically from their next savings deposit. Savings never goes negative.
           </p>
         </div>
         <button
