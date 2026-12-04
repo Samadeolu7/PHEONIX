@@ -747,6 +747,22 @@ class BankTransferViewSet(ScopedModelViewSet):
         eff = PermissionResolver.resolve(user, module='banks', page='bank-transfers')
         return eff.can_edit
 
+    def _can_see_branch_transfers(self):
+        """True for users who see every transfer in their scoped branches,
+        not just their own: transfer managers (can_edit) and approvers
+        (can_approve) on banks:bank-transfers. An approver who could only see
+        transfers they initiated could never approve anything — maker-checker
+        forbids approving those — so granting Approve in the matrix without
+        also granting Edit used to leave the approver with an empty queue and
+        404s on approve."""
+        from permissions.services import PermissionResolver
+        if self._is_transfer_manager():
+            return True
+        eff = PermissionResolver.resolve(
+            self.request.user, module='banks', page='bank-transfers', action='approve',
+        )
+        return bool(eff.can_approve)
+
     def _get_transfer_scope(self):
         """Return the effective scope for bank transfers from PermissionResolver.
 
@@ -778,9 +794,10 @@ class BankTransferViewSet(ScopedModelViewSet):
             # via X-Branch-ID is handled by _apply_director_branch_override).
             pass
         elif scope == 'own_branch':
-            # Branch-scoped — for_user() already filtered to this branch.
-            # If the user is NOT a transfer manager, further narrow to own.
-            if not self._is_transfer_manager():
+            # Branch-scoped — for_user() already filtered to this branch
+            # (plus any temporarily granted branch). Transfer managers and
+            # approvers see the whole branch; anyone else only their own.
+            if not self._can_see_branch_transfers():
                 queryset = queryset.filter(
                     Q(initiated_by=self.request.user) |
                     Q(destination_cashier_account__cashier=self.request.user)
