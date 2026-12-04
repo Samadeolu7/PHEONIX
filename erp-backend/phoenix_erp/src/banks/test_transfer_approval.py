@@ -430,3 +430,32 @@ class PendingApprovalsPermissionTests(TestCase):
             )
             response = self._call()
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+
+class BankTransferApproverVisibilityTests(TestCase):
+    """An approver (can_approve on banks:bank-transfers, own_branch scope) must
+    see every transfer in their branches — not only ones they initiated, which
+    maker-checker forbids them approving anyway. Previously only can_edit
+    ("transfer manager") widened visibility, so a supervisor granted Approve
+    alone saw an empty queue and got 404 on approve."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(username='supervisor_vis', password='x')
+        self.viewset = BankTransferViewSet()
+        self.viewset.request = SimpleNamespace(user=self.user, META={})
+
+    def _resolve(self, can_edit=False, can_approve=False):
+        return SimpleNamespace(can_edit=can_edit, can_approve=can_approve,
+                               can_view=True, scope='own_branch')
+
+    def test_approver_without_edit_sees_branch_transfers(self):
+        with patch('permissions.services.PermissionResolver.resolve',
+                   return_value=self._resolve(can_approve=True)), \
+                patch.object(BankTransferViewSet, '_is_elevated_user', return_value=False):
+            self.assertTrue(self.viewset._can_see_branch_transfers())
+
+    def test_plain_user_sees_only_own(self):
+        with patch('permissions.services.PermissionResolver.resolve',
+                   return_value=self._resolve()), \
+                patch.object(BankTransferViewSet, '_is_elevated_user', return_value=False):
+            self.assertFalse(self.viewset._can_see_branch_transfers())
