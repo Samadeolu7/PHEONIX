@@ -2057,6 +2057,20 @@ class ReconciliationBankTransaction(models.Model):
         indexes = [
             models.Index(fields=['bank_account', 'value_date', 'matched']),
         ]
+        constraints = [
+            # An ERP payment can be matched to at most one bank line at a
+            # time. Last-resort DB guarantee behind the per-account advisory
+            # lock and the live-claims recheck — see migration
+            # 0030_uniq_matched_erp_payment_id_when_matched for the
+            # production incident behind it. Declared here so the model
+            # matches the database; without it makemigrations proposes
+            # dropping the index.
+            models.UniqueConstraint(
+                fields=['matched_erp_payment_id'],
+                condition=models.Q(matched=True),
+                name='uniq_matched_erp_payment_id_when_matched',
+            ),
+        ]
         verbose_name = 'Reconciliation Bank Transaction'
         verbose_name_plural = 'Reconciliation Bank Transactions'
 
