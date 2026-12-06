@@ -38,11 +38,13 @@ import {
   ChevronUp,
   Eye,
   EyeOff,
+  AlertTriangle,
   Wrench,
 } from 'lucide-react';
 import {
   loanService,
   LoanAccount,
+  UncollectedFee,
   LoanGuarantor,
   LoanRepaymentSchedule,
   LoanTransactionRow,
@@ -440,6 +442,10 @@ function RestructureModal({ loan, onClose, onSuccess }: RestructureModalProps) {
     return derived === null ? '' : derived.toFixed(2);
   });
   const [rateEdited, setRateEdited] = useState(false);
+  // The current term was entered wrongly (e.g. 1 day instead of 60):
+  // rebuild from disbursement with the same total interest.
+  const [isCorrection, setIsCorrection] = useState(false);
+  const correctionDate = loan.original_disbursement_date ?? loan.disbursement_date;
   const [effectiveDate, setEffectiveDate] = useState(new Date().toISOString().slice(0, 10));
   const [reason, setReason] = useState('');
   const [notes, setNotes] = useState('');
@@ -465,20 +471,22 @@ function RestructureModal({ loan, onClose, onSuccess }: RestructureModalProps) {
       return;
     }
     const rate = parseFloat(newRate);
-    if (newRate.trim() === '' || !Number.isFinite(rate) || rate < 0 || rate > 999.99) {
+    if (!isCorrection && (newRate.trim() === '' || !Number.isFinite(rate) || rate < 0 || rate > 999.99)) {
       setError('Enter the new interest rate (0 – 999.99%).');
       return;
     }
     setSubmitting(true);
     setError(null);
     try {
-      const payload: ProposeRestructurePayload = {
-        new_term: parseInt(newTerm, 10),
-        new_interest_rate: rate,
-        effective_date: effectiveDate,
-        reason,
-        notes,
-      };
+      const payload: ProposeRestructurePayload = isCorrection
+        ? { new_term: parseInt(newTerm, 10), is_correction: true, reason, notes }
+        : {
+            new_term: parseInt(newTerm, 10),
+            new_interest_rate: rate,
+            effective_date: effectiveDate,
+            reason,
+            notes,
+          };
       await loanService.proposeRestructure(loan.id, payload);
       setSuccess(true);
       setTimeout(() => { onSuccess(); }, 1200);
@@ -517,6 +525,18 @@ function RestructureModal({ loan, onClose, onSuccess }: RestructureModalProps) {
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
+            <label className="flex items-start gap-2 rounded-lg border border-gray-200 p-3 text-sm">
+              <input type="checkbox" className="mt-0.5" checked={isCorrection}
+                onChange={e => setIsCorrection(e.target.checked)} />
+              <span>
+                <span className="font-medium text-gray-900">This corrects a wrongly entered term</span>
+                <span className="block text-xs text-gray-500">
+                  The loan is rebuilt from its disbursement date ({fmtDate(correctionDate)}) with the
+                  new term. No new interest is added, and payments already made count toward the
+                  earliest installments.
+                </span>
+              </span>
+            </label>
             <div>
               <label htmlFor="rs-term" className="mb-1 block text-sm font-medium text-gray-700">
                 New Term ({loan.term_unit ?? 'months'})
@@ -528,6 +548,7 @@ function RestructureModal({ loan, onClose, onSuccess }: RestructureModalProps) {
               </p>
             </div>
 
+            {!isCorrection && (<>
             <div>
               <label htmlFor="rs-rate" className="mb-1 block text-sm font-medium text-gray-700">
                 New Interest Rate (% for the whole new term)
@@ -568,6 +589,13 @@ function RestructureModal({ loan, onClose, onSuccess }: RestructureModalProps) {
               <input id="rs-date" type="date" title="Restructure effective date" value={effectiveDate} onChange={e => setEffectiveDate(e.target.value)}
                 className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none" required />
             </div>
+            </>)}
+            {isCorrection && (
+              <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">
+                Starts {fmtDate(correctionDate)} · {newTerm || '—'} {loan.term_unit ?? 'months'} at {loan.interest_rate}% ·
+                total interest stays ₦{fmt(String(parseFloat(loan.interest_paid ?? '0') + parseFloat(loan.outstanding_interest ?? '0')))}
+              </div>
+            )}
             <div>
               <label htmlFor="rs-reason" className="mb-1 block text-sm font-medium text-gray-700">Reason</label>
               <input id="rs-reason" type="text" title="Restructure reason" value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Financial hardship, Business downturn"
@@ -1476,6 +1504,78 @@ function AddGuarantorModal({ loanId, onClose, onSuccess }: AddGuarantorModalProp
 
 // ── Page ───────────────────────────────────────────────────────────────────
 
+// ─── Uncollected fees ────────────────────────────────────────────────────────
+// Approval/disbursement fees are posted after the loan action succeeds; if that
+// posting fails (e.g. the person disbursing has no till in the client's branch)
+// the loan still goes ahead. List those fees so they can be collected.
+
+const FEE_TRIGGER_LABEL: Record<UncollectedFee['posting_trigger'], string> = {
+  registration: 'at registration',
+  approval: 'at approval',
+  disbursement: 'at disbursement',
+};
+
+function UncollectedFeesBanner({ loan, onCollected }: { loan: LoanAccount; onCollected: () => void }) {
+  const fees = loan.uncollected_fees ?? [];
+  const [busyTrigger, setBusyTrigger] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const triggers = Array.from(new Set(fees.map((f) => f.posting_trigger)));
+
+  async function collect(trigger: UncollectedFee['posting_trigger']) {
+    const list = fees.filter((f) => f.posting_trigger === trigger);
+    const total = list.reduce((sum, f) => sum + Number(f.amount), 0);
+    const viaTill = list.some((f) => f.debit_destination !== 'savings');
+    const msg = viaTill
+      ? `Collect ₦${fmt(total)} in fees ${FEE_TRIGGER_LABEL[trigger]} from the client? The cash goes into your till.`
+      : `Debit ₦${fmt(total)} in fees ${FEE_TRIGGER_LABEL[trigger]} from the client's savings? If savings is short, the rest comes from the next deposit.`;
+    if (!window.confirm(msg)) return;
+    setBusyTrigger(trigger);
+    setError(null);
+    try {
+      const res = await loanService.collectLoanFees(loan.id, trigger);
+      const left = Number(res?.remaining ?? 0);
+      toast.success(left > 0 ? `Part collected; ₦${fmt(left)} will come from the next savings deposit.` : 'Fees collected.');
+      onCollected();
+    } catch (e) {
+      setError(extractApiError(e, 'Could not collect the fees.'));
+    } finally {
+      setBusyTrigger(null);
+    }
+  }
+
+  return (
+    <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+      <div className="flex items-start gap-2">
+        <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+        <div className="flex-1 space-y-2">
+          <p className="font-semibold">Fees not collected</p>
+          <ul className="space-y-0.5">
+            {fees.map((f) => (
+              <li key={f.id}>
+                {f.name} — ₦{fmt(f.amount)} <span className="text-amber-700">({FEE_TRIGGER_LABEL[f.posting_trigger]})</span>
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap gap-2">
+            {triggers.map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => collect(t)}
+                disabled={busyTrigger !== null}
+                className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-50"
+              >
+                {busyTrigger === t ? 'Collecting…' : `Collect fees ${FEE_TRIGGER_LABEL[t]}`}
+              </button>
+            ))}
+          </div>
+          {error && <p className="text-xs text-red-700">{error}</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function LoanAccountDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -1593,10 +1693,17 @@ export default function LoanAccountDetailPage() {
     toast.error(msg);
   }
 
+  function reportFeeWarnings(result: unknown) {
+    const warnings = (result as { warnings?: unknown })?.warnings;
+    if (Array.isArray(warnings)) {
+      warnings.forEach((w) => toast.warning(String(w), { duration: 15000 }));
+    }
+  }
+
   async function handleApprove() {
     if (!loan) return;
     if (!window.confirm('Approve this loan application?')) return;
-    approveLoanMutation.mutate(loan.id, { onError: reportApproveError });
+    approveLoanMutation.mutate(loan.id, { onSuccess: reportFeeWarnings, onError: reportApproveError });
   }
 
   function handleLiquidityOverride(reason: string) {
@@ -1604,9 +1711,10 @@ export default function LoanAccountDetailPage() {
     approveLoanMutation.mutate(
       { id: loan.id, overrideReason: reason },
       {
-        onSuccess: () => {
+        onSuccess: (result: unknown) => {
           setLiquidityGate(null);
           toast.success('Loan approved under director override. A different director must disburse it.');
+          reportFeeWarnings(result);
         },
         onError: (e: unknown) => {
           setLiquidityGate(null);
@@ -1991,6 +2099,11 @@ export default function LoanAccountDetailPage() {
           />
         )}
 
+        {/* Fees that should have been collected but were never posted */}
+        {(loan.uncollected_fees?.length ?? 0) > 0 && (
+          <UncollectedFeesBanner loan={loan} onCollected={() => refetchLoan()} />
+        )}
+
         {/* Summary Grid */}
         <div className="grid gap-6 lg:grid-cols-3">
           {/* Loan Summary */}
@@ -2009,7 +2122,10 @@ export default function LoanAccountDetailPage() {
               </div>
               <div>
                 <p className="text-gray-500">Disbursement Date</p>
-                <p className="font-medium text-gray-900">{fmtDate(loan.disbursement_date)}</p>
+                <p className="font-medium text-gray-900">{fmtDate(loan.original_disbursement_date ?? loan.disbursement_date)}</p>
+                {loan.original_disbursement_date && loan.disbursement_date && loan.original_disbursement_date !== loan.disbursement_date && (
+                  <p className="text-xs text-gray-400">Restructured {fmtDate(loan.disbursement_date)}</p>
+                )}
               </div>
               <div>
                 <p className="text-gray-500">Maturity Date</p>

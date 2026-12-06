@@ -234,6 +234,19 @@ class SavingsAccount(TimeStampedModel, BranchScopedModel, SoftDeleteModel):
         except Exception:
             pass
 
+        # Loan fees the client's savings couldn't cover earlier are taken from
+        # this deposit (never below the minimum balance, never negative). A
+        # failure here must not undo the deposit itself.
+        try:
+            with transaction.atomic():
+                from loans.services import recover_fees_from_savings
+                recover_fees_from_savings(self.client, posted_by=transacted_by, savings_account=self)
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception(
+                "Could not collect outstanding loan fees from deposit on %s", self.account_number,
+            )
+
         return journal_entry
 
     # After any savings → loan diversion, the savings left behind must still
@@ -316,6 +329,10 @@ class SavingsAccount(TimeStampedModel, BranchScopedModel, SoftDeleteModel):
                     f"Available for withdrawal: ₦{max(withdrawable, Decimal('0.00')):,.2f}."
                 )
             raise ValidationError("Insufficient funds")
+
+        # Savings an open loan requires the client to keep can't be withdrawn.
+        from loans.savings_requirement import check_withdrawal_lien
+        check_withdrawal_lien(self, amount)
 
         from transactions.models import (
             Transaction as JournalEntry,

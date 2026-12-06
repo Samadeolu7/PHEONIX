@@ -546,6 +546,8 @@ const BudgetVarianceReportPage = lazy(() => import('./pages/budgets/BudgetVarian
 // Loan Workflow pages (Feature #10, #11, #12)
 const LoanVerificationPage = lazy(() => import('./pages/loans/LoanVerificationPage'));
 const LoanDisbursementPage = lazy(() => import('./pages/loans/LoanDisbursementPage'));
+const UncollectedLoanFeesPage = lazy(() => import('./pages/loans/UncollectedLoanFeesPage'));
+const LoanSavingsShortfallsPage = lazy(() => import('./pages/loans/LoanSavingsShortfallsPage'));
 
 // Business Day Management page (Feature #3)
 const BusinessDayManagementPage = lazy(() => import('./pages/common/BusinessDayManagementPage'));
@@ -4122,6 +4124,26 @@ function App() {
                                   element={
                                     <ProtectedRoute requiredPermission="loan-accounts-view" module="loans" page="loan-verification">
                                       <LoanVerificationPage />
+                                    </ProtectedRoute>
+                                  }
+                                />
+
+                                {/* Open loans whose client holds less savings than required */}
+                                <Route
+                                  path="/loans/savings-shortfalls"
+                                  element={
+                                    <ProtectedRoute requiredPermission="loan-accounts-view" module="loans" page="loan-accounts">
+                                      <LoanSavingsShortfallsPage />
+                                    </ProtectedRoute>
+                                  }
+                                />
+
+                                {/* Loans whose approval/disbursement fees were never charged */}
+                                <Route
+                                  path="/loans/uncollected-fees"
+                                  element={
+                                    <ProtectedRoute requiredPermission="loan-accounts-view" module="loans" page="loan-accounts">
+                                      <UncollectedLoanFeesPage />
                                     </ProtectedRoute>
                                   }
                                 />

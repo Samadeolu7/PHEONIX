@@ -250,7 +250,7 @@ class LoanAccountListSerializer(TenantModelSerializer):
     client_image = serializers.ImageField(source='client.image', read_only=True, use_url=True)
     client_phone = serializers.CharField(source='client.phone_primary', read_only=True, default='')
     group_name = serializers.CharField(source='client.group.name', read_only=True, default='')
-    product_name = serializers.CharField(source='product.name', read_only=True)
+    product_name = serializers.CharField(source='product.product.name', read_only=True, default='')
     assigned_officer_name = serializers.SerializerMethodField()
     total_outstanding = serializers.DecimalField(
         max_digits=18, decimal_places=2, read_only=True
@@ -317,7 +317,7 @@ class LoanAccountDetailSerializer(TenantModelSerializer):
     client_bank_account_name = serializers.CharField(source='client.bank_account_name', read_only=True)
     client_bank_account_number = serializers.CharField(source='client.bank_account_number', read_only=True)
     client_bvn = serializers.CharField(source='client.bvn', read_only=True)
-    product_name = serializers.CharField(source='product.name', read_only=True)
+    product_name = serializers.CharField(source='product.product.name', read_only=True, default='')
     product_requires_guarantor = serializers.BooleanField(source='product.requires_guarantor', read_only=True)
     product_min_guarantors = serializers.IntegerField(source='product.min_guarantors', read_only=True)
     total_outstanding = serializers.DecimalField(
@@ -340,6 +340,12 @@ class LoanAccountDetailSerializer(TenantModelSerializer):
     contractual_interest_total = serializers.SerializerMethodField()
     unearned_interest_remaining = serializers.SerializerMethodField()
     correction_window_expires_at = serializers.SerializerMethodField()
+    uncollected_fees = serializers.SerializerMethodField()
+
+    def get_uncollected_fees(self, obj):
+        """Fees due at registration/approval/disbursement that were never posted."""
+        from .services import uncollected_loan_fees
+        return uncollected_loan_fees(obj)
 
     def get_correction_window_expires_at(self, obj):
         """Last date a LoanDisbursementCorrection may be REQUESTED for this loan
@@ -366,13 +372,14 @@ class LoanAccountDetailSerializer(TenantModelSerializer):
             'requested_amount', 'approved_amount', 'disbursed_amount',
             'interest_rate', 'interest_method',
             'processing_fee', 'insurance_amount',
-            'total_charges', 'charges_summary',
+            'total_charges', 'charges_summary', 'uncollected_fees',
             'term_months', 'term_unit',
             'repayment_frequency', 'installment_amount', 'number_of_installments',
             # Status & dates
             'status', 'rejection_reason', 'application_date', 'application_notes',
             'approval_date', 'approved_by',
-            'disbursement_date', 'first_payment_date', 'maturity_date', 'closed_date',
+            'disbursement_date', 'original_disbursement_date',
+            'first_payment_date', 'maturity_date', 'closed_date',
             'correction_window_expires_at',
             # Balances
             'outstanding_principal', 'outstanding_interest',
@@ -415,10 +422,9 @@ class LoanAccountDetailSerializer(TenantModelSerializer):
         ]
 
     def get_contractual_interest_total(self, obj):
-        """Total future interest due from all schedule rows (paid + remaining)."""
-        from django.db.models import Sum
-        result = obj.repayment_schedule.aggregate(t=Sum('interest_due'))['t']
-        return str(result) if result is not None else '0.00'
+        """Total contractual interest (paid + remaining), not double-counting restructures."""
+        from .models import LoanRepaymentSchedule
+        return str(LoanRepaymentSchedule.contractual_interest(obj.repayment_schedule.all()))
 
     def get_unearned_interest_remaining(self, obj):
         """Sum of interest_due from schedule rows not yet recognized as earned."""
@@ -646,7 +652,7 @@ class LoanFeeApplicationSerializer(TenantModelSerializer):
         model = LoanFeeApplication
         fields = [
             'id', 'loan_account', 'fee_config', 'fee_name',
-            'gl_account_name', 'calculated_amount',
+            'gl_account_name', 'calculated_amount', 'amount_collected',
             'posted', 'posting_date', 'journal_entry',
             'owner', 'branch', 'created_at', 'updated_at',
         ]
@@ -737,6 +743,14 @@ class LoanRestructureRequestSerializer(TenantModelSerializer):
         if obj.status != obj.STATUS_PENDING:
             return None
         loan = obj.loan
+        if obj.is_correction:
+            # Same total interest, just the right term: nothing new to split.
+            return {
+                'new_interest_rate': str(loan.interest_rate),
+                'total_new_interest': '0.00',
+                'normal_interest_amount': '0.00',
+                'restructure_interest_amount': '0.00',
+            }
         try:
             old_rate = loan.interest_rate
             old_term = loan.term_months
@@ -765,7 +779,7 @@ class LoanRestructureRequestSerializer(TenantModelSerializer):
         fields = [
             'id', 'loan', 'loan_number', 'client_name', 'client_image',
             'current_term', 'current_term_unit', 'current_interest_rate', 'outstanding_principal',
-            'new_term', 'new_interest_rate', 'effective_date', 'reason', 'notes', 'preview',
+            'new_term', 'new_interest_rate', 'is_correction', 'effective_date', 'reason', 'notes', 'preview',
             'requested_by', 'requested_by_name',
             'status', 'reviewed_by', 'reviewed_by_name',
             'reviewed_at', 'rejection_reason', 'restructure',

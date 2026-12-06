@@ -69,6 +69,16 @@ export interface LoanProduct {
   updated_at: string;
 }
 
+export interface UncollectedFee {
+  id: number;
+  name: string;
+  /** Still to collect (full fee minus anything already taken). */
+  amount: string;
+  full_amount?: string;
+  posting_trigger: 'registration' | 'approval' | 'disbursement';
+  debit_destination: 'cashier' | 'savings' | 'user_choice';
+}
+
 export interface LoanAccountList {
   id: number;
   loan_number: string;
@@ -98,6 +108,8 @@ export interface LoanAccountList {
   assigned_officer_name: string;
   application_date: string;
   disbursement_date: string | null;
+  /** First payout date; disbursement_date moves to the latest restructure. */
+  original_disbursement_date?: string | null;
   maturity_date: string | null;
   created_at: string;
   updated_at: string;
@@ -107,6 +119,40 @@ export interface ChargesSummary {
   processing_fee: string;
   insurance_amount: string;
   total_charges: string;
+}
+
+export interface UncollectedFeesRow {
+  id: number;
+  loan_number: string;
+  client_name: string;
+  branch_name: string;
+  product_name: string;
+  status: string;
+  disbursement_date: string | null;
+  fees: UncollectedFee[];
+  total: string;
+  /** What the client can currently have taken from savings (above minimum balance). */
+  savings_available: string;
+}
+
+export interface SavingsShortfallRow {
+  id: number;
+  loan_number: string;
+  client_id: number;
+  client_name: string;
+  branch_name: string;
+  product_name: string;
+  status: string;
+  loan_amount: string;
+  requirement: string;
+  required: string;
+  savings_balance: string;
+  shortfall: string;
+}
+
+export interface SavingsShortfallReport {
+  loans: SavingsShortfallRow[];
+  products_without_requirement: { id: number; name: string; branch_name: string }[];
 }
 
 export interface LoanAccount extends LoanAccountList {
@@ -135,6 +181,8 @@ export interface LoanAccount extends LoanAccountList {
   installment_amount: string;
   total_charges: string;
   charges_summary: ChargesSummary;
+  /** Fees due at registration/approval/disbursement that were never posted. */
+  uncollected_fees?: UncollectedFee[];
   next_due_date: string | null;
   last_payment_date: string | null;
   application_notes: string;
@@ -846,6 +894,27 @@ export const loanService = {
 
   // ===== LOAN PRODUCT FEES =====
 
+  async getSavingsShortfalls(): Promise<SavingsShortfallReport> {
+    return api.get(`${BASE}/accounts/savings-shortfalls/`);
+  },
+
+  async listUncollectedFees(): Promise<UncollectedFeesRow[]> {
+    const res = await api.get(`${BASE}/accounts/uncollected-fees/`);
+    return Array.isArray(res) ? res : (res?.results ?? []);
+  },
+
+  /** Post this loan's unposted fees for one trigger (approval/disbursement fees come from savings). */
+  /**
+   * Approval/disbursement fees: takes what the client's savings holds now (never negative);
+   * `remaining` is taken from their next savings deposit.
+   */
+  async collectLoanFees(
+    loanId: number,
+    trigger: UncollectedFee['posting_trigger'],
+  ): Promise<{ collected?: string; remaining?: string }> {
+    return api.post(`${BASE}/fee-applications/apply/?trigger=${trigger}`, { loan_account: loanId });
+  },
+
   async listProductFees(loanProductId: number): Promise<LoanProductFee[]> {
     const res = await api.get(`${BASE}/product-fees/`, { params: { loan_product: loanProductId } });
     return Array.isArray(res) ? res : (res?.results ?? []);
@@ -1034,6 +1103,8 @@ export interface ProposeRestructurePayload {
   new_term: number;
   /** Total rate (%) for the new term. Omit to derive it from the current rate/term. */
   new_interest_rate?: number;
+  /** The current term was entered wrongly: rebuild from disbursement, same total interest. */
+  is_correction?: boolean;
   effective_date?: string;
   reason?: string;
   notes?: string;
@@ -1058,6 +1129,7 @@ export interface LoanRestructureRequest {
   outstanding_principal: string;
   new_term: number;
   new_interest_rate: string | number | null;
+  is_correction: boolean;
   effective_date: string | null;
   reason: string;
   notes: string;

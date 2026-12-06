@@ -281,6 +281,49 @@ class LoanAccountViewSet(ScopedModelViewSet):
 
         return qs
 
+    @action(detail=False, methods=['get'], url_path='uncollected-fees')
+    def uncollected_fees(self, request):
+        """
+        Loans (in the user's scope / selected branch) with fees that should
+        already have been charged but were never posted, plus how much the
+        client has in savings to cover them.
+        """
+        from .services import loans_with_uncollected_fees
+        return Response(loans_with_uncollected_fees(self.filter_queryset(self.get_queryset())))
+
+    @action(detail=False, methods=['get'], url_path='savings-shortfalls')
+    def savings_shortfalls(self, request):
+        """
+        Open loans whose client holds less savings than their loan product
+        requires, and loan products (per branch) with no savings requirement set.
+        """
+        from common.views import resolve_effective_branch
+        from .savings_requirement import savings_shortfalls
+
+        loans = savings_shortfalls(self.filter_queryset(self.get_queryset()))
+
+        products = LoanProduct.objects.filter(is_deleted=False).select_related('product', 'branch')
+        branch = resolve_effective_branch(request)
+        if branch is not None:
+            products = products.filter(branch=branch)
+        elif getattr(request.user, 'tenant_id', None):
+            products = products.filter(branch__tenant_id=request.user.tenant_id)
+        products = products.exclude(
+            pk__in=LoanProductSavingsRequirement.objects.filter(is_active=True, is_deleted=False)
+            .values('loan_product_id')
+        )
+        return Response({
+            'loans': loans,
+            'products_without_requirement': [
+                {
+                    'id': p.pk,
+                    'name': p.product.name,
+                    'branch_name': p.branch.name if p.branch_id else '',
+                }
+                for p in products.order_by('branch__name', 'product__name')
+            ],
+        })
+
     @action(detail=False, methods=['get'], url_path='defaulters')
     def defaulters(self, request):
         """
@@ -647,6 +690,18 @@ class LoanAccountViewSet(ScopedModelViewSet):
         except Exception:
             pass
 
+        # Approval fees come from the client's savings; refuse up front if they
+        # can't be covered, rather than approving without them.
+        from .services import check_loan_fees_collectable
+        from .savings_requirement import check_loan_savings
+        try:
+            # The client must still hold the required savings (default 10% of
+            # the loan) after the approval fees come out of it.
+            check_loan_savings(loan, 'approval')
+            check_loan_fees_collectable(loan, 'approval')
+        except ValidationError as exc:
+            return Response({'detail': ' '.join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
+
         # Liquidity gate: don't let this loan eat into cash the branch has committed to
         # upcoming payouts (savings withdrawals, bank-loan instalments/shares). A director
         # may override with a reason after seeing the impact. See treasury/services/gate.py.
@@ -665,13 +720,23 @@ class LoanAccountViewSet(ScopedModelViewSet):
                     logger.exception("Liquidity gate failed for loan %s; allowing approval", loan.loan_number)
                     gate_result = liquidity_gate.GateResult(True)
                 if gate_result.allowed:
-                    loan.approve(request.user)
+                    # Approval and its fees succeed or fail together: a loan
+                    # must never be approved with its approval fees skipped.
+                    from django.db import transaction as _approve_tx
+                    from .services import apply_loan_fees
+                    from .services import collect_product_charges
+                    with _approve_tx.atomic():
+                        loan.approve(request.user)
+                        apply_loan_fees(loan, 'approval', posted_by=request.user)
+                        # Product-level processing fee/insurance (products
+                        # without fee lines) — from savings, like fee lines.
+                        collect_product_charges(loan, posted_by=request.user)
                     if gate_result.outcome:
                         liquidity_gate.record_decision(
                             loan, LiquidityDecision.STAGE_APPROVAL, gate_result.outcome,
                             request.user, gate_result.reason, gate_result.assessment)
         except ValidationError as exc:
-            return Response({'detail': str(exc.message)}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({'detail': ' '.join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
 
         if not gate_result.allowed:
             # Returned (not raised) so the audit row below is committed with the request.
@@ -680,33 +745,6 @@ class LoanAccountViewSet(ScopedModelViewSet):
                     loan, LiquidityDecision.STAGE_APPROVAL, LiquidityDecision.OUTCOME_BLOCKED,
                     request.user, '', gate_result.assessment)
             return Response(gate_result.payload(), status=status.HTTP_409_CONFLICT)
-
-        # Post any fees configured to trigger at approval
-        from .services import apply_loan_fees
-        _needs_cashier = loan.product.fee_lines.filter(
-            posting_trigger='approval', is_active=True,
-            debit_destination__in=('cashier', 'user_choice'),
-        ).exists()
-        _cashier_acct = None
-        if _needs_cashier:
-            try:
-                _cashier_acct = self._resolve_cashier_account(
-                    loan,
-                    cashier_account_id=request.data.get('cashier_account_id'),
-                )
-            except DRFValidationError:
-                pass  # apply_loan_fees will raise its own error if cashier is missing
-        try:
-            apply_loan_fees(
-                loan, 'approval',
-                posted_by=request.user,
-                cashier_account=_cashier_acct,
-            )
-        except (ValidationError, Exception) as exc:
-            # Loan is already approved — don't reverse it, return a warning instead
-            response_data = LoanAccountDetailSerializer(loan, context={'request': request}).data
-            response_data['warnings'] = [f"Approval fees could not be posted: {exc}. Use the fee-apply endpoint to retry."]
-            return Response(response_data)
 
         return Response(LoanAccountDetailSerializer(loan, context={'request': request}).data)
 
@@ -1543,6 +1581,22 @@ class LoanAccountViewSet(ScopedModelViewSet):
         if new_term <= 0:
             return Response({'detail': 'new_term must be greater than zero.'}, status=status.HTTP_400_BAD_REQUEST)
 
+        # A term correction ignores rate and date: the loan is rebuilt from
+        # its original disbursement with the same total interest.
+        is_correction = str(request.data.get('is_correction', '')).lower() in ('true', '1', 'yes', 'on')
+        if is_correction:
+            if loan.interest_deferral_active or not loan.interest_recognized_at_disbursement:
+                return Response(
+                    {'detail': "This loan's interest isn't booked in the loan receivable; a term "
+                               "correction would need GL adjustments. Ask accounts to correct it."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if (loan.outstanding_penalties or 0) or (loan.penalties_paid or 0):
+                return Response(
+                    {'detail': 'This loan has penalties on it. Reverse those first, then propose the correction.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
         # Optional officer-set total rate for the new term; blank = derive it.
         new_interest_rate = None
         raw_rate = request.data.get('new_interest_rate')
@@ -1557,7 +1611,7 @@ class LoanAccountViewSet(ScopedModelViewSet):
 
         # Catch a rate the loan's rate column can't hold (usually a term in
         # the wrong unit) now, rather than when a director tries to approve it.
-        if new_interest_rate is not None or (loan.term_months and loan.term_months > 0):
+        if not is_correction and (new_interest_rate is not None or (loan.term_months and loan.term_months > 0)):
             rate_to_check = (
                 new_interest_rate if new_interest_rate is not None
                 else loan.derive_restructure_rate(new_term)
@@ -1584,8 +1638,9 @@ class LoanAccountViewSet(ScopedModelViewSet):
         req = LoanRestructureRequest.objects.create(
             loan=loan,
             new_term=new_term,
-            new_interest_rate=new_interest_rate,
-            effective_date=effective_date,
+            new_interest_rate=None if is_correction else new_interest_rate,
+            is_correction=is_correction,
+            effective_date=loan.original_disbursement_date if is_correction else effective_date,
             reason=request.data.get('reason', ''),
             notes=request.data.get('notes', ''),
             requested_by=request.user,
@@ -1616,7 +1671,7 @@ class LoanAccountViewSet(ScopedModelViewSet):
             'schedule': schedule_data,
             'summary': {
                 'total_contractual_interest': str(
-                    schedule.aggregate(t=Sum('interest_due'))['t'] or 0
+                    LoanRepaymentSchedule.contractual_interest(schedule)
                 ),
                 'interest_paid': str(loan.interest_paid),
                 'interest_outstanding': str(loan.outstanding_interest),
@@ -1977,7 +2032,7 @@ class LoanAccountViewSet(ScopedModelViewSet):
 
         schedule_qs = LoanRepaymentSchedule.objects.filter(loan__in=active_qs)
 
-        total_interest_due = schedule_qs.aggregate(t=Sum('interest_due'))['t'] or Decimal('0')
+        total_interest_due = LoanRepaymentSchedule.contractual_interest(schedule_qs)
         interest_collected = schedule_qs.aggregate(t=Sum('interest_paid'))['t'] or Decimal('0')
         interest_receivable = total_interest_due - interest_collected
 
@@ -2337,8 +2392,7 @@ class LoanDisbursementViewSet(ScopedModelViewSet):
         try:
             DisbursementService.approve(disbursement, request.user)
         except ValidationError as exc:
-            msg = exc.message if hasattr(exc, 'message') else str(exc)
-            return Response({'detail': msg}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({'detail': ' '.join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(self.get_serializer(disbursement).data)
 
     @action(detail=True, methods=['post'])
@@ -2368,60 +2422,32 @@ class LoanDisbursementViewSet(ScopedModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        from .services import DisbursementService, apply_loan_fees
+        from .services import DisbursementService, apply_loan_fees, check_loan_fees_collectable
+        from django.db import transaction as _dbtx
         from treasury.services.gate import LiquidityBlocked
         try:
-            DisbursementService.execute(
-                disbursement=disbursement,
-                bank_account_id=disbursement_account_id,
-                disbursed_by_user=request.user,
-                notes=notes,
-                acknowledge_impact=_truthy(request.data.get('acknowledge_impact')),
-                liquidity_note=request.data.get('liquidity_note', ''),
-            )
+            # Disbursement fees come from the client's savings; the loan is
+            # disbursed only if they post too.
+            from .savings_requirement import check_loan_savings
+            check_loan_savings(disbursement.loan, 'disbursement')
+            check_loan_fees_collectable(disbursement.loan, 'disbursement')
+            with _dbtx.atomic():
+                DisbursementService.execute(
+                    disbursement=disbursement,
+                    bank_account_id=disbursement_account_id,
+                    disbursed_by_user=request.user,
+                    notes=notes,
+                    acknowledge_impact=_truthy(request.data.get('acknowledge_impact')),
+                    liquidity_note=request.data.get('liquidity_note', ''),
+                )
+                apply_loan_fees(disbursement.loan, 'disbursement', posted_by=request.user)
         except LiquidityBlocked as lb:
             self._record_liquidity_block(disbursement.loan, lb, request.user)
             return Response(lb.payload(), status=status.HTTP_409_CONFLICT)
         except ValidationError as exc:
-            msg = exc.message if hasattr(exc, 'message') else str(exc)
-            return Response({'detail': msg}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({'detail': ' '.join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Post any disbursement-trigger fees (non-fatal — warn on failure)
-        loan = disbursement.loan
-        _fee_warnings = []
-        if loan.product.fee_lines.filter(posting_trigger='disbursement', is_active=True).exists():
-            _needs_cashier = loan.product.fee_lines.filter(
-                posting_trigger='disbursement', is_active=True,
-                debit_destination__in=('cashier', 'user_choice'),
-            ).exists()
-            _cashier_acct = None
-            if _needs_cashier:
-                try:
-                    _cashier_acct = PaymentRoutingService.resolve_cashier_gl_account(
-                        request.user, acting_branch=cash_acting_branch(request), owner=loan.owner, branch=loan.branch,
-                    )
-                except ValidationError as exc:
-                    _fee_warnings.append(
-                        f"Could not resolve cashier for disbursement fees: {exc}. "
-                        "Use the fee-apply endpoint to post them manually."
-                    )
-            if not _fee_warnings:
-                try:
-                    apply_loan_fees(
-                        loan, 'disbursement',
-                        posted_by=request.user,
-                        cashier_account=_cashier_acct,
-                    )
-                except (ValidationError, Exception) as exc:
-                    _fee_warnings.append(
-                        f"Disbursement fees could not be posted: {exc}. "
-                        "Use the fee-apply endpoint to retry."
-                    )
-
-        response_data = self.get_serializer(disbursement).data
-        if _fee_warnings:
-            response_data['warnings'] = _fee_warnings
-        return Response(response_data)
+        return Response(self.get_serializer(disbursement).data)
 
     @action(detail=True, methods=['post'])
     def disburse(self, request, pk=None):
@@ -2446,11 +2472,16 @@ class LoanDisbursementViewSet(ScopedModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        from .services import DisbursementService, apply_loan_fees
+        from .services import DisbursementService, apply_loan_fees, check_loan_fees_collectable
         from django.db import transaction as _dbtx
         from treasury.services.gate import LiquidityBlocked
 
         try:
+            # Disbursement fees come from the client's savings; the loan is
+            # disbursed only if they post too.
+            from .savings_requirement import check_loan_savings
+            check_loan_savings(disbursement.loan, 'disbursement')
+            check_loan_fees_collectable(disbursement.loan, 'disbursement')
             with _dbtx.atomic():
                 # Loan approval IS the disbursement approval (3-person flow).
                 # Just execute — maker-checker (creator ≠ disburser, approver ≠ disburser)
@@ -2463,39 +2494,14 @@ class LoanDisbursementViewSet(ScopedModelViewSet):
                     acknowledge_impact=_truthy(request.data.get('acknowledge_impact')),
                     liquidity_note=request.data.get('liquidity_note', ''),
                 )
+                apply_loan_fees(disbursement.loan, 'disbursement', posted_by=request.user)
         except LiquidityBlocked as lb:
             self._record_liquidity_block(disbursement.loan, lb, request.user)
             return Response(lb.payload(), status=status.HTTP_409_CONFLICT)
         except ValidationError as exc:
-            msg = exc.message if hasattr(exc, 'message') else str(exc)
-            return Response({'detail': msg}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({'detail': ' '.join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Post disbursement-trigger fees (non-fatal)
-        loan = disbursement.loan
-        _fee_warnings = []
-        if loan.product.fee_lines.filter(posting_trigger='disbursement', is_active=True).exists():
-            _needs_cashier = loan.product.fee_lines.filter(
-                posting_trigger='disbursement', is_active=True,
-                debit_destination__in=('cashier', 'user_choice'),
-            ).exists()
-            _cashier_acct = None
-            if _needs_cashier:
-                try:
-                    _cashier_acct = PaymentRoutingService.resolve_cashier_gl_account(
-                        request.user, acting_branch=cash_acting_branch(request), owner=loan.owner, branch=loan.branch,
-                    )
-                except ValidationError as exc:
-                    _fee_warnings.append(f"Could not resolve cashier for fees: {exc}.")
-            if not _fee_warnings:
-                try:
-                    apply_loan_fees(loan, 'disbursement', posted_by=request.user, cashier_account=_cashier_acct)
-                except Exception as exc:
-                    _fee_warnings.append(f"Disbursement fees could not be posted: {exc}.")
-
-        response_data = self.get_serializer(disbursement).data
-        if _fee_warnings:
-            response_data['warnings'] = _fee_warnings
-        return Response(response_data)
+        return Response(self.get_serializer(disbursement).data)
 
     @action(detail=True, methods=['post'])
     def reject(self, request, pk=None):
@@ -2519,8 +2525,7 @@ class LoanDisbursementViewSet(ScopedModelViewSet):
         try:
             DisbursementService.reject(disbursement, request.user, reason)
         except ValidationError as exc:
-            msg = exc.message if hasattr(exc, 'message') else str(exc)
-            return Response({'detail': msg}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({'detail': ' '.join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(self.get_serializer(disbursement).data)
 
 
@@ -2617,21 +2622,32 @@ class LoanFeeApplicationViewSet(ScopedModelViewSet):
         """Manually trigger fee posting for a given trigger (registration/approval/disbursement)."""
         from .models import LoanAccount
         loan_pk = loan_pk or request.data.get('loan_account') or request.query_params.get('loan_account')
-        loan = LoanAccount.objects.get(pk=loan_pk)
-        trigger = request.query_params.get('trigger', 'registration')
+        loan = LoanAccount.objects.filter(pk=loan_pk).first()
+        if loan is None:
+            return Response({'detail': 'Loan account not found.'}, status=404)
+        trigger = request.query_params.get('trigger') or request.data.get('trigger') or 'registration'
         if trigger not in ('registration', 'approval', 'disbursement'):
             return Response({'detail': 'trigger must be registration, approval or disbursement'}, status=400)
 
-        cashier_account_id = request.data.get('cashier_account_id') or request.query_params.get('cashier_account_id')
-        try:
-            cashier_account = PaymentRoutingService.resolve_cashier_gl_account(
-                request.user, acting_branch=cash_acting_branch(request),
-                owner=loan.owner,
-                branch=loan.branch,
-                cashier_account_id=cashier_account_id,
-            )
-        except ValidationError as exc:
-            return Response({'detail': str(exc)}, status=400)
+        # Only a fee collected in cash needs the staff member's till; fees
+        # debited from savings must still be collectable by anyone.
+        from .services import SAVINGS_ONLY_TRIGGERS
+        cashier_account = None
+        needs_cashier = trigger not in SAVINGS_ONLY_TRIGGERS and loan.product.fee_lines.filter(
+            posting_trigger=trigger, is_active=True,
+            debit_destination__in=('cashier', 'user_choice'),
+        ).exists()
+        if needs_cashier:
+            cashier_account_id = request.data.get('cashier_account_id') or request.query_params.get('cashier_account_id')
+            try:
+                cashier_account = PaymentRoutingService.resolve_cashier_gl_account(
+                    request.user, acting_branch=cash_acting_branch(request),
+                    owner=loan.owner,
+                    branch=loan.branch,
+                    cashier_account_id=cashier_account_id,
+                )
+            except ValidationError as exc:
+                return Response({'detail': ' '.join(exc.messages)}, status=400)
 
         fee_routing = request.data.get('fee_routing') or {}
         if isinstance(fee_routing, str):
@@ -2642,6 +2658,30 @@ class LoanFeeApplicationViewSet(ScopedModelViewSet):
                 fee_routing = {}
         fee_routing = {int(k): v for k, v in fee_routing.items() if str(k).isdigit()}
 
+        if trigger in SAVINGS_ONLY_TRIGGERS:
+            # Collect what the client's savings holds now (part of a fee if
+            # that's all there is, never negative); the rest is taken from
+            # their next savings deposit.
+            from .services import recover_fees_from_savings
+            try:
+                result = recover_fees_from_savings(
+                    loan.client, posted_by=request.user, loans=[loan], triggers=(trigger,),
+                )
+            except ValidationError as exc:
+                return Response({'detail': ' '.join(exc.messages)}, status=400)
+            if result['collected'] <= 0 and result['remaining'] > 0:
+                return Response(
+                    {'detail': (
+                        f"{loan.client.full_name} has no savings available for these fees "
+                        f"(₦{result['remaining']:,.2f}). They will be taken from the next savings deposit."
+                    )},
+                    status=400,
+                )
+            return Response({
+                'collected': str(result['collected']),
+                'remaining': str(result['remaining']),
+            })
+
         try:
             applications = apply_loan_fees(
                 loan,
@@ -2650,6 +2690,8 @@ class LoanFeeApplicationViewSet(ScopedModelViewSet):
                 cashier_account=cashier_account,
                 fee_routing=fee_routing,
             )
+        except ValidationError as exc:
+            return Response({'detail': ' '.join(exc.messages)}, status=400)
         except Exception as exc:
             return Response({'detail': str(exc)}, status=400)
 
@@ -2928,14 +2970,22 @@ class LoanRestructureRequestViewSet(ScopedModelViewSet):
             pass  # Fail-open during rollout; HasActionPermission also covers this
 
         try:
-            restructure_record = req.loan.restructure(
-                new_term=req.new_term,
-                new_rate=req.new_interest_rate,
-                effective_date=req.effective_date,
-                restructured_by=request.user,
-                reason=req.reason,
-                notes=req.notes,
-            )
+            if req.is_correction:
+                restructure_record = req.loan.correct_term(
+                    new_term=req.new_term,
+                    corrected_by=request.user,
+                    reason=req.reason,
+                    notes=req.notes,
+                )
+            else:
+                restructure_record = req.loan.restructure(
+                    new_term=req.new_term,
+                    new_rate=req.new_interest_rate,
+                    effective_date=req.effective_date,
+                    restructured_by=request.user,
+                    reason=req.reason,
+                    notes=req.notes,
+                )
         except ValidationError as exc:
             return Response(
                 {'detail': exc.message if hasattr(exc, 'message') else str(exc)},
