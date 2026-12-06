@@ -45,6 +45,35 @@ class Branch(TimeStampedModel, SoftDeleteModel):
         help_text="How far (in meters) from latitude/longitude staff may clock in/out. Ignored if latitude/longitude aren't set."
     )
 
+    # Office-location capture. A director/admin "asks the branch" to record
+    # its location: until location_capture_requested_until passes, any
+    # staff member acting in this branch may capture it once from their
+    # phone (see BranchViewSet.capture_location). Who captured it, when and
+    # how precise the fix was are kept so the director can judge it.
+    location_capture_requested_until = models.DateTimeField(
+        null=True, blank=True,
+        help_text="Until when staff at this branch may capture its office location",
+    )
+    location_capture_requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='+', help_text="Director/admin who asked the branch to capture its location",
+    )
+    location_captured_at = models.DateTimeField(null=True, blank=True)
+    location_captured_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='+', help_text="Who last set the office location",
+    )
+    location_accuracy_meters = models.PositiveIntegerField(
+        null=True, blank=True,
+        help_text="Device-reported accuracy of the captured office location, in meters",
+    )
+
+    @property
+    def location_capture_open(self):
+        from django.utils import timezone
+        until = self.location_capture_requested_until
+        return bool(until and until > timezone.now())
+
     # Multi-tenancy support
     tenant = models.ForeignKey(
         'users.Tenant',

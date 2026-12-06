@@ -916,7 +916,7 @@ body:not(.show-ledger) .ledger-detail{display:none;}
 
         <div class="callout note">
           <span class="tag">Where to do this</span>
-          <p><strong>Admin → Office Space → Office Locations</strong> lists every branch with its office point and radius. Only administrators and directors can change them; everyone else sees them read-only. (The same fields are also on the branch's own edit form under <strong>Attendance Location</strong>.)</p>
+          <p><strong>Admin → Office Space → Office Locations</strong> lists every branch with its office point and radius. Only administrators and directors can change them or ask a branch to capture its own location; everyone else sees them read-only. (The same fields are also on the branch's own edit form under <strong>Attendance Location</strong>.)</p>
         </div>
 
         <h2>Setting the branch's location</h2>
@@ -926,6 +926,15 @@ body:not(.show-ledger) .ledger-detail{display:none;}
           <li>Set the <strong>Allowed radius (meters)</strong> — how far from that point staff may clock in or out. 100–300 m suits most offices; widen it for a larger compound.</li>
           <li>Tap <strong>Save</strong>. <strong>Clear</strong> removes the location, which turns the check off for that branch.</li>
         </div>
+
+        <h2>Not at the branch? Ask someone there to capture it</h2>
+        <div class="steps">
+          <li>On <strong>Office Locations</strong>, tap <strong>Ask branch staff to capture</strong> on that branch's card. The request stays open for 24 hours.</li>
+          <li>Tell anyone working at that branch to stand <strong>inside the office</strong> with location / GPS on and open <strong>Clock In / Out</strong> (or Employee Self-Service) on their phone. They'll see a blue <strong>Capture this branch's location</strong> button.</li>
+          <li>They tap it. The phone takes up to 20 seconds to get a precise reading. It is only accepted if it is accurate to ±100 m or better; otherwise they're told to switch on GPS, move near a window and try again.</li>
+          <li>The first good reading becomes the branch's office location and the request closes. Office Locations then shows who set it, when, and how accurate it was. Use <strong>Check on map</strong> to confirm the pin, and <strong>Cancel request</strong> if you change your mind before then.</li>
+        </div>
+        <p>Only staff working in that branch (their own branch, or one they're switched into) can capture it, and only while a request is open. They can't change the radius.</p>
 
         <h2>Room for phones with weaker GPS</h2>
         <p>Every phone reports how precise its location is (e.g. "±80 m"). Indoors that number can be large even when the person is at their desk, so Phoenix adds the phone's reported accuracy to the radius — capped at 300 m so a very poor (or faked) reading can't stretch the fence across town. Example: radius 200 m, phone accurate to ±80 m → allowed up to 280 m away. If someone is still refused, the message tells them how far away they appeared to be and, when their fix was very poor, to switch on GPS and try again.</p>

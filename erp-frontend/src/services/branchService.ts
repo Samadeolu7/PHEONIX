@@ -17,6 +17,13 @@ export interface Branch {
   longitude?: number | string | null;
   /** Allowed distance (meters) from latitude/longitude for clock-in/out. Ignored if latitude/longitude aren't set. */
   attendance_radius_meters?: number;
+  /** A director asked staff at this branch to capture its office location, and the request is still open. */
+  location_capture_open?: boolean;
+  location_capture_requested_until?: string | null;
+  location_captured_at?: string | null;
+  location_captured_by_name?: string | null;
+  /** Device-reported accuracy of the captured office location, in meters. */
+  location_accuracy_meters?: number | null;
 }
 
 export interface BranchFilters {
@@ -37,6 +44,8 @@ export interface CreateBranchData {
   latitude?: number | string | null;
   longitude?: number | string | null;
   attendance_radius_meters?: number;
+  /** Accuracy of a "use my current location" fix, recorded with the point. */
+  location_accuracy_meters?: number | null;
 }
 
 export interface BranchOption {
@@ -83,13 +92,29 @@ export const branchService = {
     return api.patch(`/branches/${id}/`, data);
   },
 
+  /** Director/admin: let staff at this branch capture its office location (open for 24 h), or cancel. */
+  async requestLocationCapture(id: number, cancel = false): Promise<Branch> {
+    return api.post(`/branches/${id}/request-location-capture/`, cancel ? { cancel: true } : {});
+  },
+
+  /** Record the branch's office location from this device (staff there, while a request is open). */
+  async captureLocation(
+    id: number,
+    position: { latitude: number; longitude: number; accuracy: number }
+  ): Promise<Branch> {
+    return api.post(`/branches/${id}/capture-location/`, position);
+  },
+
   // Delete a branch
   async deleteBranch(id: number) {
     return api.delete(`/branches/${id}/`);
   },
 
   // Preview what a clone would do, without writing anything (dry_run: true)
-  async cloneConfigPreview(sourceBranchId: number, targetBranchId: number): Promise<CloneConfigResult> {
+  async cloneConfigPreview(
+    sourceBranchId: number,
+    targetBranchId: number
+  ): Promise<CloneConfigResult> {
     return api.post('/branches/clone-config/', {
       source_branch_id: sourceBranchId,
       target_branch_id: targetBranchId,

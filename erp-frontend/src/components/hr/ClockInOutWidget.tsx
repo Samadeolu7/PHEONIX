@@ -9,6 +9,7 @@ import {
 } from '../../hooks/useClock';
 import { getDevicePosition, localDateString } from '../../utils/geolocation';
 import { ManualLink } from '../help';
+import BranchLocationCapture from './BranchLocationCapture';
 
 interface ClockInOutWidgetProps {
   /**
@@ -135,6 +136,9 @@ const ClockInOutWidget: React.FC<ClockInOutWidgetProps> = ({
   if (compact) {
     return (
       <div className="bg-white rounded-lg shadow-sm border p-4">
+        {branch?.location_capture_open && (
+          <BranchLocationCapture branchId={branch.id} branchName={branch.name} />
+        )}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Clock className="h-4 w-4 text-gray-500" />
@@ -225,6 +229,10 @@ const ClockInOutWidget: React.FC<ClockInOutWidgetProps> = ({
           </>
         )}
       </div>
+
+      {branch?.location_capture_open && (
+        <BranchLocationCapture branchId={branch.id} branchName={branch.name} />
+      )}
 
       {/* Status Display */}
       <div className="mb-4 sm:mb-6">

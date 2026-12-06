@@ -1231,6 +1231,8 @@ class AttendanceViewSet(ScopedModelViewSet):
                 'name': branch.name,
                 'has_location': branch.latitude is not None and branch.longitude is not None,
                 'attendance_radius_meters': getattr(branch, 'attendance_radius_meters', None),
+                # A director asked staff here to record the office location.
+                'location_capture_open': bool(getattr(branch, 'location_capture_open', False)),
             } if branch else None,
         })
 

@@ -69,6 +69,8 @@ export interface MyClockStatus {
     name: string;
     has_location: boolean;
     attendance_radius_meters: number | null;
+    /** A director asked staff here to capture the office location. */
+    location_capture_open?: boolean;
   } | null;
 }
 

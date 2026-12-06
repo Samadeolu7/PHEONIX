@@ -1,6 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Crosshair, ExternalLink, Loader2, MapPin, Save, Trash2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  Crosshair,
+  ExternalLink,
+  Loader2,
+  MapPin,
+  Save,
+  Send,
+  Trash2,
+} from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useBranches, branchKeys } from '../../hooks/useBranches';
 import { branchService, Branch } from '../../services/branchService';
@@ -51,6 +60,7 @@ const OfficeLocationsPage: React.FC = () => {
   const [drafts, setDrafts] = useState<Record<number, Draft>>({});
   const [locating, setLocating] = useState<number | null>(null);
   const [saving, setSaving] = useState<number | null>(null);
+  const [requesting, setRequesting] = useState<number | null>(null);
 
   useEffect(() => {
     setDrafts(prev => {
@@ -121,6 +131,7 @@ const OfficeLocationsPage: React.FC = () => {
         latitude: lat,
         longitude: lng,
         attendance_radius_meters: Math.round(radius),
+        location_accuracy_meters: clear ? null : (d.capturedAccuracy ?? null),
       });
       setDrafts(prev => ({ ...prev, [b.id]: toDraft({ ...b, ...saved }) }));
       queryClient.invalidateQueries({ queryKey: branchKeys.all });
@@ -135,6 +146,35 @@ const OfficeLocationsPage: React.FC = () => {
       setSaving(null);
     }
   };
+
+  const askBranch = async (b: Branch, cancel = false) => {
+    setRequesting(b.id);
+    try {
+      await branchService.requestLocationCapture(b.id, cancel);
+      queryClient.invalidateQueries({ queryKey: branchKeys.all });
+      success(
+        cancel
+          ? `Request withdrawn for ${b.name}`
+          : `${b.name} can now capture its location for the next 24 hours. Ask someone there to open ` +
+              'Clock In / Out on their phone, inside the office, and tap "Capture this branch\'s location".'
+      );
+    } catch (e) {
+      const err = e as { details?: { detail?: string }; message?: string };
+      showError(err?.details?.detail || err?.message || 'Failed to update the request');
+    } finally {
+      setRequesting(null);
+    }
+  };
+
+  const formatWhen = (iso?: string | null) =>
+    iso
+      ? new Date(iso).toLocaleString([], {
+          day: 'numeric',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : '';
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -162,9 +202,12 @@ const OfficeLocationsPage: React.FC = () => {
             to 300 m), so a staff member indoors isn&apos;t wrongly turned away.
           </p>
           <p>
-            Easiest way to set it: stand inside the office with your phone, open this page and tap{' '}
-            <strong>Use my current location</strong>, then <strong>Save</strong>. A branch with no
-            location set doesn&apos;t check location at all.
+            Not at the branch? Tap <strong>Ask branch staff to capture</strong>. For the next 24
+            hours anyone working at that branch sees a{' '}
+            <strong>Capture this branch&apos;s location</strong> button on their Clock In / Out
+            page; the first precise reading (±100 m or better) is saved and the request closes. Or,
+            if you&apos;re there yourself, tap <strong>Use my current location</strong> and{' '}
+            <strong>Save</strong>. A branch with no location set doesn&apos;t check location at all.
           </p>
         </div>
 
@@ -277,6 +320,34 @@ const OfficeLocationsPage: React.FC = () => {
                     <span>Tip: 100–300 m suits most offices.</span>
                   </div>
 
+                  {savedHasPoint && b.location_captured_at && (
+                    <p className="mt-2 text-xs text-gray-600">
+                      Set{b.location_captured_by_name ? ` by ${b.location_captured_by_name}` : ''}{' '}
+                      on {formatWhen(b.location_captured_at)}
+                      {b.location_accuracy_meters != null &&
+                        ` · accurate to ±${b.location_accuracy_meters} m`}
+                    </p>
+                  )}
+
+                  {b.location_capture_open && (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs sm:text-sm text-amber-900">
+                      <span>
+                        Waiting for someone at {b.name} to capture the location (open until{' '}
+                        {formatWhen(b.location_capture_requested_until)}).
+                      </span>
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => askBranch(b, true)}
+                          disabled={requesting !== null}
+                          className="font-medium text-amber-800 hover:underline disabled:opacity-50"
+                        >
+                          Cancel request
+                        </button>
+                      )}
+                    </div>
+                  )}
+
                   {canEdit && (
                     <div className="mt-4 flex flex-wrap gap-2">
                       <button
@@ -292,6 +363,21 @@ const OfficeLocationsPage: React.FC = () => {
                         )}
                         {locating === b.id ? 'Locating…' : 'Use my current location'}
                       </button>
+                      {!b.location_capture_open && (
+                        <button
+                          type="button"
+                          onClick={() => askBranch(b)}
+                          disabled={requesting !== null}
+                          className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                        >
+                          {requesting === b.id ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Send className="h-4 w-4" />
+                          )}
+                          Ask branch staff to capture
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => save(b)}

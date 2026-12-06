@@ -232,3 +232,94 @@ class OfficeLocationPermissionTests(TestCase):
         self.assertEqual(self.branch.latitude, Decimal('6.524412'))
         self.assertEqual(self.branch.longitude, Decimal('3.379199'))
         self.assertEqual(self.branch.attendance_radius_meters, 150)
+
+
+class BranchLocationCaptureTests(TestCase):
+    """A director asks a branch to capture its location; staff there do it once."""
+
+    def setUp(self):
+        self.tenant = Tenant.objects.create(name='Cap Co')
+        self.branch = Branch.objects.create(name='Yaba', code='YB1', tenant=self.tenant)
+        self.other_branch = Branch.objects.create(name='Lekki', code='LK1', tenant=self.tenant)
+        self.director = User.objects.create_user(
+            username='dir', email='d@x.com', password='pw12345678',
+            tenant=self.tenant, branch=self.branch, is_system_admin=True,
+        )
+        self.staff_user = User.objects.create_user(
+            username='yaba_staff', email='y@x.com', password='pw12345678',
+            tenant=self.tenant, branch=self.branch,
+        )
+        self.lekki_user = User.objects.create_user(
+            username='lekki_staff', email='l@x.com', password='pw12345678',
+            tenant=self.tenant, branch=self.other_branch,
+        )
+        self.fix = {'latitude': 6.509876543210, 'longitude': 3.371234567890, 'accuracy': 12}
+
+    def _client(self, user):
+        c = APIClient()
+        c.force_authenticate(user)
+        return c
+
+    def _capture(self, user, branch=None, **data):
+        branch = branch or self.branch
+        return self._client(user).post(
+            f'/api/branches/{branch.pk}/capture-location/', {**self.fix, **data}, format='json'
+        )
+
+    def _request(self, user, **data):
+        return self._client(user).post(
+            f'/api/branches/{self.branch.pk}/request-location-capture/', data, format='json'
+        )
+
+    def test_staff_cannot_capture_without_a_request(self):
+        self.assertEqual(self._capture(self.staff_user).status_code, 403)
+        self.branch.refresh_from_db()
+        self.assertIsNone(self.branch.latitude)
+
+    def test_only_directors_can_open_a_request(self):
+        self.assertEqual(self._request(self.staff_user).status_code, 403)
+        r = self._request(self.director)
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertTrue(r.data['location_capture_open'])
+
+    def test_staff_at_the_branch_captures_once(self):
+        self._request(self.director)
+        r = self._capture(self.staff_user)
+        self.assertEqual(r.status_code, 200, r.data)
+        self.branch.refresh_from_db()
+        self.assertEqual(self.branch.latitude, Decimal('6.509877'))
+        self.assertEqual(self.branch.longitude, Decimal('3.371235'))
+        self.assertEqual(self.branch.location_accuracy_meters, 12)
+        self.assertEqual(self.branch.location_captured_by, self.staff_user)
+        self.assertFalse(self.branch.location_capture_open)
+        # The window closed: a second capture is refused.
+        self.assertEqual(self._capture(self.staff_user, latitude=7.0).status_code, 403)
+
+    def test_staff_of_another_branch_cannot_capture(self):
+        self._request(self.director)
+        self.assertEqual(self._capture(self.lekki_user).status_code, 403)
+
+    def test_imprecise_fix_is_refused_and_window_stays_open(self):
+        self._request(self.director)
+        r = self._capture(self.staff_user, accuracy=450)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('accurate to about 450 m', r.data['error'])
+        self.branch.refresh_from_db()
+        self.assertIsNone(self.branch.latitude)
+        self.assertTrue(self.branch.location_capture_open)
+
+    def test_request_can_be_cancelled(self):
+        self._request(self.director)
+        r = self._request(self.director, cancel=True)
+        self.assertFalse(r.data['location_capture_open'])
+        self.assertEqual(self._capture(self.staff_user).status_code, 403)
+
+    def test_director_can_capture_any_time(self):
+        self.assertEqual(self._capture(self.director, branch=self.other_branch).status_code, 200)
+
+    def test_my_status_shows_open_request(self):
+        Staff.objects.filter(user=self.staff_user).update(branch=self.branch, tenant=self.tenant)
+        c = self._client(self.staff_user)
+        self.assertFalse(c.get(reverse('hr:attendance-my-status')).data['branch']['location_capture_open'])
+        self._request(self.director)
+        self.assertTrue(c.get(reverse('hr:attendance-my-status')).data['branch']['location_capture_open'])
