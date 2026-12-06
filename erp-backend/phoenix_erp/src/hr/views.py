@@ -1214,6 +1214,11 @@ class AttendanceViewSet(ScopedModelViewSet):
         today = get_today_record(staff)
         open_record = get_open_record(staff)
         branch = self._clock_branch(request, staff)
+        if branch is not None:
+            # Fresh copy: request.user.branch may be a cached instance, and
+            # the capture-request window changes independently of it.
+            from branches.models import Branch
+            branch = Branch.objects.filter(pk=branch.pk).first() or branch
         now = attendance_now()
         return Response({
             'staff': {
