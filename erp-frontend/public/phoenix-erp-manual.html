@@ -912,7 +912,7 @@ body:not(.show-ledger) .ledger-detail{display:none;}
       <section class="page" id="page-howto-attendance-location">
         <div class="eyebrow">How-To Guide</div>
         <h1>Set Up Branch Location &amp; Auto Clock-In</h1>
-        <p class="dek">Pin a branch's GPS coordinates so staff can only clock in/out nearby — and get clocked in automatically the moment they log in from there.</p>
+        <p class="dek">Pin a branch's GPS coordinates so staff can only clock in/out nearby — and get clocked in automatically whenever they're logged in and at the office.</p>
 
         <div class="callout note">
           <span class="tag">Where to do this</span>
@@ -949,10 +949,10 @@ body:not(.show-ledger) .ledger-detail{display:none;}
         <h2>How staff experience it</h2>
         <p>Once a branch has a location configured, two things use it — the same distance check both times:</p>
         <div class="flow">
-          <span class="chip">Login</span><span class="arrow">→</span><span class="chip">Within radius?</span><span class="arrow">→</span><span class="chip end">Clocked in automatically</span>
+          <span class="chip">Logged in</span><span class="arrow">+</span><span class="chip">At the office?</span><span class="arrow">→</span><span class="chip end">Clocked in automatically</span>
         </div>
         <ul>
-          <li><strong>Automatic, on login</strong> — the moment someone logs in, the browser silently checks their location; if they're within the branch's radius, they're clocked in with no button press. If they're outside it, deny location access, or the browser can't get a GPS fix, nothing happens — no error is shown, since this is a background convenience, not a required step.</li>
+          <li><strong>Automatic: logged in + at the office</strong> — while someone is logged into Phoenix and not yet clocked in today, it checks their location when they log in or open the app, every 3 minutes, and whenever they come back to the Phoenix tab. As soon as they're within the branch's radius they're clocked in, with a short "clocked in automatically" message. So logging in at home and arriving later still works, as long as Phoenix is open (or opened) at the office. Outside the radius, with location access denied, or with no GPS fix, nothing happens and it simply tries again later. It only runs for branches with an office location set (otherwise "at the office" can't be known), and not while you still owe a location-capture reading.</li>
           <li><strong>Manual, any time</strong> — every staff member can clock themselves in and out from <strong>Admin → Office Space → Clock In / Out</strong> (or <strong>HR → My Clock In / Out</strong>, or the Attendance tab of Employee Self-Service). No HR permission is needed for your own attendance. It asks for location permission and shows a clear error if you're too far from the branch.</li>
           <li><strong>HR clocking someone else</strong> — <strong>HR → Clock Staff In / Out</strong> lets anyone with attendance permission clock a colleague in or out; the location checked is the HR user's device.</li>
         </ul>
@@ -961,7 +961,7 @@ body:not(.show-ledger) .ledger-detail{display:none;}
 
         <div class="callout note">
           <span class="tag">Didn't get auto clocked in?</span>
-          <p>Check the Clock In/Out widget — if it still shows "Clocked Out", just clock in manually from there. Common reasons the automatic attempt didn't fire: location permission was denied or never granted, GPS took too long to respond, or you were genuinely outside the configured radius.</p>
+          <p>Check the Clock In/Out widget — if it still shows "Clocked Out", just clock in manually from there. Common reasons: Phoenix wasn't open while you were at the office (it checks every 3 minutes and whenever you return to the tab), location permission was denied or never granted, GPS took too long to respond, your branch has no office location set, or you were genuinely outside the configured radius.</p>
         </div>
 
         <p>See <a href="#roles">Chapter 11 · Roles, Approvals &amp; Alerts</a> for who can edit branch settings.</p>

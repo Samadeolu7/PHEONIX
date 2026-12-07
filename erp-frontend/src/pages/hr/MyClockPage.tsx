@@ -32,7 +32,8 @@ const MyClockPage: React.FC = () => {
           <div className="flex-1 min-w-0">
             <h1 className="text-xl sm:text-2xl font-bold text-gray-900">My Clock In / Out</h1>
             <p className="text-sm text-gray-600">
-              Your location is checked against your branch&apos;s office location.
+              You&apos;re clocked in automatically when you&apos;re at the office with Phoenix open
+              (location allowed). You can also tap Clock In yourself; clocking out is manual.
             </p>
           </div>
           {canSetLocations && (
