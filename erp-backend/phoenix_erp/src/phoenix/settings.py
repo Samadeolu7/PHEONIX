@@ -487,6 +487,11 @@ ATTENDANCE_TIME_ZONE = os.environ.get(
     TIME_ZONE if TIME_ZONE != 'UTC' else 'Africa/Lagos',
 )
 
+# Office hours (attendance time zone, HH:MM) during which the web app
+# records where logged-in staff are (hr.StaffLocationPing).
+OFFICE_HOURS_START = os.environ.get('OFFICE_HOURS_START', '08:30')
+OFFICE_HOURS_END = os.environ.get('OFFICE_HOURS_END', '17:30')
+
 # ==================================================
 # STATIC FILES CONFIGURATION
 # ==================================================

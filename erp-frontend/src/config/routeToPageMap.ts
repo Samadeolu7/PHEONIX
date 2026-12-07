@@ -224,6 +224,7 @@ export const ROUTE_TO_PAGE: Record<string, RouteMapping> = {
   '/hr/attendance/:id/edit': { module: 'hr', page: 'attendance', action: 'edit' },
   '/hr/attendance/:id/view': { module: 'hr', page: 'attendance', action: 'view' },
   '/hr/attendance/create': { module: 'hr', page: 'attendance', action: 'create' },
+  '/hr/attendance/locations': { module: 'hr', page: 'attendance', action: 'view' },
   '/hr/bonus-deduction': { module: 'hr', page: 'bonus-deductions', action: 'view' },
   '/hr/bonus-deduction/:id/edit': { module: 'hr', page: 'bonus-deductions', action: 'edit' },
   '/hr/bonus-deduction/:id/view': { module: 'hr', page: 'bonus-deductions', action: 'view' },

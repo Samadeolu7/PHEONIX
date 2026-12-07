@@ -912,7 +912,7 @@ body:not(.show-ledger) .ledger-detail{display:none;}
       <section class="page" id="page-howto-attendance-location">
         <div class="eyebrow">How-To Guide</div>
         <h1>Set Up Branch Location &amp; Auto Clock-In</h1>
-        <p class="dek">Pin a branch's GPS coordinates so staff can only clock in/out nearby — and get clocked in automatically the moment they log in from there.</p>
+        <p class="dek">Pin a branch's GPS coordinates so staff can only clock in/out nearby — and get clocked in automatically whenever they're logged in and at the office.</p>
 
         <div class="callout note">
           <span class="tag">Where to do this</span>
@@ -949,19 +949,21 @@ body:not(.show-ledger) .ledger-detail{display:none;}
         <h2>How staff experience it</h2>
         <p>Once a branch has a location configured, two things use it — the same distance check both times:</p>
         <div class="flow">
-          <span class="chip">Login</span><span class="arrow">→</span><span class="chip">Within radius?</span><span class="arrow">→</span><span class="chip end">Clocked in automatically</span>
+          <span class="chip">Logged in</span><span class="arrow">+</span><span class="chip">At the office?</span><span class="arrow">→</span><span class="chip end">Clocked in automatically</span>
         </div>
         <ul>
-          <li><strong>Automatic, on login</strong> — the moment someone logs in, the browser silently checks their location; if they're within the branch's radius, they're clocked in with no button press. If they're outside it, deny location access, or the browser can't get a GPS fix, nothing happens — no error is shown, since this is a background convenience, not a required step.</li>
+          <li><strong>Automatic: logged in + at the office</strong> — while someone is logged into Phoenix and not yet clocked in today, it checks their location when they log in or open the app, every 3 minutes, and whenever they come back to the Phoenix tab. As soon as they're within the branch's radius they're clocked in, with a short "clocked in automatically" message. So logging in at home and arriving later still works, as long as Phoenix is open (or opened) at the office. Outside the radius, with location access denied, or with no GPS fix, nothing happens and it simply tries again later. It only runs for branches with an office location set (otherwise "at the office" can't be known).</li>
           <li><strong>Manual, any time</strong> — every staff member can clock themselves in and out from <strong>Admin → Office Space → Clock In / Out</strong> (or <strong>HR → My Clock In / Out</strong>, or the Attendance tab of Employee Self-Service). No HR permission is needed for your own attendance. It asks for location permission and shows a clear error if you're too far from the branch.</li>
           <li><strong>HR clocking someone else</strong> — <strong>HR → Clock Staff In / Out</strong> lets anyone with attendance permission clock a colleague in or out; the location checked is the HR user's device.</li>
         </ul>
         <p>The check uses the branch you're <em>acting</em> in (the branch switcher, or a temporary branch grant), so staff moved to another branch for the day clock in there. Someone given a temporary branch grant sees the <strong>branch switcher</strong> (top bar, next to Approvals) within a couple of minutes of the grant — no need to log out — and picks the branch they are working at before clocking in; it disappears again when the grant ends. Clock-out is checked against the branch you clocked in at. The date and times recorded are the server's, in the organisation's local time — the phone's clock can't change them. A shift that runs past midnight clocks out of the previous day's record. Hours worked (and overtime beyond the HR Configuration's working hours per day) are calculated at clock-out.</p>
+        <h2>Office-hours location log (audit only)</h2>
+        <p>The same location check is also kept as an audit log. Between <strong>08:30 and 17:30</strong> (organisation time), while someone has Phoenix open, their location is recorded every few minutes (at most one reading every 2 minutes), with how far it was from their branch's office point and whether that was inside the clock-in radius. It never affects clock-in, clock-out or attendance, and staff aren't interrupted by it; the Clock In / Out page tells them it happens. HR and directors see it on <strong>HR → Staff Locations</strong> (also under Admin → Office Space): pick a day to see each staff member's clock-in/out times, when they were first and last seen, how many readings were in the office or away, and each reading with a map link. Staff who never had Phoenix open that day show as "Not seen". Directors see every branch (or the one picked in the branch switcher); HR staff see the branch they're working in.</p>
         <p>Clocking <em>out</em> is never automatic either way — staff always clock out manually, whether or not a location is configured.</p>
 
         <div class="callout note">
           <span class="tag">Didn't get auto clocked in?</span>
-          <p>Check the Clock In/Out widget — if it still shows "Clocked Out", just clock in manually from there. Common reasons the automatic attempt didn't fire: location permission was denied or never granted, GPS took too long to respond, or you were genuinely outside the configured radius.</p>
+          <p>Check the Clock In/Out widget — if it still shows "Clocked Out", just clock in manually from there. Common reasons: Phoenix wasn't open while you were at the office (it checks every 3 minutes and whenever you return to the tab), location permission was denied or never granted, GPS took too long to respond, your branch has no office location set, or you were genuinely outside the configured radius.</p>
         </div>
 
         <p>See <a href="#roles">Chapter 11 · Roles, Approvals &amp; Alerts</a> for who can edit branch settings.</p>

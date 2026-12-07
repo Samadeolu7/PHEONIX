@@ -1,0 +1,205 @@
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowLeft, ChevronDown, ChevronRight, ExternalLink, Loader2 } from 'lucide-react';
+import { clockService, StaffLocationRow } from '../../services/clockService';
+import { localDateString } from '../../utils/geolocation';
+
+const InOffice: React.FC<{ value: boolean | null }> = ({ value }) =>
+  value == null ? (
+    <span className="text-gray-400">—</span>
+  ) : value ? (
+    <span className="rounded bg-green-100 px-1.5 py-0.5 text-xs font-medium text-green-800">
+      In office
+    </span>
+  ) : (
+    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800">
+      Away
+    </span>
+  );
+
+const distance = (m: number | null) =>
+  m == null ? '—' : m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`;
+
+/**
+ * Audit view: where staff were during office hours, from the readings the
+ * app takes while Phoenix is open. Read-only; it doesn't affect attendance.
+ */
+const StaffLocationsPage: React.FC = () => {
+  const navigate = useNavigate();
+  const [date, setDate] = useState(localDateString());
+  const [open, setOpen] = useState<number | null>(null);
+
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['staff-location-log', date],
+    queryFn: () => clockService.getLocationLog({ date }),
+    retry: false,
+  });
+
+  const rows: StaffLocationRow[] = data?.staff || [];
+  const errText = (error as { message?: string } | null)?.message;
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <div className="mx-auto max-w-5xl px-4 py-4 sm:px-6 sm:py-8 lg:px-8">
+        <div className="mb-6 flex items-center gap-4">
+          <button
+            onClick={() => navigate(-1)}
+            className="rounded-lg p-2 hover:bg-gray-100"
+            aria-label="Back"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </button>
+          <div className="min-w-0 flex-1">
+            <h1 className="text-xl font-bold text-gray-900 sm:text-2xl">Staff Locations</h1>
+            <p className="text-sm text-gray-600">
+              Audit log of where staff were during office hours
+              {data?.office_hours ? ` (${data.office_hours.start}–${data.office_hours.end})` : ''},
+              taken every few minutes while Phoenix is open
+              {data?.branch ? ` · ${data.branch.name}` : ' · all branches'}. It doesn&apos;t affect
+              attendance.
+            </p>
+          </div>
+          <input
+            type="date"
+            value={date}
+            max={localDateString()}
+            onChange={e => setDate(e.target.value || localDateString())}
+            className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+            aria-label="Date"
+          />
+        </div>
+
+        {isLoading ? (
+          <div className="flex justify-center py-12">
+            <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
+          </div>
+        ) : errText ? (
+          <p className="rounded-lg border bg-white p-6 text-center text-sm text-red-700">
+            {errText}
+          </p>
+        ) : rows.length === 0 ? (
+          <p className="rounded-lg border bg-white p-6 text-center text-sm text-gray-500">
+            No staff found.
+          </p>
+        ) : (
+          <div className="overflow-x-auto rounded-lg border bg-white">
+            <table className="w-full text-sm">
+              <thead className="bg-gray-50 text-xs text-gray-500">
+                <tr>
+                  <th className="px-3 py-2 text-left font-medium">Staff</th>
+                  <th className="px-3 py-2 text-left font-medium">Clocked</th>
+                  <th className="px-3 py-2 text-left font-medium">Seen</th>
+                  <th className="px-3 py-2 text-left font-medium">Readings</th>
+                  <th className="px-3 py-2 text-left font-medium">Last reading</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(r => {
+                  const expanded = open === r.staff_id;
+                  return (
+                    <React.Fragment key={r.staff_id}>
+                      <tr
+                        className={`border-t ${r.readings_count ? 'cursor-pointer hover:bg-gray-50' : 'text-gray-400'}`}
+                        onClick={() => r.readings_count && setOpen(expanded ? null : r.staff_id)}
+                      >
+                        <td className="px-3 py-2">
+                          <div className="flex items-center gap-1">
+                            {r.readings_count ? (
+                              expanded ? (
+                                <ChevronDown className="h-4 w-4 text-gray-400" />
+                              ) : (
+                                <ChevronRight className="h-4 w-4 text-gray-400" />
+                              )
+                            ) : (
+                              <span className="w-4" />
+                            )}
+                            <span className="font-medium text-gray-900">{r.name}</span>
+                          </div>
+                          <div className="pl-5 text-xs text-gray-500">{r.branch_name}</div>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2">
+                          {r.clock_in ? `${r.clock_in}–${r.clock_out ?? '…'}` : '—'}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2">
+                          {r.first_seen ? `${r.first_seen}–${r.last_seen}` : 'Not seen'}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2">
+                          {r.readings_count ? (
+                            <>
+                              {r.readings_count}{' '}
+                              <span className="text-xs text-gray-500">
+                                ({r.in_office_count} in · {r.away_count} away)
+                              </span>
+                            </>
+                          ) : (
+                            '0'
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2">
+                          {r.readings_count ? (
+                            <span className="inline-flex items-center gap-2">
+                              <InOffice value={r.last_in_office} />
+                              <span className="text-xs text-gray-500">
+                                {distance(r.last_distance_meters)}
+                              </span>
+                            </span>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                      </tr>
+                      {expanded && (
+                        <tr className="bg-gray-50">
+                          <td colSpan={5} className="px-3 pb-3 pt-1">
+                            <table className="w-full text-xs">
+                              <thead className="text-gray-500">
+                                <tr>
+                                  <th className="py-1 pl-5 text-left font-medium">Time</th>
+                                  <th className="py-1 text-left font-medium">Where</th>
+                                  <th className="py-1 text-left font-medium">From office</th>
+                                  <th className="py-1 text-left font-medium">Accuracy</th>
+                                  <th className="py-1" />
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {r.readings.map((x, i) => (
+                                  <tr key={i} className="border-t border-gray-200">
+                                    <td className="py-1 pl-5">{x.time}</td>
+                                    <td className="py-1">
+                                      <InOffice value={x.in_office} />
+                                    </td>
+                                    <td className="py-1">{distance(x.distance_meters)}</td>
+                                    <td className="py-1">
+                                      {x.accuracy_meters != null ? `±${x.accuracy_meters} m` : '—'}
+                                    </td>
+                                    <td className="py-1 text-right">
+                                      <a
+                                        href={`https://www.google.com/maps?q=${x.latitude},${x.longitude}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1 text-blue-600 hover:underline"
+                                      >
+                                        Map <ExternalLink className="h-3 w-3" />
+                                      </a>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default StaffLocationsPage;

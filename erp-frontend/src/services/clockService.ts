@@ -48,6 +48,20 @@ export const clockService = {
     return api.get('/hr/attendance/my-status/');
   },
 
+  /** Audit only: log where the user is during office hours. Never affects attendance. */
+  async locationPing(data: { latitude: number; longitude: number; accuracy?: number }) {
+    return api.post('/hr/attendance/location-ping/', data);
+  },
+
+  /** HR / directors: the day's office-hours location log. */
+  async getLocationLog(params: { date?: string; branch?: number } = {}): Promise<StaffLocationLog> {
+    const q = new URLSearchParams();
+    if (params.date) q.set('date', params.date);
+    if (params.branch) q.set('branch', String(params.branch));
+    const qs = q.toString();
+    return api.get(`/hr/attendance/location-log/${qs ? `?${qs}` : ''}`);
+  },
+
   // Bulk attendance
   async bulkCreateAttendance(data: BulkAttendanceRequest): Promise<BulkAttendanceResponse> {
     const response = await api.post('/hr/attendance/bulk_create/', data);
@@ -70,3 +84,37 @@ export const clockService = {
     return response.results && response.results.length > 0 ? response.results[0] : null;
   },
 };
+
+export interface StaffLocationReading {
+  time: string;
+  branch_name: string | null;
+  latitude: string;
+  longitude: string;
+  accuracy_meters: number | null;
+  distance_meters: number | null;
+  in_office: boolean | null;
+}
+
+export interface StaffLocationRow {
+  staff_id: number;
+  staff_code: string | null;
+  name: string;
+  branch_name: string | null;
+  clock_in: string | null;
+  clock_out: string | null;
+  readings_count: number;
+  in_office_count: number;
+  away_count: number;
+  first_seen: string | null;
+  last_seen: string | null;
+  last_in_office: boolean | null;
+  last_distance_meters: number | null;
+  readings: StaffLocationReading[];
+}
+
+export interface StaffLocationLog {
+  date: string;
+  branch: { id: number; name: string } | null;
+  office_hours: { start: string; end: string; now_within: boolean };
+  staff: StaffLocationRow[];
+}
