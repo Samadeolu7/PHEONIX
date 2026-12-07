@@ -10,7 +10,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from common.views import ScopedModelViewSet, resolve_effective_branch
-from .models import Branch
+from .models import Branch, BranchLocationReading
 
 logger = logging.getLogger(__name__)
 
@@ -22,17 +22,26 @@ class BranchSerializer(serializers.ModelSerializer):
         fields =[
             'id', 'name', 'code', 'city', 'state', 'country', 'postal_code',
             'latitude', 'longitude', 'attendance_radius_meters', 'main_bank_account',
-            'location_capture_open', 'location_capture_requested_until',
+            'location_capture_open', 'location_capture_requested_at',
+            'location_readings_count',
             'location_captured_at', 'location_captured_by_name', 'location_accuracy_meters',
         ]
         read_only_fields = [
             'id', 'tenant', 'is_deleted', 'created_at', 'updated_at',
-            'location_capture_requested_until', 'location_captured_at',
+            'location_capture_requested_at', 'location_captured_at',
             'location_accuracy_meters',
         ]
 
     location_capture_open = serializers.BooleanField(read_only=True)
     location_captured_by_name = serializers.SerializerMethodField()
+    location_readings_count = serializers.SerializerMethodField()
+
+    def get_location_readings_count(self, obj):
+        if obj.location_capture_requested_at is None:
+            return 0
+        return obj.location_readings.filter(
+            request_started_at=obj.location_capture_requested_at
+        ).count()
 
     def get_location_captured_by_name(self, obj):
         user = getattr(obj, 'location_captured_by', None)
@@ -149,59 +158,97 @@ class BranchViewSet(ScopedModelViewSet):
 
     @staticmethod
     def _record_capture(branch, user, accuracy):
+        """Stamp who set the branch's point, when, and how precise it was."""
         from django.utils import timezone
         cleared = branch.latitude is None or branch.longitude is None
         branch.location_captured_at = None if cleared else timezone.now()
         branch.location_captured_by = None if cleared else user
         branch.location_accuracy_meters = None if cleared else accuracy
-        # Setting the point closes any pending "ask the branch" request.
-        branch.location_capture_requested_until = None
         branch.save(update_fields=[
             'latitude', 'longitude', 'location_captured_at', 'location_captured_by',
-            'location_accuracy_meters', 'location_capture_requested_until', 'updated_at',
+            'location_accuracy_meters', 'updated_at',
         ])
 
     # ------------------------------------------------------------------
     # Ask a branch to capture its own office location
     # ------------------------------------------------------------------
+    #
+    # While a request is open, every non-director staff member acting in
+    # the branch is held at a full-screen prompt in the app until they
+    # submit a reading at least this precise. Each reading is kept; the
+    # branch's point is the most precise one (or one the director picks),
+    # and the request stays open until a director/admin closes it.
 
-    # A fix worse than this isn't precise enough to be every staff
-    # member's reference point.
     MAX_CAPTURE_ACCURACY_M = 100
-    CAPTURE_WINDOW_HOURS = 24
+
+    def _require_elevated(self, message):
+        if not self._is_elevated_user(self.request.user):
+            raise PermissionDenied(message)
+
+    @staticmethod
+    def _readings_for(branch, started_at):
+        return BranchLocationReading.objects.filter(
+            branch=branch, request_started_at=started_at,
+        ).select_related('user')
+
+    def _acting_branch(self, request):
+        return resolve_effective_branch(request) or getattr(request.user, 'branch', None)
 
     @action(detail=True, methods=['post'], url_path='request-location-capture')
     def request_location_capture(self, request, pk=None):
         """
-        Director/admin: let staff at this branch record its office location
-        from their phone, once, within the next CAPTURE_WINDOW_HOURS hours.
-        Send {"cancel": true} to withdraw the request.
+        Director/admin: open a capture request for this branch — its staff
+        must each record the office location before using the app — or
+        close it with {"close": true}. Stays open until closed.
         """
-        from datetime import timedelta
         from django.utils import timezone
 
-        if not self._is_elevated_user(request.user):
-            raise PermissionDenied('Only administrators and directors can ask a branch to capture its location.')
+        self._require_elevated('Only administrators and directors can ask a branch to capture its location.')
         branch = self.get_object()
-        if request.data.get('cancel'):
-            branch.location_capture_requested_until = None
-            branch.location_capture_requested_by = None
-        else:
-            branch.location_capture_requested_until = timezone.now() + timedelta(hours=self.CAPTURE_WINDOW_HOURS)
+        if request.data.get('close') or request.data.get('cancel'):
+            branch.location_capture_requested_at = None
+        elif branch.location_capture_requested_at is None:
+            branch.location_capture_requested_at = timezone.now()
             branch.location_capture_requested_by = request.user
         branch.save(update_fields=[
-            'location_capture_requested_until', 'location_capture_requested_by', 'updated_at',
+            'location_capture_requested_at', 'location_capture_requested_by', 'updated_at',
         ])
         return Response(self.get_serializer(branch).data)
+
+    @action(detail=False, methods=['get'], url_path='location-capture-status')
+    def location_capture_status(self, request):
+        """
+        Whether the caller must record their branch's office location before
+        using the app: their acting branch has an open request and they
+        haven't submitted a reading for it yet. Directors/admins never are.
+        """
+        branch = self._acting_branch(request)
+        if branch is not None:
+            branch = Branch.objects.filter(pk=branch.pk).first()
+        required = False
+        if (
+            branch is not None
+            and branch.location_capture_requested_at is not None
+            and not self._is_elevated_user(request.user)
+        ):
+            required = not self._readings_for(
+                branch, branch.location_capture_requested_at
+            ).filter(user=request.user).exists()
+        return Response({
+            'required': required,
+            'branch': {'id': branch.pk, 'name': branch.name} if (branch and required) else None,
+            'max_accuracy_meters': self.MAX_CAPTURE_ACCURACY_M,
+        })
 
     @action(detail=True, methods=['post'], url_path='capture-location')
     def capture_location(self, request, pk=None):
         """
         Record this branch's office location from the caller's device:
-        {"latitude", "longitude", "accuracy"}. Allowed for directors/admins
-        at any time, and for staff acting in this branch while a director's
-        capture request is open. The fix must be accurate to
-        MAX_CAPTURE_ACCURACY_M meters or better.
+        {"latitude", "longitude", "accuracy"} (accuracy ≤ MAX_CAPTURE_ACCURACY_M).
+        Staff: only for the branch they're acting in, while a request is
+        open — saved as a reading; the most precise reading becomes the
+        branch's point. Directors/admins: any time; with no open request
+        it sets the point directly.
         """
         branch = self.get_object()
         user = request.user
@@ -213,7 +260,7 @@ class BranchViewSet(ScopedModelViewSet):
                     'This branch has not been asked to capture its location. '
                     'Ask an administrator or director to request it.'
                 )
-            acting = resolve_effective_branch(request) or getattr(user, 'branch', None)
+            acting = self._acting_branch(request)
             if acting is None or acting.pk != branch.pk:
                 raise PermissionDenied(
                     f'You can only capture the location of the branch you are working in. '
@@ -237,20 +284,80 @@ class BranchViewSet(ScopedModelViewSet):
                     'error': (
                         f'Your location is only accurate to about {accuracy:.0f} m — it needs to be '
                         f'within {self.MAX_CAPTURE_ACCURACY_M} m. Turn on GPS / high-accuracy location, '
-                        'stand near a window inside the office, wait a moment and try again.'
+                        'stand near a window inside the office, wait a moment and try again. '
+                        'On a computer without GPS, use your phone instead.'
                     ),
                     'accuracy': round(accuracy),
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        branch.latitude = lat
-        branch.longitude = lng
-        self._record_capture(branch, user, round(accuracy))
+        accuracy_m = round(accuracy)
+        started_at = branch.location_capture_requested_at
+        if started_at is None:
+            # Director setting the point directly, no request open.
+            branch.latitude, branch.longitude = lat, lng
+            self._record_capture(branch, user, accuracy_m)
+        else:
+            reading = BranchLocationReading.objects.create(
+                branch=branch, user=user, latitude=lat, longitude=lng,
+                accuracy_meters=accuracy_m, request_started_at=started_at,
+            )
+            best = self._readings_for(branch, started_at).order_by('accuracy_meters', 'created_at').first()
+            if best is not None and best.pk == reading.pk:
+                branch.latitude, branch.longitude = lat, lng
+                self._record_capture(branch, user, accuracy_m)
         logger.info(
-            'Office location for branch %s captured by user %s (±%.0f m)',
+            'Office location reading for branch %s by user %s (±%.0f m)',
             branch.pk, getattr(user, 'pk', None), accuracy,
         )
+        return Response(self.get_serializer(branch).data)
+
+    @action(detail=True, methods=['get'], url_path='location-readings')
+    def location_readings(self, request, pk=None):
+        """Director/admin: the readings sent for the open (or most recent) request."""
+        from hr.utils import calculate_distance
+
+        self._require_elevated('Only administrators and directors can view location readings.')
+        branch = self.get_object()
+        started_at = branch.location_capture_requested_at or (
+            BranchLocationReading.objects.filter(branch=branch)
+            .order_by('-request_started_at').values_list('request_started_at', flat=True).first()
+        )
+        rows = []
+        if started_at is not None:
+            for r in self._readings_for(branch, started_at).order_by('accuracy_meters', 'created_at'):
+                distance = None
+                if branch.latitude is not None and branch.longitude is not None:
+                    distance = round(calculate_distance(branch.latitude, branch.longitude, r.latitude, r.longitude) * 1000)
+                rows.append({
+                    'id': r.pk,
+                    'user_name': r.user.get_full_name() or r.user.username,
+                    'latitude': str(r.latitude),
+                    'longitude': str(r.longitude),
+                    'accuracy_meters': r.accuracy_meters,
+                    'created_at': r.created_at,
+                    'distance_from_point_meters': distance,
+                    'is_current_point': branch.latitude == r.latitude and branch.longitude == r.longitude,
+                })
+        return Response({
+            'request_open': branch.location_capture_open,
+            'request_started_at': started_at,
+            'readings': rows,
+        })
+
+    @action(detail=True, methods=['post'], url_path='use-location-reading')
+    def use_location_reading(self, request, pk=None):
+        """Director/admin: make one of the readings the branch's office point."""
+        self._require_elevated('Only administrators and directors can choose the office location.')
+        branch = self.get_object()
+        reading = BranchLocationReading.objects.filter(
+            branch=branch, pk=request.data.get('reading_id'),
+        ).select_related('user').first()
+        if reading is None:
+            return Response({'error': 'Reading not found.'}, status=status.HTTP_404_NOT_FOUND)
+        branch.latitude, branch.longitude = reading.latitude, reading.longitude
+        self._record_capture(branch, reading.user, reading.accuracy_meters)
         return Response(self.get_serializer(branch).data)
 
     @action(detail=False, methods=['post'], url_path='clone-config')

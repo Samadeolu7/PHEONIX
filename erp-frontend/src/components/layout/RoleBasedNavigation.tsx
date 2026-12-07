@@ -114,7 +114,7 @@ function BranchSwitcher() {
         title="Switch branch"
       >
         <GitBranch size={13} />
-        <span className="hidden md:inline">
+        <span className="max-w-[7rem] truncate sm:max-w-[12rem]">
           {activeBranch ? activeBranch.name : (isDirectorPlus ? 'All Branches' : homeBranch?.name ?? 'My Branch')}
         </span>
         <ChevronDown size={11} />
@@ -394,7 +394,7 @@ export const RoleBasedNavigation: React.FC<RoleBasedNavigationProps> = ({
                 <span>Approvals</span>
               </Link>
 
-              {/* Branch Switcher — director/admin/operations/owner only */}
+              {/* Branch Switcher — directors, and staff with a temporary branch grant */}
               <BranchSwitcher />
 
               {/* Role Badge - Show normalized role */}

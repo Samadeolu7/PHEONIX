@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -16,6 +16,7 @@ import { branchService, Branch } from '../../services/branchService';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../hooks/useToast';
 import { getDevicePosition } from '../../utils/geolocation';
+import BranchLocationReadings from '../../components/admin/BranchLocationReadings';
 
 interface Draft {
   latitude: string;
@@ -62,11 +63,23 @@ const OfficeLocationsPage: React.FC = () => {
   const [saving, setSaving] = useState<number | null>(null);
   const [requesting, setRequesting] = useState<number | null>(null);
 
+  // Last saved values each draft was based on, so a point that changes on
+  // the server (a staff reading, "Use this") refreshes untouched drafts.
+  const bases = useRef<Record<number, Draft>>({});
   useEffect(() => {
     setDrafts(prev => {
       const next = { ...prev };
       branches.forEach(b => {
-        if (!next[b.id]) next[b.id] = toDraft(b);
+        const base = bases.current[b.id];
+        const untouched =
+          !next[b.id] ||
+          (base &&
+            next[b.id].latitude === base.latitude &&
+            next[b.id].longitude === base.longitude &&
+            next[b.id].radius === base.radius);
+        const fresh = toDraft(b);
+        if (untouched) next[b.id] = fresh;
+        bases.current[b.id] = fresh;
       });
       return next;
     });
@@ -147,16 +160,24 @@ const OfficeLocationsPage: React.FC = () => {
     }
   };
 
-  const askBranch = async (b: Branch, cancel = false) => {
+  const askBranch = async (b: Branch, close = false) => {
+    if (
+      !close &&
+      !window.confirm(
+        `Ask ${b.name} to capture its office location?\n\nEvery staff member working at ${b.name} ` +
+          'will be unable to use Phoenix until they send a reading from inside the office, or until you close the request.'
+      )
+    ) {
+      return;
+    }
     setRequesting(b.id);
     try {
-      await branchService.requestLocationCapture(b.id, cancel);
+      await branchService.requestLocationCapture(b.id, close);
       queryClient.invalidateQueries({ queryKey: branchKeys.all });
       success(
-        cancel
-          ? `Request withdrawn for ${b.name}`
-          : `${b.name} can now capture its location for the next 24 hours. Ask someone there to open ` +
-              'Clock In / Out on their phone, inside the office, and tap "Capture this branch\'s location".'
+        close
+          ? `Request closed for ${b.name} — staff there can use Phoenix normally again.`
+          : `Request sent. Staff at ${b.name} will be asked to capture the location the next time they open Phoenix.`
       );
     } catch (e) {
       const err = e as { details?: { detail?: string }; message?: string };
@@ -202,12 +223,13 @@ const OfficeLocationsPage: React.FC = () => {
             to 300 m), so a staff member indoors isn&apos;t wrongly turned away.
           </p>
           <p>
-            Not at the branch? Tap <strong>Ask branch staff to capture</strong>. For the next 24
-            hours anyone working at that branch sees a{' '}
-            <strong>Capture this branch&apos;s location</strong> button on their Clock In / Out
-            page; the first precise reading (±100 m or better) is saved and the request closes. Or,
-            if you&apos;re there yourself, tap <strong>Use my current location</strong> and{' '}
-            <strong>Save</strong>. A branch with no location set doesn&apos;t check location at all.
+            Not at the branch? Tap <strong>Ask branch staff to capture</strong>. Every staff member
+            working there then sees a full-screen prompt and can&apos;t use Phoenix until they send
+            a reading from inside the office (±100 m or better). The most precise reading becomes
+            the office point automatically; you can pick a different one below. The request stays
+            open until you tap <strong>Close request</strong>. Or, if you&apos;re there yourself,
+            tap <strong>Use my current location</strong> and <strong>Save</strong>. A branch with no
+            location set doesn&apos;t check location at all.
           </p>
         </div>
 
@@ -332,20 +354,34 @@ const OfficeLocationsPage: React.FC = () => {
                   {b.location_capture_open && (
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs sm:text-sm text-amber-900">
                       <span>
-                        Waiting for someone at {b.name} to capture the location (open until{' '}
-                        {formatWhen(b.location_capture_requested_until)}).
+                        Capture request open since {formatWhen(b.location_capture_requested_at)} ·{' '}
+                        {b.location_readings_count ?? 0} reading
+                        {b.location_readings_count === 1 ? '' : 's'} received. Staff at {b.name} who
+                        haven&apos;t sent one can&apos;t use Phoenix until you close it.
                       </span>
                       {canEdit && (
                         <button
                           type="button"
                           onClick={() => askBranch(b, true)}
                           disabled={requesting !== null}
-                          className="font-medium text-amber-800 hover:underline disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-md bg-amber-600 px-3 py-1.5 font-medium text-white hover:bg-amber-700 disabled:opacity-50"
                         >
-                          Cancel request
+                          {requesting === b.id && <Loader2 className="h-3 w-3 animate-spin" />}
+                          Close request
                         </button>
                       )}
                     </div>
+                  )}
+
+                  {canEdit && (
+                    <BranchLocationReadings
+                      branch={b}
+                      onPointChanged={updated => {
+                        const fresh = toDraft({ ...b, ...updated });
+                        bases.current[b.id] = fresh;
+                        setDrafts(prev => ({ ...prev, [b.id]: fresh }));
+                      }}
+                    />
                   )}
 
                   {canEdit && (

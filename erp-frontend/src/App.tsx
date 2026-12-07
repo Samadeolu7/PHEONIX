@@ -13,6 +13,7 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { ForbiddenPage, NotFoundPage } from './pages/error/ErrorPage';
 import RoleBasedLayout from './components/layout/RoleBasedLayout';
+import LocationCaptureGate from './components/hr/LocationCaptureGate';
 
 import { DashboardThemeProvider } from './contexts/DashboardThemeContext';
 import { queryClient } from './lib/queryClient';
@@ -701,6 +702,9 @@ function App() {
                     <SearchProvider>
                       <ThemeProvider>
                         <GlobalIndicators />
+                        {/* Holds staff at a "record your branch's office location" prompt
+                            while a director's capture request is open for their branch. */}
+                        <LocationCaptureGate />
                         <div className="app">
                           <Suspense fallback={<PageLoader />}>
                             <RoleBasedLayout>
