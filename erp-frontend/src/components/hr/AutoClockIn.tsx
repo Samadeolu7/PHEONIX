@@ -5,54 +5,49 @@ import { useToast } from '../../contexts/ToastContext';
 import { clockService } from '../../services/clockService';
 import { getDevicePosition } from '../../utils/geolocation';
 
-/** How often to look again while someone is logged in but not yet clocked in. */
+/** How often to look again while someone is logged in. */
 const CHECK_EVERY_MS = 3 * 60 * 1000;
 
 /**
- * Automatic clock-in: a staff member is clocked in as soon as both are
- * true — they're logged into Phoenix and they're at the office.
+ * Runs in the background while someone is logged in, every few minutes and
+ * whenever the tab comes back into view, reading the device's location once
+ * per check for two things:
  *
- * While logged in and not yet clocked in today, this reads the device's
- * location on load, every few minutes, and whenever the tab comes back into
- * view, and asks the server to clock them in. The server decides whether
- * they're within the branch's radius (plus the GPS-accuracy allowance), so
- * attempts from elsewhere are simply refused and tried again later.
+ * 1. Automatic clock-in: a staff member is clocked in as soon as they're
+ *    logged in and at the office. The server decides whether they're within
+ *    the branch's radius; attempts from elsewhere are refused and retried.
+ *    Only for branches with an office location set. Clock-out stays manual.
+ * 2. Office-hours location log (audit only): during office hours the reading
+ *    is also sent to the server's log. It never affects clock-in/out or
+ *    attendance, and nothing is shown to the user.
  *
- * Skipped when: no staff profile, already clocked in (or out) today, the
- * branch has no office location set (there's no way to tell "at the
- * office"), or the user still owes a location-capture reading. Clocking
- * out stays manual.
+ * Every failure (no GPS, permission denied, not at the office) is silent.
  */
 const AutoClockIn: React.FC = () => {
   const { isAuthenticated, user } = useAuth();
   const { success } = useToast();
   const queryClient = useQueryClient();
   const busy = useRef(false);
-  // Stop for the rest of the day once clocked in, or for the session when
-  // there's no staff profile — no point asking for location again.
-  const doneFor = useRef<string | null>(null);
+  const noStaffProfile = useRef(false);
 
-  const attempt = useCallback(async () => {
-    if (busy.current || doneFor.current === 'session') return;
-    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+  const check = useCallback(async () => {
+    if (busy.current || noStaffProfile.current) return;
     busy.current = true;
     try {
       let status;
       try {
         status = await clockService.getMyStatus();
       } catch (e) {
-        const code = (e as { status?: number })?.status;
-        if (code === 404) doneFor.current = 'session'; // no staff profile
+        if ((e as { status?: number })?.status === 404) noStaffProfile.current = true;
         return;
       }
       if (!status?.staff) return;
-      if (status.is_clocked_in || status.today?.clock_in) {
-        doneFor.current = status.date;
-        return;
-      }
-      if (doneFor.current === status.date) return;
+
       const branch = status.branch;
-      if (!branch?.has_location || branch.location_capture_needed) return;
+      const wantClockIn =
+        !status.is_clocked_in && !status.today?.clock_in && !!branch?.has_location;
+      const wantLog = !!status.office_hours?.now_within;
+      if (!wantClockIn && !wantLog) return;
 
       try {
         const perm = await navigator.permissions?.query({ name: 'geolocation' });
@@ -62,17 +57,28 @@ const AutoClockIn: React.FC = () => {
       }
 
       const pos = await getDevicePosition({ maxWaitMs: 15000, goodEnoughM: 30 });
-      const record = await clockService.clockIn({
-        latitude: pos.latitude,
-        longitude: pos.longitude,
-        accuracy: pos.accuracy,
-      });
-      doneFor.current = status.date;
-      queryClient.invalidateQueries({ queryKey: ['my-clock-status'] });
-      const time = (record?.clock_in || '').slice(0, 5);
-      success(`You're at ${branch.name} — clocked in automatically${time ? ` at ${time}` : ''}.`);
+      const fix = { latitude: pos.latitude, longitude: pos.longitude, accuracy: pos.accuracy };
+
+      if (wantLog) {
+        clockService.locationPing(fix).catch(() => {
+          /* audit log only */
+        });
+      }
+
+      if (wantClockIn && branch) {
+        try {
+          const record = await clockService.clockIn(fix);
+          queryClient.invalidateQueries({ queryKey: ['my-clock-status'] });
+          const time = (record?.clock_in || '').slice(0, 5);
+          success(
+            `You're at ${branch.name} — clocked in automatically${time ? ` at ${time}` : ''}.`
+          );
+        } catch {
+          // Not at the office yet — try again later.
+        }
+      }
     } catch {
-      // Not at the office yet, no GPS fix, etc. — try again later.
+      // No GPS fix etc. — try again later.
     } finally {
       busy.current = false;
     }
@@ -80,22 +86,22 @@ const AutoClockIn: React.FC = () => {
 
   useEffect(() => {
     if (!isAuthenticated || !user?.id) {
-      doneFor.current = null;
+      noStaffProfile.current = false;
       return;
     }
-    attempt();
-    const timer = window.setInterval(attempt, CHECK_EVERY_MS);
+    check();
+    const timer = window.setInterval(check, CHECK_EVERY_MS);
     const onVisible = () => {
-      if (document.visibilityState === 'visible') attempt();
+      if (document.visibilityState === 'visible') check();
     };
-    window.addEventListener('focus', attempt);
+    window.addEventListener('focus', check);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener('focus', attempt);
+      window.removeEventListener('focus', check);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [isAuthenticated, user?.id, attempt]);
+  }, [isAuthenticated, user?.id, check]);
 
   return null;
 };

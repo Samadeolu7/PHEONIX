@@ -187,7 +187,7 @@ export const PERMISSION_REGISTRY: PermModule[] = [
       { code: 'leave-types', title: 'Leave Types', description: 'Configure leave type categories', paths: ['/hr/leave-types', '/hr/leave-types/:id/edit', '/hr/leave-types/create'] },
       { code: 'leave-requests', title: 'Leave Requests', description: 'Apply for and approve leave', paths: ['/hr/leave-requests', '/hr/leave-requests/:id/edit', '/hr/leave-requests/:id/view', '/hr/leave-requests/create'] },
       { code: 'leave-calendar', title: 'Leave Calendar', description: 'Calendar view of staff leave', path: '/hr/leave-calendar' },
-      { code: 'attendance', title: 'Attendance', description: 'Track staff attendance', paths: ['/hr/attendance', '/hr/attendance/:id/edit', '/hr/attendance/:id/view', '/hr/attendance/create', '/hr/clock'] },
+      { code: 'attendance', title: 'Attendance', description: 'Track staff attendance', paths: ['/hr/attendance', '/hr/attendance/:id/edit', '/hr/attendance/:id/view', '/hr/attendance/create', '/hr/attendance/locations', '/hr/clock'] },
       { code: 'payroll', title: 'Payroll', description: 'Process and approve payroll', paths: ['/hr/payroll', '/hr/payroll-schedules', '/hr/payroll-schedules/:id/edit', '/hr/payroll-schedules/new', '/hr/payroll/:id/edit', '/hr/payroll/:id/view', '/hr/payroll/create', '/hr/pension-remittances'] },
       { code: 'payslips', title: 'Payslips', description: 'View and download payslips', paths: ['/hr/payslips', '/hr/payslips/:id'] },
       { code: 'pension-remittances', title: 'Pension Remittances', description: 'Pension remittance filings' },

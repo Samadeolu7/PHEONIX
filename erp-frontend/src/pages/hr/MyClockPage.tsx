@@ -33,7 +33,9 @@ const MyClockPage: React.FC = () => {
             <h1 className="text-xl sm:text-2xl font-bold text-gray-900">My Clock In / Out</h1>
             <p className="text-sm text-gray-600">
               You&apos;re clocked in automatically when you&apos;re at the office with Phoenix open
-              (location allowed). You can also tap Clock In yourself; clocking out is manual.
+              (location allowed). You can also tap Clock In yourself; clocking out is manual. During
+              office hours your location is also logged every few minutes while Phoenix is open, for
+              audit only.
             </p>
           </div>
           {canSetLocations && (

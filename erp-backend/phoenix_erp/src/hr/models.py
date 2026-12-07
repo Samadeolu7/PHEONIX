@@ -1601,3 +1601,35 @@ class GuarantorDocument(TimeStampedModel, BranchScopedModel, SoftDeleteModel):
 
     def __str__(self):
         return f"{self.title} - {self.guarantor}"
+
+
+class StaffLocationPing(models.Model):
+    """
+    Where a logged-in staff member was during office hours: recorded every
+    few minutes by the web app while Phoenix is open (the same location
+    check that clocks them in automatically). Read by HR/directors on the
+    Staff Locations page; never shown to other staff.
+    """
+    staff = models.ForeignKey(Staff, on_delete=models.CASCADE, related_name='location_pings')
+    # The branch they were acting in, whose office point the distance is from.
+    branch = models.ForeignKey(
+        'branches.Branch', on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+    )
+    recorded_at = models.DateTimeField(db_index=True)
+    date = models.DateField(db_index=True, help_text='Local (attendance time zone) date')
+    latitude = models.DecimalField(max_digits=9, decimal_places=6)
+    longitude = models.DecimalField(max_digits=9, decimal_places=6)
+    accuracy_meters = models.PositiveIntegerField(null=True, blank=True)
+    # Null when the branch has no office location set.
+    distance_meters = models.PositiveIntegerField(null=True, blank=True)
+    in_office = models.BooleanField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['recorded_at']
+        indexes = [
+            models.Index(fields=['staff', 'date']),
+            models.Index(fields=['branch', 'date']),
+        ]
+
+    def __str__(self):
+        return f'{self.staff_id} @ {self.recorded_at:%Y-%m-%d %H:%M}'

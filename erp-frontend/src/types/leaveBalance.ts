@@ -64,6 +64,8 @@ export interface MyClockStatus {
   today: AttendanceRecord | null;
   open_record: AttendanceRecord | null;
   is_clocked_in: boolean;
+  /** Office hours (local HH:MM); location is logged for audit inside them. */
+  office_hours?: { start: string; end: string; now_within: boolean };
   branch: {
     id: number;
     name: string;

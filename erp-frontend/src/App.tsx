@@ -386,6 +386,7 @@ const LeaveBalancesListPage = lazy(() => import('./pages/hr/LeaveBalancesListPag
 const ClockInOutPage = lazy(() => import('./pages/hr/ClockInOutPage'));
 const MyClockPage = lazy(() => import('./pages/hr/MyClockPage'));
 const OfficeLocationsPage = lazy(() => import('./pages/admin/OfficeLocationsPage'));
+const StaffLocationsPage = lazy(() => import('./pages/hr/StaffLocationsPage'));
 const PayslipDetailPage = lazy(() => import('./pages/hr/PayslipDetailPage'));
 const PayslipListPage = lazy(() => import('./pages/hr/PayslipListPage'));
 const LeaveTypesListPage = lazy(() => import('./pages/hr/LeaveTypesListPage'));
@@ -2324,6 +2325,15 @@ function App() {
                                   element={
                                     <ProtectedRoute>
                                       <OfficeLocationsPage />
+                                    </ProtectedRoute>
+                                  }
+                                />
+                                {/* Audit-only office-hours location log (HR attendance view permission). */}
+                                <Route
+                                  path="/hr/attendance/locations"
+                                  element={
+                                    <ProtectedRoute module="hr" page="attendance">
+                                      <StaffLocationsPage />
                                     </ProtectedRoute>
                                   }
                                 />

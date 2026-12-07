@@ -1057,7 +1057,7 @@ class AttendanceViewSet(ScopedModelViewSet):
     # Clocking yourself in/out and reading your own attendance is for every
     # staff member, not just those granted the HR attendance page — the
     # action-level permission is applied only when clocking someone else.
-    SELF_SERVICE_ACTIONS = ('clock_in', 'clock_out', 'my_status', 'my_attendance')
+    SELF_SERVICE_ACTIONS = ('clock_in', 'clock_out', 'my_status', 'my_attendance', 'location_ping')
 
     def get_permissions(self):
         if getattr(self, 'action', None) in self.SELF_SERVICE_ACTIONS:
@@ -1209,6 +1209,7 @@ class AttendanceViewSet(ScopedModelViewSet):
         against.
         """
         from hr.services.attendance_clock import attendance_now, get_open_record, get_today_record
+        from hr.services.location_tracking import office_hours_info
 
         staff = self._own_staff(request)
         if staff is None:
@@ -1236,6 +1237,7 @@ class AttendanceViewSet(ScopedModelViewSet):
             'today': self.get_serializer(today).data if today else None,
             'open_record': self.get_serializer(open_record).data if open_record else None,
             'is_clocked_in': open_record is not None,
+            'office_hours': office_hours_info(now),
             'branch': {
                 'id': branch.pk,
                 'name': branch.name,
@@ -1246,6 +1248,130 @@ class AttendanceViewSet(ScopedModelViewSet):
                 'location_capture_open': bool(getattr(branch, 'location_capture_open', False)),
                 'location_capture_needed': self._capture_needed(request.user, branch),
             } if branch else None,
+        })
+
+    @action(detail=False, methods=['post'], url_path='location-ping')
+    def location_ping(self, request):
+        """
+        Audit only: record where the caller is during office hours. Sent by
+        the web app every few minutes while Phoenix is open; it never
+        affects clock-in/out or attendance. Outside office hours, or too
+        soon after the last reading, nothing is stored.
+        """
+        from hr.services.location_tracking import record_ping
+
+        staff = self._own_staff(request)
+        if staff is None:
+            return Response({'recorded': False, 'reason': 'no_staff_profile'})
+        from branches.models import Branch
+
+        latitude, longitude, accuracy = self._gps(request)
+        branch = self._clock_branch(request, staff)
+        if branch is not None:
+            branch = Branch.objects.filter(pk=branch.pk).first()
+        ping, reason = record_ping(
+            staff=staff,
+            branch=branch,
+            latitude=latitude, longitude=longitude, accuracy=accuracy,
+        )
+        return Response({'recorded': ping is not None, 'reason': reason})
+
+    @action(detail=False, methods=['get'], url_path='location-log')
+    def location_log(self, request):
+        """
+        HR / directors: each staff member's office-hours location readings
+        for a day (?date=YYYY-MM-DD, default today), with distance from
+        their branch's office point. Directors see every branch (or the one
+        picked in the branch switcher / ?branch=); others only the branch
+        they are acting in. Staff with no readings are listed too.
+        """
+        from datetime import date as date_cls
+        from branches.models import Branch
+        from hr.models import StaffLocationPing
+        from hr.services.attendance_clock import attendance_now, attendance_tz
+        from hr.services.location_tracking import office_hours_info
+
+        try:
+            day = date_cls.fromisoformat(request.query_params.get('date') or '')
+        except ValueError:
+            day = attendance_now().date()
+
+        user = request.user
+        branch = None
+        if self._is_elevated_user(user):
+            branch_param = request.query_params.get('branch')
+            if branch_param and str(branch_param).isdigit():
+                branch = Branch.objects.filter(pk=int(branch_param), tenant=user.tenant).first()
+            else:
+                branch = resolve_effective_branch(request)
+        else:
+            branch = resolve_effective_branch(request) or getattr(user, 'branch', None)
+            if branch is None:
+                return Response({'error': 'No branch.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        pings = StaffLocationPing.objects.filter(date=day, staff__tenant=user.tenant)
+        staff_qs = Staff.objects.filter(tenant=user.tenant, is_deleted=False)
+        if branch is not None:
+            # Readings taken in this branch, plus this branch's own staff.
+            pings = pings.filter(branch=branch)
+            staff_qs = staff_qs.filter(branch=branch)
+        pings = pings.select_related('branch').order_by('recorded_at')
+
+        by_staff = {}
+        for p in pings:
+            by_staff.setdefault(p.staff_id, []).append(p)
+        staff_map = {s.pk: s for s in staff_qs.select_related('branch', 'user')}
+        missing = set(by_staff) - set(staff_map)
+        if missing:
+            for s in Staff.objects.filter(pk__in=missing).select_related('branch', 'user'):
+                staff_map[s.pk] = s
+
+        attendance = {
+            a.staff_id: a for a in Attendance.objects.filter(date=day, staff_id__in=list(staff_map))
+        }
+        tz = attendance_tz()
+
+        def fmt(dt):
+            return dt.astimezone(tz).strftime('%H:%M')
+
+        rows = []
+        for sid, s in staff_map.items():
+            readings = by_staff.get(sid, [])
+            att = attendance.get(sid)
+            last = readings[-1] if readings else None
+            rows.append({
+                'staff_id': sid,
+                'staff_code': s.staff_id,
+                'name': (s.user.get_full_name() if s.user else '') or f'{s.first_name} {s.last_name}'.strip() or (s.user.username if s.user else str(sid)),
+                'branch_name': s.branch.name if s.branch else None,
+                'clock_in': att.clock_in.strftime('%H:%M') if att and att.clock_in else None,
+                'clock_out': att.clock_out.strftime('%H:%M') if att and att.clock_out else None,
+                'readings_count': len(readings),
+                'in_office_count': sum(1 for r in readings if r.in_office),
+                'away_count': sum(1 for r in readings if r.in_office is False),
+                'first_seen': fmt(readings[0].recorded_at) if readings else None,
+                'last_seen': fmt(last.recorded_at) if last else None,
+                'last_in_office': last.in_office if last else None,
+                'last_distance_meters': last.distance_meters if last else None,
+                'readings': [
+                    {
+                        'time': fmt(r.recorded_at),
+                        'branch_name': r.branch.name if r.branch else None,
+                        'latitude': str(r.latitude),
+                        'longitude': str(r.longitude),
+                        'accuracy_meters': r.accuracy_meters,
+                        'distance_meters': r.distance_meters,
+                        'in_office': r.in_office,
+                    }
+                    for r in readings
+                ],
+            })
+        rows.sort(key=lambda r: (r['readings_count'] == 0, r['name'].lower()))
+        return Response({
+            'date': day.isoformat(),
+            'branch': {'id': branch.pk, 'name': branch.name} if branch else None,
+            'office_hours': office_hours_info(),
+            'staff': rows,
         })
 
     @action(detail=False, methods=['get'], url_path='my-attendance')

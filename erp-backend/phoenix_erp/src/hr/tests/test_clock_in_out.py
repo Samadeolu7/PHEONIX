@@ -448,3 +448,89 @@ class BranchLocationCaptureTests(TestCase):
         ).data
         pending = {p['name']: p['temporary'] for p in data['still_to_send']}
         self.assertEqual(pending, {'yaba_staff2': False, 'lekki_staff': True})
+
+
+@override_settings(ATTENDANCE_TIME_ZONE='Africa/Lagos', OFFICE_HOURS_START='08:30', OFFICE_HOURS_END='17:30')
+class OfficeHoursLocationLogTests(TestCase):
+    """Audit-only location readings during office hours."""
+
+    def setUp(self):
+        self.tenant = Tenant.objects.create(name='Track Co')
+        self.branch = Branch.objects.create(
+            name='Head Office', code='HO9', tenant=self.tenant,
+            latitude=OFFICE[0], longitude=OFFICE[1], attendance_radius_meters=200,
+        )
+        self.user = User.objects.create_user(
+            username='walker', email='wk@x.com', password='pw12345678',
+            tenant=self.tenant, branch=self.branch,
+        )
+        self.staff, _ = Staff.objects.update_or_create(
+            user=self.user,
+            defaults=dict(first_name='Bola', last_name='Ade', department='Ops',
+                          position='Teller', branch=self.branch, tenant=self.tenant,
+                          owner=self.user),
+        )
+        self.director = User.objects.create_user(
+            username='boss', email='b@x.com', password='pw12345678',
+            tenant=self.tenant, branch=self.branch, is_system_admin=True,
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(self.user)
+
+    def _ping(self, when, pos, accuracy=20):
+        with patch('hr.services.attendance_clock.timezone.now', return_value=when):
+            return self.client.post(
+                '/api/hr/attendance/location-ping/', {**pos, 'accuracy': accuracy}, format='json'
+            ).data
+
+    def _log(self, user, when, **params):
+        c = APIClient()
+        c.force_authenticate(user)
+        with patch('hr.services.attendance_clock.timezone.now', return_value=when):
+            return c.get('/api/hr/attendance/location-log/', params)
+
+    def test_readings_recorded_only_during_office_hours(self):
+        from hr.models import StaffLocationPing
+        self.assertEqual(self._ping(at(2026, 12, 7, 8, 0), INSIDE)['reason'], 'outside_office_hours')
+        self.assertEqual(self._ping(at(2026, 12, 7, 17, 30), INSIDE)['reason'], 'outside_office_hours')
+        self.assertTrue(self._ping(at(2026, 12, 7, 8, 30), INSIDE)['recorded'])
+        # Too soon after the last one: dropped.
+        self.assertEqual(self._ping(at(2026, 12, 7, 8, 31), FAR)['reason'], 'too_soon')
+        self.assertTrue(self._ping(at(2026, 12, 7, 9, 0), FAR)['recorded'])
+        pings = list(StaffLocationPing.objects.filter(staff=self.staff))
+        self.assertEqual([p.in_office for p in pings], [True, False])
+        self.assertLess(pings[0].distance_meters, 50)
+        self.assertGreater(pings[1].distance_meters, 8000)
+        self.assertEqual(pings[0].date.isoformat(), '2026-12-07')
+
+    def test_readings_never_touch_attendance(self):
+        self._ping(at(2026, 12, 7, 9, 0), INSIDE)
+        self.assertFalse(Attendance.objects.filter(staff=self.staff).exists())
+
+    def test_no_office_point_means_distance_unknown(self):
+        from hr.models import StaffLocationPing
+        Branch.objects.filter(pk=self.branch.pk).update(latitude=None, longitude=None)
+        self.assertTrue(self._ping(at(2026, 12, 7, 9, 0), INSIDE)['recorded'])
+        p = StaffLocationPing.objects.get(staff=self.staff)
+        self.assertIsNone(p.in_office)
+        self.assertIsNone(p.distance_meters)
+
+    def test_director_sees_the_days_log_and_staff_cannot(self):
+        self._ping(at(2026, 12, 7, 9, 0), INSIDE)
+        self._ping(at(2026, 12, 7, 11, 0), FAR)
+        r = self._log(self.user, at(2026, 12, 7, 12, 0))
+        self.assertEqual(r.status_code, 403)
+        r = self._log(self.director, at(2026, 12, 7, 12, 0), date='2026-12-07')
+        self.assertEqual(r.status_code, 200, r.data)
+        row = next(s for s in r.data['staff'] if s['staff_id'] == self.staff.pk)
+        self.assertEqual(row['readings_count'], 2)
+        self.assertEqual(row['in_office_count'], 1)
+        self.assertEqual(row['away_count'], 1)
+        self.assertEqual((row['first_seen'], row['last_seen']), ('09:00', '11:00'))
+        self.assertFalse(row['last_in_office'])
+        self.assertEqual(r.data['office_hours']['start'], '08:30')
+
+    def test_my_status_reports_office_hours(self):
+        with patch('hr.services.attendance_clock.timezone.now', return_value=at(2026, 12, 7, 10, 0)):
+            data = self.client.get(reverse('hr:attendance-my-status')).data
+        self.assertEqual(data['office_hours'], {'start': '08:30', 'end': '17:30', 'now_within': True})
