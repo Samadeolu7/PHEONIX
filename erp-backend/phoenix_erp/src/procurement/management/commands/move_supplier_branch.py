@@ -105,7 +105,26 @@ class Command(BaseCommand):
 
         target = self._find_branch(options['to_branch'])
         if supplier.branch_id == target.pk:
-            self.stdout.write(self.style.SUCCESS(f"{supplier.supplier_code} is already in {target.name}."))
+            # Already moved (e.g. in Django admin): make sure its subledger
+            # account followed it.
+            account = supplier.account
+            if account is None or account.branch_id == target.pk:
+                self.stdout.write(self.style.SUCCESS(f"{supplier.supplier_code} is already in {target.name}."))
+                return
+            self.stdout.write(
+                f"{'[DRY-RUN] ' if not apply_changes else ''}{supplier.supplier_code} is in {target.name} "
+                f"but its account {account.code} is still in {account.branch.name}; re-homing it."
+            )
+            if not apply_changes:
+                self.stdout.write("Re-run with --apply to make this change.")
+                return
+            new_account = get_or_create_supplier_payable_account(supplier, supplier.owner, target)
+            if new_account.branch_id != target.pk:
+                raise CommandError(
+                    f"Account {account.code} already has postings, so it cannot be moved. "
+                    f"Register the supplier again in {target.name}."
+                )
+            self.stdout.write(self.style.SUCCESS(f"New subledger account {new_account.code} in {target.name}."))
             return
         target_tenant = getattr(target, 'tenant_id', None)
         if supplier.tenant_id and target_tenant and supplier.tenant_id != target_tenant:

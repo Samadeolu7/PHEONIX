@@ -146,7 +146,22 @@ class SupplierAdmin(admin.ModelAdmin):
     list_filter = ['is_active', 'payment_terms', 'branch']
     search_fields = ['supplier_code', 'name', 'contact_person', 'email', 'tax_id']
     readonly_fields = ['supplier_code', 'created_at', 'updated_at']
-    
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        # Moving a supplier to another branch must move its (unused)
+        # subledger account too, so its payables post in its new branch.
+        if change and 'branch' in form.changed_data and obj.account_id:
+            from accounts.utils.account_creation import get_or_create_supplier_payable_account
+            from django.contrib import messages
+            account = get_or_create_supplier_payable_account(obj, obj.owner, obj.branch)
+            if account.branch_id != obj.branch_id:
+                messages.warning(
+                    request,
+                    f"{obj.name}'s payables account {account.code} has postings in its old "
+                    f"branch, so it was not moved. Register the supplier again in the new branch.",
+                )
+
     fieldsets = (
         ('Basic Information', {
             'fields': ('supplier_code', 'name', 'branch')

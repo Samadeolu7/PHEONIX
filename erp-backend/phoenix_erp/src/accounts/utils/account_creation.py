@@ -361,6 +361,31 @@ def get_or_create_staff_salary_advance_account(staff, owner, branch):
     return child_account
 
 
+def _retire_unused_supplier_account(supplier, account):
+    """
+    Soft-delete *account* and unlink it from *supplier* if nothing has ever
+    used it (no journal lines, no payables, no other supplier). Returns True
+    when the supplier is left without an account, ready to be re-provisioned.
+    """
+    from procurement.models import Supplier
+    from transactions.models import TransactionEntry
+    from liabilities.models import AccountsPayable
+
+    if not account.is_system_account:
+        return False
+    if TransactionEntry.objects.filter(account=account).exists():
+        return False
+    if AccountsPayable.objects.filter(account=account).exists():
+        return False
+    if Supplier.all_objects.filter(account=account).exclude(pk=supplier.pk).exists():
+        return False
+    with transaction.atomic():
+        Account.objects.filter(pk=account.pk).update(is_deleted=True)
+        Supplier.all_objects.filter(pk=supplier.pk).update(account=None)
+        supplier.account = None
+    return True
+
+
 def get_or_create_supplier_payable_account(supplier, owner, branch):
     """
     Get or create a dedicated GL child account for one supplier's own
@@ -390,7 +415,16 @@ def get_or_create_supplier_payable_account(supplier, owner, branch):
         This supplier's own child account, ready for postings.
     """
     if supplier.account_id:
-        return supplier.account
+        account = supplier.account
+        if not (supplier.branch_id and account.branch_id != supplier.branch_id):
+            return account
+        # The supplier was moved to another branch (e.g. in Django admin)
+        # but its subledger account stayed behind. Re-home it, provided the
+        # old account was never used; otherwise keep it, and the
+        # same-branch journal check reports the mismatch.
+        if not _retire_unused_supplier_account(supplier, account):
+            return account
+        branch = supplier.branch
 
     tenant = getattr(owner, 'tenant', None)
     scope_filter = {}

@@ -691,7 +691,7 @@ class FixedAssetViewSet(ScopedModelViewSet):
         """
         asset  = self.get_object()
         user   = request.user
-        branch = user.branch
+        branch = asset.branch or user.branch
         tenant = getattr(user, 'tenant', None)
 
         if asset.status == 'disposed':
@@ -786,7 +786,7 @@ class FixedAssetViewSet(ScopedModelViewSet):
             asset=asset,
             status=AssetTransfer.STATUS_PENDING,
             owner=user,
-            branch=user.branch,
+            branch=asset.branch or user.branch,
         )
         if transfer_id:
             qs = qs.filter(pk=transfer_id)
@@ -1229,10 +1229,13 @@ class AssetAcquisitionViewSet(ScopedModelViewSet):
 
         logger = logging.getLogger(__name__)
         user   = request.user
-        branch = user.branch
         tenant = getattr(user, 'tenant', None)
 
         acquisition = self.get_object()
+        # Book the PO, payable, journal entry and assets in the acquisition's
+        # own branch, never the poster's home branch (request.user.branch):
+        # a director posting an Ibafo purchase must book it in Ibafo.
+        branch = acquisition.branch or user.branch
 
         if acquisition.status != AssetAcquisition.STATUS_APPROVED:
             return Response(
@@ -1261,6 +1264,17 @@ class AssetAcquisitionViewSet(ScopedModelViewSet):
                 )
 
         supplier = acquisition.supplier
+        if supplier is not None and branch is not None and supplier.branch_id != branch.id:
+            return Response(
+                {
+                    'error': (
+                        f"Supplier '{supplier.name}' belongs to "
+                        f"{supplier.branch.name if supplier.branch else 'no branch'}, but this "
+                        f"purchase is in {branch.name}. Use a supplier registered in {branch.name}."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         # ── Pre-compute totals from live line data ────────────────────────────
         # Always derive the monetary amounts from the fetched line items rather
@@ -1670,7 +1684,7 @@ class AssetRequisitionViewSet(ScopedModelViewSet):
                             ar_number=ar_number,
                             requested_by=self.request.user,
                             owner=self.request.user,
-                            branch=self.request.user.branch,
+                            branch=self._resolve_create_scope()[1],
                             tenant=getattr(self.request.user, 'tenant', None),
                         )
                     return
@@ -1838,7 +1852,7 @@ class AssetRequisitionViewSet(ScopedModelViewSet):
                 total_amount=req.estimated_total,
                 status=AssetAcquisition.STATUS_DRAFT,
                 owner=request.user,
-                branch=request.user.branch,
+                branch=req.branch or request.user.branch,
                 tenant=getattr(request.user, 'tenant', None),
             )
 
@@ -1917,10 +1931,10 @@ class AssetRequisitionViewSet(ScopedModelViewSet):
 
         logger = logging.getLogger(__name__)
         user   = request.user
-        branch = user.branch
         tenant = getattr(user, 'tenant', None)
 
         req = self.get_object()
+        branch = req.branch or user.branch
 
         if req.status != AssetRequisition.STATUS_APPROVED:
             return Response(
