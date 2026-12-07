@@ -82,6 +82,24 @@ except ImportError:
         return decorator
 
 import logging
+
+
+def _acting_branch_for(viewset, record=None):
+    """
+    Branch a new procurement record is booked in.
+
+    Records tied to a supplier (or requisition) live in that record's branch;
+    everything else goes to the *acting* branch — the branch picked in the
+    branch switcher — never request.user.branch, which is only the user's
+    home branch and is wrong for directors and temporarily moved staff.
+    """
+    branch = getattr(record, 'branch', None)
+    if branch is not None:
+        return branch
+    _, branch, _ = viewset._resolve_create_scope()
+    return branch
+
+
 logger = logging.getLogger(__name__)
 
 
@@ -127,7 +145,7 @@ class SupplierViewSet(ScopedModelViewSet):
                     serializer.save(
                         supplier_code=supplier_code,
                         owner=self.request.user,
-                        branch=self.request.user.branch,
+                        branch=_acting_branch_for(self),
                         tenant=getattr(self.request.user, 'tenant', None)
                     )
                     return
@@ -200,7 +218,7 @@ class SupplierDocumentViewSet(ScopedModelViewSet):
         serializer.save(
             uploaded_by=self.request.user,
             owner=self.request.user,
-            branch=self.request.user.branch,
+            branch=_acting_branch_for(self, serializer.validated_data.get('supplier')),
         )
 
     @action(detail=False, methods=['get'])
@@ -256,7 +274,7 @@ class PurchaseRequisitionViewSet(ScopedModelViewSet):
                     serializer.save(
                         pr_number=pr_number,
                         owner=self.request.user,
-                        branch=self.request.user.branch,
+                        branch=_acting_branch_for(self),
                         tenant=getattr(self.request.user, 'tenant', None)
                     )
                     return
@@ -768,7 +786,7 @@ class PurchaseRequisitionViewSet(ScopedModelViewSet):
             po = serializer.save(
                 po_number=po_number,
                 owner=request.user,
-                branch=request.user.branch,
+                branch=_acting_branch_for(self, requisition),
                 selected_quote=selected_quote
             )
             
@@ -905,7 +923,7 @@ class PurchaseOrderViewSet(ScopedModelViewSet):
                     po = serializer.save(
                         po_number=po_number,
                         owner=self.request.user,
-                        branch=self.request.user.branch,
+                        branch=_acting_branch_for(self),
                         tenant=getattr(self.request.user, 'tenant', None)
                     )
                     break
@@ -1134,7 +1152,7 @@ class GoodsReceivedNoteViewSet(ScopedModelViewSet):
                     grn = serializer.save(
                         grn_number=grn_number,
                         owner=self.request.user,
-                        branch=self.request.user.branch,
+                        branch=_acting_branch_for(self),
                         tenant=getattr(self.request.user, 'tenant', None),
                         received_by=self.request.user
                     )
@@ -1300,7 +1318,7 @@ class PurchaseReturnViewSet(ScopedModelViewSet):
                     purchase_return = serializer.save(
                         return_number=return_number,
                         owner=self.request.user,
-                        branch=self.request.user.branch,
+                        branch=_acting_branch_for(self),
                         tenant=getattr(self.request.user, 'tenant', None)
                     )
                     break
@@ -1481,7 +1499,7 @@ class SupplierQuoteViewSet(ScopedModelViewSet):
                     serializer.save(
                         quote_number=quote_number,
                         owner=self.request.user,
-                        branch=self.request.user.branch,
+                        branch=_acting_branch_for(self),
                         tenant=getattr(self.request.user, 'tenant', None)
                     )
                     return
@@ -1656,7 +1674,7 @@ class ProcurementConfigViewSet(ScopedModelViewSet):
         """Set owner on create"""
         serializer.save(
             owner=self.request.user,
-            branch=self.request.user.branch,
+            branch=_acting_branch_for(self),
             tenant=getattr(self.request.user, 'tenant', None)
         )
     
@@ -1666,7 +1684,10 @@ class ProcurementConfigViewSet(ScopedModelViewSet):
         Get procurement config for a specific branch
         GET /api/procurement/config/for_branch/?branch_id=1
         """
-        branch_id = request.query_params.get('branch_id', request.user.branch.id)
+        branch_id = request.query_params.get('branch_id')
+        if not branch_id:
+            acting = resolve_effective_branch(request) or getattr(request.user, 'branch', None)
+            branch_id = getattr(acting, 'id', None)
         
         try:
             config = ProcurementConfig.objects.get(branch_id=branch_id)
