@@ -128,6 +128,8 @@ export const branchService = {
     request_open: boolean;
     request_started_at: string | null;
     readings: BranchLocationReading[];
+    /** Staff of the branch (home or temporary grant) who haven't sent one yet. */
+    still_to_send?: { id: number; name: string; temporary: boolean }[];
   }> {
     return api.get(`/branches/${id}/location-readings/`);
   },

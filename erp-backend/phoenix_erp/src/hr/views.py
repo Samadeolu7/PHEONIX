@@ -1198,13 +1198,8 @@ class AttendanceViewSet(ScopedModelViewSet):
 
     @staticmethod
     def _capture_needed(user, branch):
-        started_at = getattr(branch, 'location_capture_requested_at', None)
-        if started_at is None:
-            return False
-        from branches.models import BranchLocationReading
-        return not BranchLocationReading.objects.filter(
-            branch=branch, request_started_at=started_at, user=user,
-        ).exists()
+        from branches.views import BranchViewSet
+        return BranchViewSet.capture_needed(user, branch)
 
     @action(detail=False, methods=['get'], url_path='my-status')
     def my_status(self, request):
