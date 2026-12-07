@@ -343,7 +343,7 @@ class CustomerReceivableViewSet(ScopedModelViewSet):
                 description=f'Write-off of {write_off_amount} — {reason}',
                 performed_by=request.user,
                 owner=request.user,
-                branch=getattr(request.user, 'branch', None),
+                branch=receivable.branch,
                 tenant=getattr(request.user, 'tenant', None),
             )
 
@@ -423,7 +423,7 @@ class CustomerReceivableViewSet(ScopedModelViewSet):
                 amount=apply_amount,
                 performed_by=request.user,
                 owner=request.user,
-                branch=getattr(request.user, 'branch', None),
+                branch=receivable.branch,
                 tenant=getattr(request.user, 'tenant', None),
             )
 
@@ -511,7 +511,7 @@ class CustomerReceivableViewSet(ScopedModelViewSet):
                 amount=-refund_amount,
                 performed_by=request.user,
                 owner=request.user,
-                branch=getattr(request.user, 'branch', None),
+                branch=receivable.branch,
                 tenant=getattr(request.user, 'tenant', None),
             )
 

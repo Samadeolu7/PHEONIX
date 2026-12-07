@@ -180,7 +180,8 @@ class AccountsPayableViewSet(ScopedModelViewSet):
         # Resolve the bank GL account to credit
         from accounts.models import Account
         try:
-            bank_gl_account = Account.objects.get(id=bank_account_id, branch=request.user.branch)
+            # The bank account must be in the payable's own branch.
+            bank_gl_account = Account.objects.get(id=bank_account_id, branch=payable.branch)
         except Account.DoesNotExist:
             return Response({
                 'success': False,

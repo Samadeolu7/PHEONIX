@@ -252,7 +252,11 @@ class NotificationTemplateViewSet(viewsets.ReadOnlyModelViewSet):
         recipient_id = data['recipient_id']
         
         if recipient_type == 'client':
-            recipient = Client.objects.get(id=recipient_id, branch=request.user.branch)
+            clients = Client.objects.filter(id=recipient_id, tenant=request.user.tenant)
+            acting = resolve_effective_branch(request)
+            if acting:
+                clients = clients.filter(branch=acting)
+            recipient = clients.get()
         else:
             recipient = User.objects.get(id=recipient_id, tenant=request.user.tenant)
         
@@ -266,7 +270,8 @@ class NotificationTemplateViewSet(viewsets.ReadOnlyModelViewSet):
                 recipient=recipient,
                 context=data['context'],
                 owner=request.user,
-                branch=request.user.branch,
+                branch=(getattr(recipient, 'branch', None) if recipient_type == 'client' else None)
+                       or request.user.branch,
                 created_by=request.user,
                 channels=data.get('channels'),
                 priority=data.get('priority'),

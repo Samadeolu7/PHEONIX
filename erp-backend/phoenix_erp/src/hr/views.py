@@ -16,7 +16,7 @@ import logging
 from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiExample
 from drf_spectacular.types import OpenApiTypes
 
-from common.views import ScopedModelViewSet, resolve_effective_branch
+from common.views import ScopedModelViewSet, resolve_effective_branch, booking_branch
 from common.approval_permissions import IsApprover, can_user_approve
 from automations.models import WorkflowTemplate, WorkflowRun
 from .models import (
@@ -72,7 +72,7 @@ class HRConfigViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=['get'])
     def for_branch(self, request):
         """Get config for current branch"""
-        config = HRConfig.get_for_branch(request.user.branch)
+        config = HRConfig.get_for_branch(booking_branch(request))
         return Response(self.get_serializer(config).data)
 
     @action(detail=False, methods=['get'])
@@ -218,7 +218,7 @@ class StaffViewSet(ScopedModelViewSet):
         try:
             service = StaffImportService(
                 owner=request.user,
-                branch=request.user.branch,
+                branch=booking_branch(request),
                 tenant=getattr(request.user, 'tenant', None),
             )
             result = service.import_from_file(file_obj)
@@ -515,6 +515,7 @@ class LeaveTypeViewSet(ScopedModelViewSet):
         # Try to find unique code
         max_attempts = 100
         code = base_code
+        branch = booking_branch(self.request)
         
         for attempt in range(max_attempts):
             if attempt > 0:
@@ -523,7 +524,7 @@ class LeaveTypeViewSet(ScopedModelViewSet):
             # Check if code exists for this branch
             if not LeaveType.objects.filter(
                 code=code,
-                branch=self.request.user.branch
+                branch=branch
             ).exists():
                 try:
                     # Nested atomic() creates a savepoint so a collision here only
@@ -532,7 +533,7 @@ class LeaveTypeViewSet(ScopedModelViewSet):
                         serializer.save(
                             code=code,
                             owner=self.request.user,
-                            branch=self.request.user.branch
+                            branch=branch
                         )
                     return
                 except IntegrityError as e:
@@ -585,9 +586,10 @@ class LeaveBalanceViewSet(ScopedModelViewSet):
         year = request.data.get('year', timezone.now().year)
         staff_list = request.data.get('staff_ids', [])
         
+        acting = booking_branch(request)
         # Check if leave types exist first
         leave_types = LeaveType.objects.filter(
-            branch=request.user.branch,
+            branch=acting,
             is_deleted=False
         )
         leave_types_count = leave_types.count()
@@ -596,7 +598,7 @@ class LeaveBalanceViewSet(ScopedModelViewSet):
             # Auto-create default leave types
             try:
                 created_types = create_default_leave_types(
-                    branch=request.user.branch,
+                    branch=acting,
                     owner=request.user,
                     tenant=getattr(request.user, 'tenant', None)
                 )
@@ -616,13 +618,13 @@ class LeaveBalanceViewSet(ScopedModelViewSet):
         # Get staff list - use scoped queryset to respect tenant/branch
         if not staff_list:
             staff_queryset = Staff.objects.filter(
-                branch=request.user.branch,
+                branch=acting,
                 is_deleted=False
             )
         else:
             staff_queryset = Staff.objects.filter(
                 id__in=staff_list,
-                branch=request.user.branch,
+                branch=acting,
                 is_deleted=False
             )
         
@@ -829,20 +831,24 @@ class LeaveRequestViewSet(ScopedModelViewSet):
         # Get tenant from user
         user = self.request.user
         tenant = getattr(user, 'tenant', user)
-        
+        # A leave request belongs to the staff member's branch, not the
+        # branch of whoever keys it in.
+        staff = serializer.validated_data.get('staff')
+        branch = getattr(staff, 'branch', None) or booking_branch(self.request)
+
         # Generate unique reference_number
         reference_number = ReferenceService.generate_reference(
             module='hr',
             model_name='leave_request',
             tenant=tenant,
-            branch=user.branch
+            branch=branch
         )
         
         # Save the leave request
         leave_request = serializer.save(
             reference_number=reference_number,
             owner=user,
-            branch=user.branch,
+            branch=branch,
             tenant=tenant
         )
         
@@ -854,7 +860,7 @@ class LeaveRequestViewSet(ScopedModelViewSet):
             model_name='leave_request',
             object_id=leave_request.id,
             tenant=tenant,
-            branch=user.branch,
+            branch=branch,
             created_by=user,
             status=leave_request.status,
             amount=0.0,  # Leave requests don't have amounts
@@ -2377,10 +2383,12 @@ class EmployeeDocumentViewSet(ScopedModelViewSet):
         return qs.order_by('-created_at')
 
     def perform_create(self, serializer):
+        related = (serializer.validated_data.get('staff')
+                   or serializer.validated_data.get('guarantor'))
         serializer.save(
             uploaded_by=self.request.user,
             owner=self.request.user,
-            branch=self.request.user.branch,
+            branch=getattr(related, 'branch', None) or booking_branch(self.request),
         )
 
     @action(detail=True, methods=['get'])
@@ -2441,9 +2449,10 @@ class StaffGuarantorViewSet(ScopedModelViewSet):
         return qs.order_by('-created_at')
 
     def perform_create(self, serializer):
+        staff = serializer.validated_data.get('staff')
         serializer.save(
             owner=self.request.user,
-            branch=self.request.user.branch,
+            branch=getattr(staff, 'branch', None) or booking_branch(self.request),
         )
 
 
@@ -2474,10 +2483,12 @@ class GuarantorDocumentViewSet(ScopedModelViewSet):
         return qs.order_by('-created_at')
 
     def perform_create(self, serializer):
+        related = (serializer.validated_data.get('staff')
+                   or serializer.validated_data.get('guarantor'))
         serializer.save(
             uploaded_by=self.request.user,
             owner=self.request.user,
-            branch=self.request.user.branch,
+            branch=getattr(related, 'branch', None) or booking_branch(self.request),
         )
 
     @action(detail=True, methods=['get'])
@@ -3061,7 +3072,7 @@ class StaffIOUViewSet(ScopedModelViewSet):
         from datetime import datetime as _dt
 
         owner  = request.user
-        branch = getattr(request.user, 'branch', None)
+        branch = booking_branch(request)
         tenant = getattr(request.user, 'tenant', None)
 
         # ── Validate top-level fields ────────────────────────────────────────

@@ -86,6 +86,8 @@ class BaseOURTest(TestCase):
     def _api_client(self):
         client = APIClient()
         client.force_authenticate(user=self.staff)
+        # Act in the staff member's branch (branch switcher header).
+        client.credentials(HTTP_X_BRANCH_ID=str(self.staff.branch_id or ""))
         return client
 
     def _make_our(self, items, suffix=""):

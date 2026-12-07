@@ -190,7 +190,8 @@ class ThreadViewSet(ScopedModelViewSet):
 
     def perform_create(self, serializer):
         user = self.request.user
-        branch = getattr(user, 'branch', None)
+        from common.views import resolve_effective_branch
+        branch = resolve_effective_branch(self.request) or getattr(user, 'branch', None)
         tenant = getattr(user, 'tenant', None)
         page = serializer.validated_data.get('page')
 

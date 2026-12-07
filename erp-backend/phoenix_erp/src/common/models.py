@@ -497,7 +497,8 @@ def log_financial_event(
             x_forwarded = request.META.get('HTTP_X_FORWARDED_FOR')
             ip = x_forwarded.split(',')[0].strip() if x_forwarded else request.META.get('REMOTE_ADDR')
             if branch is None:
-                branch = getattr(request.user, 'branch', None)
+                from common.views import resolve_effective_branch
+                branch = resolve_effective_branch(request) or getattr(request.user, 'branch', None)
             if tenant is None:
                 tenant = getattr(request.user, 'tenant', None)
         FinancialAuditLog.objects.create(

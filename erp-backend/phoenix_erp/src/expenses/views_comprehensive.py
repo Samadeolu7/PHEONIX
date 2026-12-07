@@ -545,7 +545,7 @@ class PrepaidExpenseViewSet(ScopedModelViewSet):
                 try:
                     payment_account = Account.objects.get(
                         id=payment_account_id,
-                        branch=request.user.branch
+                        branch=prepaid_expense.branch
                     )
                 except Account.DoesNotExist:
                     return Response(

@@ -77,7 +77,9 @@ class ForecastView(APIView):
                 raise ValidationError({'branch': 'branch is required.'})
             branch = _get_branch(user, branch_id)
         else:
-            branch = getattr(user, 'branch', None)
+            # Home branch, or the branch they are temporarily working in.
+            from common.views import resolve_effective_branch
+            branch = resolve_effective_branch(request)
             if branch is None or (branch_id and str(branch.pk) != str(branch_id)):
                 raise PermissionDenied('You can only view your own branch.')
         days = request.query_params.get('days')
@@ -154,7 +156,9 @@ class PendingApprovalsHeadsUpView(APIView):
                        .exclude(branch__isnull=True).values_list('branch_id', flat=True).distinct())
                 branches = list(Branch.all_objects.filter(pk__in=list(ids), is_deleted=False).order_by('name'))
         else:
-            branch = getattr(user, 'branch', None)
+            # Home branch, or the branch they are temporarily working in.
+            from common.views import resolve_effective_branch
+            branch = resolve_effective_branch(request)
             if branch is None or (branch_id and str(branch.pk) != str(branch_id)):
                 raise PermissionDenied('You can only view your own branch.')
             branches = [branch]

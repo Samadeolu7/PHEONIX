@@ -110,6 +110,30 @@ def resolve_effective_branch(request):
     return getattr(user, 'branch', None)
 
 
+
+def booking_branch(request):
+    """
+    Branch a NEW record created by ``request`` is booked in: the acting
+    branch (branch switcher), never just request.user.branch.
+
+    A director/owner in "All Branches" mode has no acting branch, so they
+    are asked to pick one — the same rule ScopedModelViewSet applies on
+    create. Everyone else falls back to their home branch.
+    """
+    from rest_framework.exceptions import ValidationError
+
+    branch = resolve_effective_branch(request)
+    if branch is not None:
+        return branch
+    user = getattr(request, 'user', None)
+    if user is not None and is_elevated_user(user):
+        raise ValidationError({
+            'non_field_errors': [
+                'Select a branch from the branch switcher before creating records.'
+            ]
+        })
+    return getattr(user, 'branch', None)
+
 # Create your views here.
 def customer_branch_from(source, field_names):
     """
@@ -1367,7 +1391,8 @@ class BusinessDayViewSet(ScopedModelViewSet):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        branch = request.user.branch
+        # Close the day of the branch being worked in (branch switcher).
+        branch = booking_branch(request)
         if not branch:
             return Response({'detail': 'User has no branch assigned.'}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -1443,7 +1468,7 @@ class BackdateRequestViewSet(ScopedModelViewSet):
         serializer.save(
             requested_by=self.request.user,
             owner=self.request.user,
-            branch=self.request.user.branch,
+            branch=booking_branch(self.request),
             tenant=getattr(self.request.user, 'tenant', None),
         )
 

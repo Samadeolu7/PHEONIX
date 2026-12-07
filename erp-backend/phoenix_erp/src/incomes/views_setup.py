@@ -13,7 +13,7 @@ from drf_spectacular.utils import extend_schema, OpenApiExample
 from drf_spectacular.types import OpenApiTypes
 import logging
 
-from common.views import ScopedModelViewSet
+from common.views import ScopedModelViewSet, booking_branch, resolve_effective_branch
 from .services.fee_setup_service import FeeSetupService
 from .serializers_setup import (
     FeeStructureSetupSerializer,
@@ -182,7 +182,7 @@ class FeeStructureSetupView(APIView):
             # Create everything in one transaction
             result = FeeSetupService.setup_fee_structure(
                 owner=request.user,
-                branch=request.user.branch,
+                branch=booking_branch(request),
                 user=request.user,
                 fee_data=serializer.validated_data,
                 auto_create_accounts=True
@@ -298,7 +298,7 @@ class AccountingConfigSetupView(APIView):
             
             config = FeeSetupService.setup_accounting_config(
                 owner=request.user,
-                branch=request.user.branch,
+                branch=booking_branch(request),
                 user=request.user,
                 **serializer.validated_data
             )
@@ -341,7 +341,7 @@ class AccountingConfigSetupView(APIView):
             
             config = IncomeAccountingConfig.objects.get(
                 owner=request.user,
-                branch=request.user.branch
+                branch=resolve_effective_branch(request) or request.user.branch
             )
             
             serializer = AccountingConfigResponseSerializer(config)

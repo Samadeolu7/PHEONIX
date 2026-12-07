@@ -3573,7 +3573,8 @@ class OfficerReconciliationRiskReportView(APIView):
                 from branches.models import Branch
                 branch = Branch.objects.filter(pk=header_val, is_deleted=False, tenant=tenant).first()
         else:
-            branch = getattr(user, 'branch', None)
+            from common.views import resolve_effective_branch
+            branch = resolve_effective_branch(request)
             if branch is None:
                 return Response({'results': []})
 

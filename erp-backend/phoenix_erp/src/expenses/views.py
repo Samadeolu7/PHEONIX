@@ -16,7 +16,7 @@ from .models import (
     Expense, ExpenseCategory, Resource, 
     PrepaidVoucher, ResourceConsumption
 )
-from common.views import ScopedModelViewSet, resolve_effective_branch
+from common.views import ScopedModelViewSet, resolve_effective_branch, booking_branch
 from common.approval_permissions import IsApprover
 from common.services.reference_service import ReferenceService
 from common.models import ReferenceTracking
@@ -82,7 +82,7 @@ class ExpenseViewSet(ScopedModelViewSet):
             with transaction.atomic():
                 # Get user's tenant and branch
                 tenant = request.user.tenant
-                branch = getattr(request.user, 'branch', None)
+                branch = booking_branch(request)
                 
                 # Parse amounts
                 subtotal = Decimal(str(request.data.get('amount', 0)))
@@ -269,7 +269,7 @@ class ExpenseViewSet(ScopedModelViewSet):
                         'amount': str(expense.total_amount),
                     },
                     owner=request.user,
-                    branch=getattr(request.user, 'branch', None),
+                    branch=expense.branch,
                     related_object=expense,
                     channels=['in_app'],
                 )
@@ -311,7 +311,7 @@ class ExpenseViewSet(ScopedModelViewSet):
                         'reason': reason,
                     },
                     owner=request.user,
-                    branch=getattr(request.user, 'branch', None),
+                    branch=expense.branch,
                     related_object=expense,
                     channels=['in_app'],
                 )
@@ -511,9 +511,11 @@ class ResourceConsumptionViewSet(ScopedModelViewSet):
         
         consumptions = ResourceConsumption.objects.filter(
             id__in=consumption_ids,
-            branch=request.user.branch,
             is_posted=False
         )
+        acting = resolve_effective_branch(request)
+        if acting:
+            consumptions = consumptions.filter(branch=acting)
         
         results = {
             'success': [],
@@ -956,9 +958,10 @@ class ResourceConsumptionViewSet(ScopedModelViewSet):
             )
 
         try:
+            # The deduction runs in the operator's own payroll branch.
             component = SalaryComponent.objects.get(
                 id=deduction_component_id,
-                branch=request.user.branch,
+                branch=consumption.operator.branch or consumption.branch,
             )
         except SalaryComponent.DoesNotExist:
             return Response(
@@ -1202,20 +1205,23 @@ class PrepaidVoucherViewSet(ScopedModelViewSet):
         # Get tenant from user
         user = self.request.user
         tenant = getattr(user, 'tenant', user)
-        
+        # A voucher belongs to its prepaid expense's branch.
+        prepaid = serializer.validated_data.get('prepaid_expense')
+        branch = getattr(prepaid, 'branch', None) or booking_branch(self.request)
+
         # Generate unique voucher_number
         voucher_number = ReferenceService.generate_reference(
             module='expenses',
             model_name='prepaid_voucher',
             tenant=tenant,
-            branch=user.branch
+            branch=branch
         )
         
         # Save the voucher
         voucher = serializer.save(
             voucher_number=voucher_number,
             owner=user,
-            branch=user.branch,
+            branch=branch,
             tenant=tenant
         )
         
@@ -1227,7 +1233,7 @@ class PrepaidVoucherViewSet(ScopedModelViewSet):
             model_name='prepaid_voucher',
             object_id=voucher.id,
             tenant=tenant,
-            branch=user.branch,
+            branch=branch,
             created_by=user,
             status='active',
             amount=voucher.allocated_amount if voucher.allocated_amount else Decimal('0'),

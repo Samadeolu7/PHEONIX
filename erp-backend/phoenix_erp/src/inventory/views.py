@@ -48,7 +48,7 @@ import logging
 from drf_spectacular.utils import extend_schema, extend_schema_view, OpenApiParameter, OpenApiResponse
 from drf_spectacular.types import OpenApiTypes
 
-from common.views import ScopedModelViewSet, resolve_effective_branch, is_elevated_user
+from common.views import ScopedModelViewSet, resolve_effective_branch, is_elevated_user, booking_branch
 from common.approval_permissions import IsApprover
 from .models import (
     InventoryItem, InventoryCategory, Location, InventoryStock, StockMovement,
@@ -685,6 +685,7 @@ class StockAdjustmentViewSet(ScopedModelViewSet):
     @transaction.atomic
     def create(self, request, *args, **kwargs):
         """Create stock adjustment (direct or pending approval)"""
+        acting_branch = booking_branch(request)
         from inventory.stock_service import InventoryService
         from inventory.models import StockAdjustmentRequest
         from inventory.config_models import InventoryConfig
@@ -713,13 +714,13 @@ class StockAdjustmentViewSet(ScopedModelViewSet):
             item = InventoryItem.objects.get(
                 pk=item_id,
                 owner__tenant=request.user.tenant,
-                branch=request.user.branch,
+                branch=acting_branch,
                 is_deleted=False
             )
             location = Location.objects.get(
                 pk=location_id,
                 owner__tenant=request.user.tenant,
-                branch=request.user.branch,
+                branch=acting_branch,
                 is_deleted=False
             )
         except (InventoryItem.DoesNotExist, Location.DoesNotExist):
@@ -739,7 +740,7 @@ class StockAdjustmentViewSet(ScopedModelViewSet):
         # Check if approval is required
         config, _ = InventoryConfig.objects.get_or_create(
             owner=request.user,
-            branch=request.user.branch
+            branch=acting_branch
         )
         
         requires_approval = config.requires_adjustment_approval(estimated_cost)
@@ -754,13 +755,13 @@ class StockAdjustmentViewSet(ScopedModelViewSet):
                 module='inventory',
                 model_name='stock_adjustment_request',
                 tenant=tenant,
-                branch=request.user.branch
+                branch=acting_branch
             )
             
             adjustment_request = StockAdjustmentRequest.objects.create(
                 owner=request.user,
                 created_by=request.user,
-                branch=request.user.branch,
+                branch=acting_branch,
                 request_number=request_number,
                 requested_by=request.user,
                 item=item,
@@ -781,7 +782,7 @@ class StockAdjustmentViewSet(ScopedModelViewSet):
                 model_name='stock_adjustment_request',
                 object_id=adjustment_request.id,
                 tenant=tenant,
-                branch=request.user.branch,
+                branch=acting_branch,
                 created_by=request.user,
                 status='pending',
                 amount=estimated_cost if estimated_cost else Decimal('0'),
@@ -1784,7 +1785,7 @@ class AllocationRedemptionViewSet(ScopedModelViewSet):
                 notes=data.get('notes', ''),
                 redeemed_by=request.user,
                 owner=request.user,
-                branch=request.user.branch,
+                branch=allocation.branch,
                 created_by=request.user
             )
             
@@ -2094,7 +2095,10 @@ class ItemValuationViewSet(viewsets.GenericViewSet):
                     {'error': 'Invalid branch_id'},
                     status=status.HTTP_400_BAD_REQUEST
                 )
-            if not is_elevated_user(request.user) and branch.id != request.user.branch_id:
+            acting = resolve_effective_branch(request)
+            if not is_elevated_user(request.user) and branch.id not in (
+                request.user.branch_id, getattr(acting, 'id', None),
+            ):
                 return Response(
                     {'error': "You do not have permission to view another branch's valuation."},
                     status=status.HTTP_403_FORBIDDEN
@@ -2151,7 +2155,7 @@ class ItemValuationViewSet(viewsets.GenericViewSet):
         """
         from inventory.services.valuation_service import BatchValuationService
         
-        branch = request.user.branch
+        branch = booking_branch(request)
         category_id = request.data.get('category_id')
         
         category = None
@@ -2242,6 +2246,7 @@ class WriteOffRequestViewSet(ScopedModelViewSet):
     @transaction.atomic
     def create(self, request, *args, **kwargs):
         """Create write-off request (direct or pending approval)"""
+        acting_branch = booking_branch(request)
         from inventory.stock_service import InventoryService
         from inventory.models import WriteOffRequest
         from inventory.config_models import InventoryConfig
@@ -2264,13 +2269,13 @@ class WriteOffRequestViewSet(ScopedModelViewSet):
             item = InventoryItem.objects.get(
                 pk=item_id,
                 owner__tenant=request.user.tenant,
-                branch=request.user.branch,
+                branch=acting_branch,
                 is_deleted=False
             )
             location = Location.objects.get(
                 pk=location_id,
                 owner__tenant=request.user.tenant,
-                branch=request.user.branch,
+                branch=acting_branch,
                 is_deleted=False
             )
         except (InventoryItem.DoesNotExist, Location.DoesNotExist):
@@ -2290,7 +2295,7 @@ class WriteOffRequestViewSet(ScopedModelViewSet):
         # Check if approval is required
         config, _ = InventoryConfig.objects.get_or_create(
             owner=request.user,
-            branch=request.user.branch
+            branch=acting_branch
         )
         
         requires_approval = config.requires_writeoff_approval(estimated_cost)
@@ -2302,7 +2307,7 @@ class WriteOffRequestViewSet(ScopedModelViewSet):
             writeoff_request = WriteOffRequest.objects.create(
                 owner=request.user,
                 created_by=request.user,
-                branch=request.user.branch,
+                branch=acting_branch,
                 request_number=request_number,
                 requested_by=request.user,
                 item=item,
@@ -2520,7 +2525,7 @@ class SalesOrderViewSet(ScopedModelViewSet):
         # Check if approval required
         config, _ = InventoryConfig.objects.get_or_create(
             owner=request.user,
-            branch=request.user.branch
+            branch=order.branch
         )
         
         requires_approval = config.requires_sales_order_approval(order.total_amount)

@@ -125,8 +125,9 @@ def search_references(request):
     
     # Get user's tenant and branch
     tenant = request.user.tenant
-    branch = getattr(request.user, 'branch', None)
-    
+    from common.views import resolve_effective_branch
+    branch = resolve_effective_branch(request)
+
     # Build query
     queryset = ReferenceTracking.objects.filter(tenant=tenant)
     

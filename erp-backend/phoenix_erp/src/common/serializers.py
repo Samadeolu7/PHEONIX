@@ -14,9 +14,13 @@ class CurrentBranchDefault:
     requires_context = True
 
     def __call__(self, serializer_field):
-        user = serializer_field.context['request'].user
-        if hasattr(user, 'branch') and user.branch:
-            return user.branch
+        request = serializer_field.context['request']
+        user = request.user
+        # The branch being worked in (branch switcher), else the home branch.
+        from common.views import resolve_effective_branch
+        branch = resolve_effective_branch(request) or getattr(user, 'branch', None)
+        if branch:
+            return branch
         raise PermissionDenied('User has no branch assigned.')
 
     def __repr__(self):

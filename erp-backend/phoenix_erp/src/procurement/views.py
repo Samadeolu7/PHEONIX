@@ -403,7 +403,7 @@ class PurchaseRequisitionViewSet(ScopedModelViewSet):
                         'approved_by': request.user.get_full_name() or request.user.username,
                     },
                     owner=request.user,
-                    branch=getattr(request.user, 'branch', None),
+                    branch=requisition.branch,
                     related_object=requisition,
                     channels=['in_app'],
                 )
@@ -456,7 +456,7 @@ class PurchaseRequisitionViewSet(ScopedModelViewSet):
                         'reason': requisition.rejection_reason or 'No reason provided',
                     },
                     owner=request.user,
-                    branch=getattr(request.user, 'branch', None),
+                    branch=requisition.branch,
                     related_object=requisition,
                     channels=['in_app'],
                 )
@@ -501,8 +501,8 @@ class PurchaseRequisitionViewSet(ScopedModelViewSet):
         """
         try:
             with transaction.atomic():
-                # Get user's branch for reference generation
-                branch = getattr(request.user, 'branch', None)
+                # Branch being worked in (branch switcher)
+                branch = _acting_branch_for(self)
                 
                 # Generate unique PR number
                 from datetime import datetime
@@ -1013,7 +1013,7 @@ class PurchaseOrderViewSet(ScopedModelViewSet):
                         'total_amount': str(getattr(po, 'total_amount', '0')),
                     },
                     owner=request.user,
-                    branch=getattr(request.user, 'branch', None),
+                    branch=po.branch,
                     related_object=po,
                     channels=['in_app'],
                 )

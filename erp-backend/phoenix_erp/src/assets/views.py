@@ -1720,7 +1720,7 @@ class AssetRequisitionViewSet(ScopedModelViewSet):
                 recipient=req.requested_by,
                 context={'ar_number': req.ar_number},
                 owner=request.user,
-                branch=getattr(request.user, 'branch', None),
+                branch=req.branch,
                 related_object=req,
                 channels=['in_app'],
             )
@@ -1758,7 +1758,7 @@ class AssetRequisitionViewSet(ScopedModelViewSet):
                     'approved_by': request.user.get_full_name() or request.user.username,
                 },
                 owner=request.user,
-                branch=getattr(request.user, 'branch', None),
+                branch=req.branch,
                 related_object=req,
                 channels=['in_app'],
             )
@@ -1798,7 +1798,7 @@ class AssetRequisitionViewSet(ScopedModelViewSet):
                     'reason': reason or 'No reason provided',
                 },
                 owner=request.user,
-                branch=getattr(request.user, 'branch', None),
+                branch=req.branch,
                 related_object=req,
                 channels=['in_app'],
             )

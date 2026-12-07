@@ -2182,7 +2182,8 @@ class GuarantorViewSet(ScopedModelViewSet):
     def perform_create(self, serializer):
         serializer.save(
             owner=self.request.user,
-            branch=self.request.user.branch,
+            branch=(self.get_customer_branch(serializer.validated_data)
+                    or self._resolve_create_scope()[1]),
             tenant=self.request.user.tenant,
         )
 

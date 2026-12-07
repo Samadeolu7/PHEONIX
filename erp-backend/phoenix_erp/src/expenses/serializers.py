@@ -20,6 +20,12 @@ from expenses.models import (
 from accounts.models import Account
 from users.models import User
 from common.image_processing import compress_image
+from common.views import booking_branch, resolve_effective_branch
+
+
+def _acting_branch(request):
+    """Branch the user is working in (branch switcher), for lookups/validation."""
+    return resolve_effective_branch(request) or getattr(request.user, 'branch', None)
 
 
 class ExpenseCategorySerializer(serializers.ModelSerializer):
@@ -42,7 +48,7 @@ class ExpenseCategorySerializer(serializers.ModelSerializer):
     
     def validate_code(self, value):
         """Ensure code is unique within branch"""
-        branch = self.context['request'].user.branch
+        branch = _acting_branch(self.context['request'])
         queryset = ExpenseCategory.objects.filter(branch=branch, code=value)
         
         if self.instance:
@@ -148,7 +154,8 @@ class ExpenseSerializer(serializers.ModelSerializer):
         # whose branch disagreed with their own linked BankPayment.branch,
         # which the GL posting guard then rejects (account/transaction branch
         # mismatch) — see audit_bank_charge_expense_branch_mismatch.
-        validated_data.setdefault('branch', request.user.branch)
+        if validated_data.get('branch') is None:
+            validated_data['branch'] = booking_branch(request)
         validated_data['created_by'] = request.user
 
         return super().create(validated_data)
@@ -313,9 +320,10 @@ class PrepaidExpenseSerializer(serializers.ModelSerializer):
         # Determine queryset based on authenticated user
         if request and hasattr(request, 'user') and request.user.is_authenticated:
             user = request.user
-            if hasattr(user, 'branch') and user.branch:
+            acting = _acting_branch(request)
+            if acting:
                 queryset = Resource.objects.filter(
-                    branch=user.branch,
+                    branch=acting,
                     is_active=True
                 )
             elif hasattr(user, 'tenant') and user.tenant:
@@ -351,7 +359,7 @@ class PrepaidExpenseSerializer(serializers.ModelSerializer):
         linked_resource = validated_data.pop('resource', None)
         
         # Set branch, owner, and tenant
-        validated_data['branch'] = user.branch
+        validated_data['branch'] = booking_branch(request)
         validated_data['owner'] = user
         validated_data['tenant'] = getattr(user, 'tenant', None)
         
@@ -362,7 +370,7 @@ class PrepaidExpenseSerializer(serializers.ModelSerializer):
                 module='expenses',
                 model_name='prepaid_expense',
                 tenant=tenant,
-                branch=user.branch
+                branch=validated_data['branch']
             )
         
         # Create the prepaid expense
@@ -411,7 +419,7 @@ class PrepaidExpenseSerializer(serializers.ModelSerializer):
         from expenses.models import Resource
 
         resource_code = f"PREP-{prepaid_expense.reference_number}"
-        if Resource.objects.filter(resource_code=resource_code, branch=user.branch).exists():
+        if Resource.objects.filter(resource_code=resource_code, branch=prepaid_expense.branch).exists():
             return  # already exists
 
         desc_lower = prepaid_expense.description.lower()
@@ -443,7 +451,7 @@ class PrepaidExpenseSerializer(serializers.ModelSerializer):
             expense_category=prepaid_expense.category,
             is_active=True,
             owner=user,
-            branch=user.branch,
+            branch=prepaid_expense.branch,
             tenant=getattr(user, 'tenant', None),
             metadata={
                 'prepaid_expense_id': prepaid_expense.id,
@@ -772,7 +780,7 @@ class ResourceConsumptionSerializer(serializers.ModelSerializer):
         from decimal import Decimal
         
         request = self.context.get('request')
-        validated_data['branch'] = request.user.branch
+        validated_data['branch'] = booking_branch(request)
         validated_data['owner'] = request.user
         validated_data['tenant'] = getattr(request.user, 'tenant', None)
         
@@ -1049,7 +1057,7 @@ class ResourceSerializer(serializers.ModelSerializer):
         if not value:
             return value
 
-        branch = self.context['request'].user.branch
+        branch = _acting_branch(self.context['request'])
         queryset = Resource.objects.filter(branch=branch, resource_code=value)
         
         if self.instance:
@@ -1071,7 +1079,7 @@ class ResourceSerializer(serializers.ModelSerializer):
             name_part = data.get('name', '')[:3].upper().replace(' ', '')
             
             # Find next available number
-            branch = self.context['request'].user.branch
+            branch = _acting_branch(self.context['request'])
             prefix = f"{resource_type.upper()}-{name_part}"
             existing = Resource.objects.filter(
                 branch=branch,
@@ -1145,7 +1153,7 @@ class ResourceSerializer(serializers.ModelSerializer):
                 'supplier_name': prepaid_data.get('supplier_name', ''),
                 'supplier_invoice': prepaid_data.get('supplier_invoice', ''),
                 'owner': user,
-                'branch': user.branch,
+                'branch': resource.branch,
                 'tenant': tenant,
             }
             
@@ -1154,7 +1162,7 @@ class ResourceSerializer(serializers.ModelSerializer):
                 module='expenses',
                 model_name='prepaid_expense',
                 tenant=tenant,
-                branch=user.branch
+                branch=resource.branch
             )
             
             # Create prepaid expense

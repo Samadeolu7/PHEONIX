@@ -185,8 +185,9 @@ class BankAccountSerializer(TenantModelSerializer):
             new_bank_code = data.pop('new_bank_code', '')
             new_bank_branch = data.pop('new_bank_branch', '')
             if user:
+                from common.views import resolve_effective_branch
                 tenant = getattr(user, 'tenant', None)
-                branch = getattr(user, 'branch', None)
+                branch = resolve_effective_branch(request) or getattr(user, 'branch', None)
                 if tenant and branch:
                     bank, _ = Bank.objects.get_or_create(
                         bank_name=bank_name,
@@ -352,7 +353,9 @@ class BankTransferSerializer(TenantModelSerializer):
         request = self.context.get('request')
         if request and request.user and request.user.is_authenticated:
             user = request.user
-            branch = getattr(user, 'branch', None)
+            # Branch being worked in (branch switcher); None = all branches.
+            from common.views import resolve_effective_branch
+            branch = resolve_effective_branch(request)
 
             # Only the cashier's OWN float account may be used as source.
             cashier_qs = CashierAccount.objects.filter(is_active=True, cashier=user)

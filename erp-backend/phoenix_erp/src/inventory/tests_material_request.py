@@ -272,7 +272,8 @@ class BaseMRTest(TestCase):
     def _serializer_context(self):
         """Minimal request context for serializer tests."""
         factory = APIRequestFactory()
-        request = factory.post("/")
+        # Act in the staff member's branch (branch switcher header).
+        request = factory.post("/", HTTP_X_BRANCH_ID=str(self.staff.branch_id or ""))
         request.user = self.staff
         return {"request": request}
 

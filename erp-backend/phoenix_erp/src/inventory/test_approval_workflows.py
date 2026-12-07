@@ -327,6 +327,11 @@ class StockTransferApprovalTest(BaseApprovalTest):
         self.tenant.save()
         self.user.tenant = self.tenant
         self.user.save()
+        # A tenant owner sees "All Branches" until one is picked in the
+        # branch switcher; records are booked in the picked branch.
+        self.branch.tenant = self.tenant
+        self.branch.save(update_fields=['tenant'])
+        self.client.credentials(HTTP_X_BRANCH_ID=str(self.branch.id))
     
     def test_transfer_with_approval_required(self):
         """Test creating transfer when approval is required"""

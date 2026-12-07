@@ -42,7 +42,9 @@ class BasePDFGenerator:
         self.user = user
         self.tenant = user.tenant if hasattr(user, 'tenant') else None
         self.owner = user.owner if hasattr(user, 'owner') else self.tenant
-        self.branch = user.branch if hasattr(user, 'branch') else None
+        # Letterhead/address of the branch the document belongs to, not the
+        # printing user's home branch.
+        self.branch = getattr(instance, 'branch', None) or getattr(user, 'branch', None)
 
     # ──────────────────────────────────────────────────────────────────────────
     # Context builders

@@ -113,7 +113,9 @@ class LocationSerializer(TenantModelSerializer):
     def validate(self, attrs):
         """Check for code uniqueness per branch"""
         code = attrs.get('code')
-        branch = attrs.get('branch') or self.context.get('request').user.branch
+        request = self.context.get('request')
+        from common.views import resolve_effective_branch
+        branch = attrs.get('branch') or resolve_effective_branch(request) or request.user.branch
         
         # If code is provided and not empty, check uniqueness
         if code and code.strip():

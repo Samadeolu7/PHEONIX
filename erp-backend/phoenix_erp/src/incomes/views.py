@@ -14,7 +14,7 @@ from django.utils import timezone
 from decimal import Decimal
 from django.core.exceptions import ValidationError
 import logging
-from common.views import ScopedModelViewSet, resolve_effective_branch, branch_copy_of
+from common.views import ScopedModelViewSet, resolve_effective_branch, branch_copy_of, booking_branch
 from .models import (
     IncomeCategory, Income, FeeStructure, ServiceItem, Invoice,
     FeeEntitlement, EntitlementPaymentLog, EntitlementUsageLog,
@@ -114,7 +114,7 @@ class AcademicYearViewSet(ScopedModelViewSet):
             try:
                 from accounts.services import year_end_close
                 fiscal_year = year.end_date.year
-                year_end_close(request.user, request.user.branch, fiscal_year)
+                year_end_close(request.user, year.branch or booking_branch(request), fiscal_year)
             except Exception as exc:
                 accounting_result['error'] = str(exc)
                 # We still deactivate the year; accounting errors are non-fatal
@@ -2552,7 +2552,12 @@ class FeeEntitlementViewSet(ScopedModelViewSet):
             from common.services.reference_service import ReferenceService
             
             client = Client.objects.get(id=data['client'])
-            fee_structure = FeeStructure.objects.get(id=data['fee_structure'])
+            # Customer records live in the customer's branch, using that
+            # branch's own copy of the fee structure (and its GL accounts).
+            branch = client.branch or booking_branch(request)
+            fee_structure = branch_copy_of(
+                FeeStructure.objects.get(id=data['fee_structure']), branch,
+            )
             tenant = getattr(request.user, 'tenant', request.user)
             
             # Extract payment terms
@@ -2576,7 +2581,7 @@ class FeeEntitlementViewSet(ScopedModelViewSet):
                     module='incomes',
                     model_name='invoice',
                     tenant=tenant,
-                    branch=request.user.branch
+                    branch=branch
                 )
                 
                 # 2. Create invoice
@@ -2591,7 +2596,7 @@ class FeeEntitlementViewSet(ScopedModelViewSet):
                     status='sent',
                     metadata=academic_period,
                     owner=request.user,
-                    branch=request.user.branch,
+                    branch=branch,
                     created_by=request.user
                 )
                 
@@ -2602,7 +2607,7 @@ class FeeEntitlementViewSet(ScopedModelViewSet):
                     model_name='invoice',
                     object_id=invoice.id,
                     tenant=tenant,
-                    branch=request.user.branch,
+                    branch=branch,
                     created_by=request.user
                 )
                 
@@ -2636,7 +2641,7 @@ class FeeEntitlementViewSet(ScopedModelViewSet):
                     valid_from=timezone.now().date(),
                     tenant=getattr(request.user, 'tenant', None),
                     owner=request.user,
-                    branch=request.user.branch,
+                    branch=branch,
                     created_by=request.user
                 )
                 
@@ -2681,9 +2686,12 @@ class FeeEntitlementViewSet(ScopedModelViewSet):
             from clients.models import Client
             
             client = Client.objects.get(id=serializer.validated_data['client_id'])
-            fee_structure = FeeStructure.objects.get(
+            # Customer records live in the customer's branch, using that
+            # branch's own copy of the fee structure.
+            branch = client.branch or booking_branch(request)
+            fee_structure = branch_copy_of(FeeStructure.objects.get(
                 id=serializer.validated_data['fee_structure_id']
-            )
+            ), branch)
             
             # Create invoice and entitlement
             invoice, entitlement = SchoolFeesService.create_student_invoice(
@@ -2694,9 +2702,7 @@ class FeeEntitlementViewSet(ScopedModelViewSet):
                 minimum_deposit_percent=serializer.validated_data.get('minimum_deposit_percent', Decimal('0')),
                 installment_config=serializer.validated_data.get('installment_config'),
                 owner=request.user,
-                # Branch the staff member is acting in (temporary grant /
-                # branch switcher), not always their home branch.
-                branch=self._get_director_branch_override() or request.user.branch,
+                branch=branch,
                 created_by=request.user
             )
             

@@ -361,7 +361,9 @@ class StaffUserViewSet(ScopedModelViewSet):
                 is_global = False
 
         if not is_global:
-            return getattr(user, 'branch', None)
+            # Home branch, or the branch they are temporarily working in.
+            from common.views import resolve_effective_branch
+            return resolve_effective_branch(request)
 
         header_val = request.META.get('HTTP_X_BRANCH_ID', '').strip()
         if not header_val:

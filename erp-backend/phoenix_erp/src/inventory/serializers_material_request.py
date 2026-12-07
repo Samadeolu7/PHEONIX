@@ -2,6 +2,7 @@
 """
 Serializers for Material Request system
 """
+from common.views import booking_branch
 from rest_framework import serializers
 from .models_material_request import MaterialRequest, MaterialRequestItem
 from .models import InventoryItem
@@ -184,7 +185,8 @@ class MaterialRequestCreateSerializer(serializers.ModelSerializer):
             request_number=request_number,
             requested_by=user,
             owner=user,
-            branch=getattr(user, 'branch', None),
+            # Branch being worked in (branch switcher), not the home branch.
+            branch=booking_branch(self.context['request']),
             tenant=getattr(user, 'tenant', None),
             **validated_data
         )

@@ -24,7 +24,7 @@ from inventory.serializers_credit_note import (
     CreditNoteReverseSerializer,
 )
 from inventory.services.credit_note_accounting import CreditNoteAccountingService
-from common.views import ScopedModelViewSet
+from common.views import ScopedModelViewSet, booking_branch, resolve_effective_branch
 
 
 class CreditNoteViewSet(ScopedModelViewSet):
@@ -103,8 +103,10 @@ class CreditNoteViewSet(ScopedModelViewSet):
         invoice_pk = self.kwargs.get('invoice_pk')
         
         # Prepare save kwargs
+        client = serializer.validated_data.get('client')
         save_kwargs = {
-            'branch': self.request.user.branch,
+            # Customer records live in the customer's branch.
+            'branch': getattr(client, 'branch', None) or booking_branch(self.request),
             'owner': self.request.user,
             'created_by': self.request.user
         }
@@ -113,8 +115,13 @@ class CreditNoteViewSet(ScopedModelViewSet):
         if invoice_pk:
             from inventory.models import Invoice
             try:
-                invoice = Invoice.objects.get(pk=invoice_pk, branch=self.request.user.branch)
+                invoices = Invoice.objects.filter(pk=invoice_pk)
+                acting = resolve_effective_branch(self.request)
+                if acting:
+                    invoices = invoices.filter(branch=acting)
+                invoice = invoices.get()
                 save_kwargs['original_invoice'] = invoice
+                save_kwargs['branch'] = invoice.branch
                 
                 # Auto-set client from invoice if not provided
                 if 'client' not in serializer.validated_data:

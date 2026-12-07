@@ -455,7 +455,8 @@ class InitialStockImportViewSet(viewsets.ViewSet):
         )
 
         owner = request.user
-        branch = getattr(request.user, 'branch', None)
+        from common.views import booking_branch
+        branch = booking_branch(request)
         tenant = getattr(request, 'tenant', None) or getattr(request.user, 'tenant', None)
 
         # ── Validate upload ───────────────────────────────────────────────────

@@ -66,9 +66,13 @@ class InterBranchTransferViewSet(ScopedModelViewSet):
         if is_elevated_user(user):
             return qs
 
-        branch = getattr(user, 'branch', None)
-        if branch:
-            return qs.filter(Q(from_branch=branch) | Q(to_branch=branch))
+        # Home branch plus any branch the user is temporarily working in.
+        from common.views import _get_temp_branch_ids
+        branch_ids = set(_get_temp_branch_ids(user))
+        if getattr(user, 'branch_id', None):
+            branch_ids.add(user.branch_id)
+        if branch_ids:
+            return qs.filter(Q(from_branch_id__in=branch_ids) | Q(to_branch_id__in=branch_ids))
         return qs.none()
 
     def create(self, request, *args, **kwargs):

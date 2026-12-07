@@ -14,7 +14,7 @@ from django.http import HttpResponse
 from decimal import Decimal
 import logging
 
-from common.views import ScopedModelViewSet
+from common.views import ScopedModelViewSet, booking_branch, branch_copy_of
 from .models import Invoice, InvoiceItem, InventoryItem, InventoryStock
 from .serializers_invoice import (
     InvoiceSerializer, InvoiceCreateSerializer, RecordPaymentSerializer,
@@ -136,10 +136,14 @@ class InvoiceViewSet(ScopedModelViewSet):
             
             total_amount = subtotal - data.get('discount_amount', Decimal('0'))
             
+            # Customer records live in the customer's branch, and use that
+            # branch's own copy of each stock item.
+            branch = getattr(data['client'], 'branch', None) or booking_branch(request)
+
             # Generate invoice number
             invoice_count = Invoice.objects.filter(
                 owner=request.user,
-                branch=request.user.branch
+                branch=branch
             ).count()
             invoice_number = f"INV-{timezone.now().strftime('%Y%m%d')}-{invoice_count + 1:04d}"
             
@@ -156,14 +160,17 @@ class InvoiceViewSet(ScopedModelViewSet):
                 payment_terms=data.get('payment_terms', ''),
                 notes=data.get('notes', ''),
                 owner=request.user,
-                branch=request.user.branch,
+                branch=branch,
                 created_by=request.user
             )
             
             # Create invoice items and track COGS
             total_cogs = Decimal('0')
             for item_data in data['items']:
-                item = InventoryItem.objects.get(id=item_data['item_id'], owner=request.user)
+                item = branch_copy_of(
+                    InventoryItem.objects.get(id=item_data['item_id'], owner=request.user),
+                    branch, key='sku',
+                )
                 quantity = Decimal(str(item_data['quantity']))
                 unit_price = Decimal(str(item_data['unit_price']))
                 discount = Decimal(str(item_data.get('discount_amount', 0)))
@@ -202,7 +209,10 @@ class InvoiceViewSet(ScopedModelViewSet):
                 from .stock_service import InventoryService
                 # For each item, reduce stock
                 for item_data in data['items']:
-                    item = InventoryItem.objects.get(id=item_data['item_id'], owner=request.user)
+                    item = branch_copy_of(
+                    InventoryItem.objects.get(id=item_data['item_id'], owner=request.user),
+                    branch, key='sku',
+                )
                     quantity = Decimal(str(item_data['quantity']))
                     
                     # Get first available stock location

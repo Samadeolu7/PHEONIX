@@ -618,7 +618,7 @@ class WorkflowTemplateViewSet(ScopedModelViewSet):
                 steps=workflow_data['steps'],
                 context=test_data,
                 user=request.user,
-                branch=request.user.branch
+                branch=resolve_effective_branch(request) or request.user.branch
             )
             
             # Run test execution

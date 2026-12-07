@@ -3,7 +3,7 @@ from rest_framework.response import Response
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from django.db.models import Sum
 
-from common.views import ScopedModelViewSet
+from common.views import ScopedModelViewSet, resolve_effective_branch
 
 from .models import Account, Period, BalanceSheetSnapshot
 from .serializers import (
@@ -379,7 +379,7 @@ class AccountViewSet(ScopedModelViewSet):
         try:
             products = Product.objects.filter(
                 owner=request.user,
-                branch=request.user.branch,
+                branch=resolve_effective_branch(request) or request.user.branch,
                 product_type=product_type,
                 is_active=True
             )
@@ -492,7 +492,7 @@ class AccountCategoryViewSet(ScopedModelViewSet):
     @action(detail=False, methods=['get'], url_path='deleted')
     def deleted(self, request):
         """List soft-deleted account categories for the current user/branch."""
-        qs = AccountCategory.all_objects.filter(owner=request.user, branch=request.user.branch, is_deleted=True).order_by('name')
+        qs = AccountCategory.all_objects.filter(owner=request.user, branch=resolve_effective_branch(request) or request.user.branch, is_deleted=True).order_by('name')
 
         page = self.paginate_queryset(qs)
         if page is not None:
@@ -505,7 +505,7 @@ class AccountCategoryViewSet(ScopedModelViewSet):
     @action(detail=True, methods=['post'], url_path='restore')
     def restore(self, request, pk=None):
         """Restore a soft-deleted account category."""
-        obj = AccountCategory.all_objects.filter(pk=pk, owner=request.user, branch=request.user.branch).first()
+        obj = AccountCategory.all_objects.filter(pk=pk, owner=request.user, branch=resolve_effective_branch(request) or request.user.branch).first()
         if obj is None:
             return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
 
@@ -660,7 +660,9 @@ class PeriodViewSet(ScopedModelViewSet):
         except (ValueError, TypeError):
             return Response({'detail': 'year must be an integer.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        branch = getattr(request.user, 'branch', None)
+        # Close the year of the branch being worked in (branch switcher).
+        from common.views import booking_branch
+        branch = booking_branch(request)
 
         # Check if already closed
         existing = Period.objects.filter(

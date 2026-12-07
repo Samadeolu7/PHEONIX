@@ -19,7 +19,7 @@ def _truthy(value) -> bool:
     return bool(value)
 
 from common.serializers import IsTenantUser
-from common.views import ScopedModelViewSet
+from common.views import ScopedModelViewSet, _get_temp_branch_ids
 from common.approval_permissions import can_user_approve
 
 from .models import (
@@ -148,11 +148,20 @@ def _build_scoped_qs(qs, user):
         pass
 
     if not (is_owner or has_global_role):
-        branch = getattr(user, 'branch', None)
-        if branch:
-            qs = qs.filter(Q(branch=branch) | Q(branch__isnull=True))
+        # Home branch plus any branch the user is temporarily working in.
+        branch_ids = _staff_branch_ids(user)
+        if branch_ids:
+            qs = qs.filter(Q(branch_id__in=branch_ids) | Q(branch__isnull=True))
 
     return qs
+
+
+def _staff_branch_ids(user):
+    """Home branch + temporarily granted branches of a non-elevated user."""
+    ids = set(_get_temp_branch_ids(user))
+    if getattr(user, 'branch_id', None):
+        ids.add(user.branch_id)
+    return ids
 
 
 class LoanProductViewSet(ScopedModelViewSet):
@@ -3554,9 +3563,9 @@ class LoanRepaymentAllocationViewSet(viewsets.ReadOnlyModelViewSet):
         except Exception:
             pass
         if not (is_owner or has_global_role):
-            branch = getattr(user, 'branch', None)
-            if branch:
-                qs = qs.filter(Q(loan__branch=branch) | Q(loan__branch__isnull=True))
+            branch_ids = _staff_branch_ids(user)
+            if branch_ids:
+                qs = qs.filter(Q(loan__branch_id__in=branch_ids) | Q(loan__branch__isnull=True))
 
         loan_filter = self.request.query_params.get('loan')
         if loan_filter:
