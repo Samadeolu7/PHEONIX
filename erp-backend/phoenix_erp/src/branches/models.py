@@ -46,13 +46,14 @@ class Branch(TimeStampedModel, SoftDeleteModel):
     )
 
     # Office-location capture. A director/admin "asks the branch" to record
-    # its location: until location_capture_requested_until passes, any
-    # staff member acting in this branch may capture it once from their
-    # phone (see BranchViewSet.capture_location). Who captured it, when and
-    # how precise the fix was are kept so the director can judge it.
-    location_capture_requested_until = models.DateTimeField(
+    # its location: while location_capture_requested_at is set, every staff
+    # member acting in this branch is held at a full-screen prompt until
+    # they submit a precise reading (BranchLocationReading). The branch's
+    # point is the most precise reading (or one the director picks); the
+    # request stays open until a director/admin closes it.
+    location_capture_requested_at = models.DateTimeField(
         null=True, blank=True,
-        help_text="Until when staff at this branch may capture its office location",
+        help_text="When the open office-location capture request started (null = no open request)",
     )
     location_capture_requested_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
@@ -70,9 +71,7 @@ class Branch(TimeStampedModel, SoftDeleteModel):
 
     @property
     def location_capture_open(self):
-        from django.utils import timezone
-        until = self.location_capture_requested_until
-        return bool(until and until > timezone.now())
+        return self.location_capture_requested_at is not None
 
     # Multi-tenancy support
     tenant = models.ForeignKey(
@@ -130,3 +129,26 @@ class Branch(TimeStampedModel, SoftDeleteModel):
         if self.email:
             parts.append(f"Email: {self.email}")
         return '  |  '.join(parts)
+
+
+class BranchLocationReading(models.Model):
+    """
+    One staff member's GPS reading of their branch's office, submitted
+    while a capture request was open. Kept so the director can compare
+    readings and pick the right one.
+    """
+    branch = models.ForeignKey(Branch, on_delete=models.CASCADE, related_name='location_readings')
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='+')
+    latitude = models.DecimalField(max_digits=9, decimal_places=6)
+    longitude = models.DecimalField(max_digits=9, decimal_places=6)
+    accuracy_meters = models.PositiveIntegerField()
+    # Which request this reading answered (the branch's requested_at then).
+    request_started_at = models.DateTimeField(db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['accuracy_meters', 'created_at']
+        indexes = [models.Index(fields=['branch', 'request_started_at'])]
+
+    def __str__(self):
+        return f"{self.branch} reading by {self.user} (±{self.accuracy_meters} m)"

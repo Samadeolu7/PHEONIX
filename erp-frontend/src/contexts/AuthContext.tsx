@@ -141,7 +141,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       // Otherwise fetch from API
       const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api';
-      const response = await fetch(`${baseUrl}/auth/me/`, {
+      const response = await fetch(`${baseUrl}/users/auth/me/`, {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -387,6 +387,55 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       navConfigService.fetchAll().catch(() => { /* non-fatal */ });
     }
   }, [user?.id]);
+
+  // Temporary branch grants are given and withdrawn while staff are already
+  // logged in, but the cached login user only knows the grants that existed
+  // at login. Re-read them now and then (and on tab focus) so the branch
+  // switcher appears as soon as a grant is made, and drop a selected branch
+  // once its grant has ended.
+  useEffect(() => {
+    if (USE_MOCK || !user?.id || user.has_global_scope) return;
+    let cancelled = false;
+    const refreshGrants = async () => {
+      const token = sessionStorage.getItem('accessToken');
+      if (!token) return;
+      try {
+        const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api';
+        const res = await fetch(`${baseUrl}/users/auth/me/`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok || cancelled) return;
+        const fresh = (await res.json()) as User;
+        const grants = fresh.temp_branch_access ?? [];
+        setUser(prev => {
+          if (!prev || prev.id !== fresh.id) return prev;
+          const before = JSON.stringify(prev.temp_branch_access ?? []);
+          if (before === JSON.stringify(grants)) return prev;
+          const next = { ...prev, temp_branch_access: grants };
+          sessionStorage.setItem('user', JSON.stringify(next));
+          return next;
+        });
+        const stored = localStorage.getItem(ACTIVE_BRANCH_KEY);
+        const current = stored ? (JSON.parse(stored) as ActiveBranch) : null;
+        if (current && !grants.some(g => g.id === current.id)) {
+          localStorage.removeItem(ACTIVE_BRANCH_KEY);
+          setActiveBranchState(null);
+          queryClient.invalidateQueries();
+        }
+      } catch {
+        /* non-fatal: keep the grants we have */
+      }
+    };
+    refreshGrants();
+    const timer = window.setInterval(refreshGrants, 120000);
+    const onFocus = () => refreshGrants();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [user?.id, user?.has_global_scope]);
 
   // --- mount effect ---
   useEffect(() => {

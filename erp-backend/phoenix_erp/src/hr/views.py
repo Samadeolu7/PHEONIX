@@ -1196,6 +1196,16 @@ class AttendanceViewSet(ScopedModelViewSet):
             return Response(exc.as_response_data(), status=exc.status_code)
         return Response(self.get_serializer(record).data)
 
+    @staticmethod
+    def _capture_needed(user, branch):
+        started_at = getattr(branch, 'location_capture_requested_at', None)
+        if started_at is None:
+            return False
+        from branches.models import BranchLocationReading
+        return not BranchLocationReading.objects.filter(
+            branch=branch, request_started_at=started_at, user=user,
+        ).exists()
+
     @action(detail=False, methods=['get'], url_path='my-status')
     def my_status(self, request):
         """
@@ -1236,8 +1246,10 @@ class AttendanceViewSet(ScopedModelViewSet):
                 'name': branch.name,
                 'has_location': branch.latitude is not None and branch.longitude is not None,
                 'attendance_radius_meters': getattr(branch, 'attendance_radius_meters', None),
-                # A director asked staff here to record the office location.
+                # A director asked staff here to record the office location,
+                # and this user hasn't sent their reading yet.
                 'location_capture_open': bool(getattr(branch, 'location_capture_open', False)),
+                'location_capture_needed': self._capture_needed(request.user, branch),
             } if branch else None,
         })
 

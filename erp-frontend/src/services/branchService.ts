@@ -17,13 +17,34 @@ export interface Branch {
   longitude?: number | string | null;
   /** Allowed distance (meters) from latitude/longitude for clock-in/out. Ignored if latitude/longitude aren't set. */
   attendance_radius_meters?: number;
-  /** A director asked staff at this branch to capture its office location, and the request is still open. */
+  /** A director asked staff at this branch to capture its office location; open until closed. */
   location_capture_open?: boolean;
-  location_capture_requested_until?: string | null;
+  location_capture_requested_at?: string | null;
+  /** Readings received for the open request. */
+  location_readings_count?: number;
   location_captured_at?: string | null;
   location_captured_by_name?: string | null;
   /** Device-reported accuracy of the captured office location, in meters. */
   location_accuracy_meters?: number | null;
+}
+
+export interface LocationCaptureStatus {
+  /** The signed-in user must record their branch's office location before using the app. */
+  required: boolean;
+  branch: { id: number; name: string } | null;
+  max_accuracy_meters: number;
+}
+
+export interface BranchLocationReading {
+  id: number;
+  user_name: string;
+  latitude: string;
+  longitude: string;
+  accuracy_meters: number;
+  created_at: string;
+  /** Distance from the branch's current office point, in meters. */
+  distance_from_point_meters: number | null;
+  is_current_point: boolean;
 }
 
 export interface BranchFilters {
@@ -92,9 +113,28 @@ export const branchService = {
     return api.patch(`/branches/${id}/`, data);
   },
 
-  /** Director/admin: let staff at this branch capture its office location (open for 24 h), or cancel. */
-  async requestLocationCapture(id: number, cancel = false): Promise<Branch> {
-    return api.post(`/branches/${id}/request-location-capture/`, cancel ? { cancel: true } : {});
+  /** Director/admin: open a capture request (staff at the branch must each send a reading), or close it. */
+  async requestLocationCapture(id: number, close = false): Promise<Branch> {
+    return api.post(`/branches/${id}/request-location-capture/`, close ? { close: true } : {});
+  },
+
+  /** Whether the signed-in user must record their branch's office location first. */
+  async getLocationCaptureStatus(): Promise<LocationCaptureStatus> {
+    return api.get('/branches/location-capture-status/');
+  },
+
+  /** Director/admin: readings sent for the open (or most recent) request. */
+  async getLocationReadings(id: number): Promise<{
+    request_open: boolean;
+    request_started_at: string | null;
+    readings: BranchLocationReading[];
+  }> {
+    return api.get(`/branches/${id}/location-readings/`);
+  },
+
+  /** Director/admin: make a reading the branch's office point. */
+  async chooseLocationReading(id: number, readingId: number): Promise<Branch> {
+    return api.post(`/branches/${id}/use-location-reading/`, { reading_id: readingId });
   },
 
   /** Record the branch's office location from this device (staff there, while a request is open). */

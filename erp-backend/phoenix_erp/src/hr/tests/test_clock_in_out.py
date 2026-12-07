@@ -235,7 +235,10 @@ class OfficeLocationPermissionTests(TestCase):
 
 
 class BranchLocationCaptureTests(TestCase):
-    """A director asks a branch to capture its location; staff there do it once."""
+    """
+    A director opens a capture request; every staff member at the branch
+    must send a reading before using the app, until the director closes it.
+    """
 
     def setUp(self):
         self.tenant = Tenant.objects.create(name='Cap Co')
@@ -247,6 +250,10 @@ class BranchLocationCaptureTests(TestCase):
         )
         self.staff_user = User.objects.create_user(
             username='yaba_staff', email='y@x.com', password='pw12345678',
+            tenant=self.tenant, branch=self.branch,
+        )
+        self.staff_user2 = User.objects.create_user(
+            username='yaba_staff2', email='y2@x.com', password='pw12345678',
             tenant=self.tenant, branch=self.branch,
         )
         self.lekki_user = User.objects.create_user(
@@ -271,6 +278,9 @@ class BranchLocationCaptureTests(TestCase):
             f'/api/branches/{self.branch.pk}/request-location-capture/', data, format='json'
         )
 
+    def _status(self, user):
+        return self._client(user).get('/api/branches/location-capture-status/').data
+
     def test_staff_cannot_capture_without_a_request(self):
         self.assertEqual(self._capture(self.staff_user).status_code, 403)
         self.branch.refresh_from_db()
@@ -282,44 +292,96 @@ class BranchLocationCaptureTests(TestCase):
         self.assertEqual(r.status_code, 200, r.data)
         self.assertTrue(r.data['location_capture_open'])
 
-    def test_staff_at_the_branch_captures_once(self):
+    def test_staff_at_the_branch_are_held_until_they_send_a_reading(self):
+        self.assertFalse(self._status(self.staff_user)['required'])
         self._request(self.director)
+        status_ = self._status(self.staff_user)
+        self.assertTrue(status_['required'])
+        self.assertEqual(status_['branch']['name'], 'Yaba')
+        # Other branches and directors are never held.
+        self.assertFalse(self._status(self.lekki_user)['required'])
+        self.assertFalse(self._status(self.director)['required'])
+
         r = self._capture(self.staff_user)
         self.assertEqual(r.status_code, 200, r.data)
+        self.assertFalse(self._status(self.staff_user)['required'])
+        # Their colleague is still held: the request stays open.
+        self.assertTrue(self._status(self.staff_user2)['required'])
         self.branch.refresh_from_db()
+        self.assertTrue(self.branch.location_capture_open)
         self.assertEqual(self.branch.latitude, Decimal('6.509877'))
-        self.assertEqual(self.branch.longitude, Decimal('3.371235'))
         self.assertEqual(self.branch.location_accuracy_meters, 12)
         self.assertEqual(self.branch.location_captured_by, self.staff_user)
-        self.assertFalse(self.branch.location_capture_open)
-        # The window closed: a second capture is refused.
-        self.assertEqual(self._capture(self.staff_user, latitude=7.0).status_code, 403)
+
+    def test_most_precise_reading_becomes_the_point(self):
+        self._request(self.director)
+        self._capture(self.staff_user, latitude=6.5, accuracy=40)
+        self._capture(self.staff_user2, latitude=6.6, accuracy=8)
+        self.branch.refresh_from_db()
+        self.assertEqual(self.branch.latitude, Decimal('6.600000'))
+        self.assertEqual(self.branch.location_captured_by, self.staff_user2)
+        # A later, less precise reading doesn't replace it.
+        self._capture(self.staff_user, latitude=6.7, accuracy=30)
+        self.branch.refresh_from_db()
+        self.assertEqual(self.branch.latitude, Decimal('6.600000'))
+
+    def test_director_sees_readings_and_can_pick_one(self):
+        self._request(self.director)
+        self._capture(self.staff_user, latitude=6.5, accuracy=40)
+        self._capture(self.staff_user2, latitude=6.6, accuracy=8)
+        c = self._client(self.director)
+        data = c.get(f'/api/branches/{self.branch.pk}/location-readings/').data
+        self.assertEqual(len(data['readings']), 2)
+        self.assertTrue(data['readings'][0]['is_current_point'])
+        other = data['readings'][1]
+        self.assertGreater(other['distance_from_point_meters'], 10000)
+        r = c.post(f'/api/branches/{self.branch.pk}/use-location-reading/',
+                   {'reading_id': other['id']}, format='json')
+        self.assertEqual(r.status_code, 200, r.data)
+        self.branch.refresh_from_db()
+        self.assertEqual(self.branch.latitude, Decimal('6.500000'))
+        # Staff can't see or pick readings.
+        self.assertEqual(self._client(self.staff_user).get(
+            f'/api/branches/{self.branch.pk}/location-readings/').status_code, 403)
+
+    def test_closing_the_request_releases_everyone(self):
+        self._request(self.director)
+        self.assertTrue(self._status(self.staff_user2)['required'])
+        r = self._request(self.director, close=True)
+        self.assertFalse(r.data['location_capture_open'])
+        self.assertFalse(self._status(self.staff_user2)['required'])
+        self.assertEqual(self._capture(self.staff_user).status_code, 403)
+
+    def test_reopening_asks_everyone_again(self):
+        self._request(self.director)
+        self._capture(self.staff_user)
+        self._request(self.director, close=True)
+        self._request(self.director)
+        self.assertTrue(self._status(self.staff_user)['required'])
 
     def test_staff_of_another_branch_cannot_capture(self):
         self._request(self.director)
         self.assertEqual(self._capture(self.lekki_user).status_code, 403)
 
-    def test_imprecise_fix_is_refused_and_window_stays_open(self):
+    def test_imprecise_fix_is_refused_and_staff_stay_held(self):
         self._request(self.director)
         r = self._capture(self.staff_user, accuracy=450)
         self.assertEqual(r.status_code, 400)
         self.assertIn('accurate to about 450 m', r.data['error'])
+        self.assertTrue(self._status(self.staff_user)['required'])
         self.branch.refresh_from_db()
         self.assertIsNone(self.branch.latitude)
-        self.assertTrue(self.branch.location_capture_open)
 
-    def test_request_can_be_cancelled(self):
-        self._request(self.director)
-        r = self._request(self.director, cancel=True)
-        self.assertFalse(r.data['location_capture_open'])
-        self.assertEqual(self._capture(self.staff_user).status_code, 403)
-
-    def test_director_can_capture_any_time(self):
+    def test_director_can_set_point_any_time(self):
         self.assertEqual(self._capture(self.director, branch=self.other_branch).status_code, 200)
+        self.other_branch.refresh_from_db()
+        self.assertEqual(self.other_branch.latitude, Decimal('6.509877'))
 
-    def test_my_status_shows_open_request(self):
+    def test_my_status_shows_capture_needed(self):
         Staff.objects.filter(user=self.staff_user).update(branch=self.branch, tenant=self.tenant)
         c = self._client(self.staff_user)
-        self.assertFalse(c.get(reverse('hr:attendance-my-status')).data['branch']['location_capture_open'])
+        self.assertFalse(c.get(reverse('hr:attendance-my-status')).data['branch']['location_capture_needed'])
         self._request(self.director)
-        self.assertTrue(c.get(reverse('hr:attendance-my-status')).data['branch']['location_capture_open'])
+        self.assertTrue(c.get(reverse('hr:attendance-my-status')).data['branch']['location_capture_needed'])
+        self._capture(self.staff_user)
+        self.assertFalse(c.get(reverse('hr:attendance-my-status')).data['branch']['location_capture_needed'])

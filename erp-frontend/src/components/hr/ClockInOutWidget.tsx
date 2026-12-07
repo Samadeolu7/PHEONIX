@@ -136,7 +136,7 @@ const ClockInOutWidget: React.FC<ClockInOutWidgetProps> = ({
   if (compact) {
     return (
       <div className="bg-white rounded-lg shadow-sm border p-4">
-        {branch?.location_capture_open && (
+        {branch?.location_capture_needed && (
           <BranchLocationCapture branchId={branch.id} branchName={branch.name} />
         )}
         <div className="flex items-center justify-between">
@@ -230,7 +230,7 @@ const ClockInOutWidget: React.FC<ClockInOutWidgetProps> = ({
         )}
       </div>
 
-      {branch?.location_capture_open && (
+      {branch?.location_capture_needed && (
         <BranchLocationCapture branchId={branch.id} branchName={branch.name} />
       )}
 
