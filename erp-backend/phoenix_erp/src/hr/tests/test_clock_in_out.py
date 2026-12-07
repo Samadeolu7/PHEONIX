@@ -385,3 +385,66 @@ class BranchLocationCaptureTests(TestCase):
         self.assertTrue(c.get(reverse('hr:attendance-my-status')).data['branch']['location_capture_needed'])
         self._capture(self.staff_user)
         self.assertFalse(c.get(reverse('hr:attendance-my-status')).data['branch']['location_capture_needed'])
+
+    # --- staff on a temporary grant, and roles that can see every branch ---
+
+    def _grant(self, user, branch):
+        from permissions.models import UserPermissionOverride
+        UserPermissionOverride.objects.create(
+            user=user, target_branch=branch, expiry_type='permanent', grant_reason='cover',
+        )
+
+    def _status_in(self, user, branch):
+        return self._client(user).get(
+            '/api/branches/location-capture-status/', HTTP_X_BRANCH_ID=str(branch.pk)
+        ).data
+
+    def test_staff_switched_in_on_a_temporary_grant_are_held(self):
+        self._grant(self.lekki_user, self.branch)
+        self._request(self.director)
+        # At her own branch she isn't asked; switched into Yaba she is.
+        self.assertFalse(self._status(self.lekki_user)['required'])
+        status_ = self._status_in(self.lekki_user, self.branch)
+        self.assertTrue(status_['required'])
+        self.assertEqual(status_['branch']['id'], self.branch.pk)
+        r = self._client(self.lekki_user).post(
+            f'/api/branches/{self.branch.pk}/capture-location/', self.fix, format='json',
+            HTTP_X_BRANCH_ID=str(self.branch.pk),
+        )
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertFalse(self._status_in(self.lekki_user, self.branch)['required'])
+
+    def test_a_role_that_sees_every_branch_is_still_held_unless_director(self):
+        from users.models import Role
+        ops = Role.objects.create(tenant=self.tenant, name='Operations Officer', default_scope='global')
+        dir_role = Role.objects.create(tenant=self.tenant, name='Director', default_scope='global')
+        ops_user = User.objects.create_user(
+            username='ops', email='o@x.com', password='pw12345678',
+            tenant=self.tenant, branch=self.other_branch,
+        )
+        ops_user.roles.add(ops)
+        role_director = User.objects.create_user(
+            username='dir2', email='d2@x.com', password='pw12345678',
+            tenant=self.tenant, branch=self.branch,
+        )
+        role_director.roles.add(dir_role)
+        self._request(self.director)
+        self.assertTrue(self._status_in(ops_user, self.branch)['required'])
+        self.assertFalse(self._status_in(role_director, self.branch)['required'])
+        # Capturing lifts it for them too.
+        r = self._client(ops_user).post(
+            f'/api/branches/{self.branch.pk}/capture-location/', self.fix, format='json',
+            HTTP_X_BRANCH_ID=str(self.branch.pk),
+        )
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertFalse(self._status_in(ops_user, self.branch)['required'])
+
+    def test_director_sees_who_is_still_to_send_a_reading(self):
+        self._grant(self.lekki_user, self.branch)
+        self._request(self.director)
+        self._capture(self.staff_user)
+        data = self._client(self.director).get(
+            f'/api/branches/{self.branch.pk}/location-readings/'
+        ).data
+        pending = {p['name']: p['temporary'] for p in data['still_to_send']}
+        self.assertEqual(pending, {'yaba_staff2': False, 'lekki_staff': True})

@@ -173,7 +173,8 @@ class BranchViewSet(ScopedModelViewSet):
     # Ask a branch to capture its own office location
     # ------------------------------------------------------------------
     #
-    # While a request is open, every non-director staff member acting in
+    # While a request is open, every staff member (other than directors /
+    # admins — capture_exempt) acting in
     # the branch is held at a full-screen prompt in the app until they
     # submit a reading at least this precise. Each reading is kept; the
     # branch's point is the most precise one (or one the director picks),
@@ -193,6 +194,72 @@ class BranchViewSet(ScopedModelViewSet):
 
     def _acting_branch(self, request):
         return resolve_effective_branch(request) or getattr(request.user, 'branch', None)
+
+    @staticmethod
+    def capture_exempt(user):
+        """
+        Who is never held at the capture prompt: the people who run the
+        request (system admins, the owner, directors/administrators). Every
+        other staff member is held while acting in the branch — including
+        ones whose role can see every branch, and ones switched in on a
+        temporary branch grant.
+        """
+        if getattr(user, 'is_system_admin', False):
+            return True
+        if callable(getattr(user, 'is_owner', None)) and user.is_owner():
+            return True
+        try:
+            from django.db.models import Q
+            return user.roles.filter(is_active=True).filter(
+                Q(name__icontains='director') | Q(name__icontains='admin')
+            ).exists()
+        except Exception:
+            return False
+
+    @classmethod
+    def capture_needed(cls, user, branch):
+        """True when `user`, acting in `branch`, still has to send a reading."""
+        started_at = getattr(branch, 'location_capture_requested_at', None)
+        if started_at is None or cls.capture_exempt(user):
+            return False
+        return not BranchLocationReading.objects.filter(
+            branch=branch, request_started_at=started_at, user=user,
+        ).exists()
+
+    @classmethod
+    def _still_to_send(cls, branch, started_at):
+        """Active staff of `branch` (home or temporary grant) with no reading yet."""
+        from django.contrib.auth import get_user_model
+        from django.db.models import Q
+        from permissions.services import get_temp_branch_ids
+        from permissions.models import UserPermissionOverride
+
+        granted_ids = set(
+            UserPermissionOverride.objects.filter(
+                target_branch=branch, is_active=True, is_suspended=False,
+            ).values_list('user_id', flat=True)
+        )
+        sent_ids = set(
+            BranchLocationReading.objects.filter(
+                branch=branch, request_started_at=started_at,
+            ).values_list('user_id', flat=True)
+        )
+        users = get_user_model().objects.filter(
+            Q(branch=branch) | Q(pk__in=granted_ids), is_active=True,
+        ).exclude(pk__in=sent_ids).distinct().order_by('first_name', 'username')
+        rows = []
+        for u in users:
+            if cls.capture_exempt(u):
+                continue
+            on_grant = u.branch_id != branch.pk
+            if on_grant and branch.pk not in get_temp_branch_ids(u):
+                continue  # grant expired
+            rows.append({
+                'id': u.pk,
+                'name': u.get_full_name() or u.username,
+                'temporary': on_grant,
+            })
+        return rows
 
     @action(detail=True, methods=['post'], url_path='request-location-capture')
     def request_location_capture(self, request, pk=None):
@@ -220,20 +287,13 @@ class BranchViewSet(ScopedModelViewSet):
         """
         Whether the caller must record their branch's office location before
         using the app: their acting branch has an open request and they
-        haven't submitted a reading for it yet. Directors/admins never are.
+        haven't submitted a reading for it yet. Directors/admins never are
+        (capture_exempt).
         """
         branch = self._acting_branch(request)
         if branch is not None:
             branch = Branch.objects.filter(pk=branch.pk).first()
-        required = False
-        if (
-            branch is not None
-            and branch.location_capture_requested_at is not None
-            and not self._is_elevated_user(request.user)
-        ):
-            required = not self._readings_for(
-                branch, branch.location_capture_requested_at
-            ).filter(user=request.user).exists()
+        required = branch is not None and self.capture_needed(request.user, branch)
         return Response({
             'required': required,
             'branch': {'id': branch.pk, 'name': branch.name} if (branch and required) else None,
@@ -344,6 +404,9 @@ class BranchViewSet(ScopedModelViewSet):
             'request_open': branch.location_capture_open,
             'request_started_at': started_at,
             'readings': rows,
+            'still_to_send': (
+                self._still_to_send(branch, started_at) if branch.location_capture_open else []
+            ),
         })
 
     @action(detail=True, methods=['post'], url_path='use-location-reading')
