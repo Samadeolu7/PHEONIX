@@ -26,6 +26,7 @@ import {
   useDepositToSavings,
   useInitiateWithdrawal,
 } from '../../hooks/useSavings';
+import { ClientLink } from '../../components/entities';
 import type { SavingsAccount } from '../../services/savingsService';
 import api from '../../services/api';
 import { BankAccount } from '../../types/banks';
@@ -541,7 +542,7 @@ export default function SavingsAccountDetailPage() {
                 </span>
               </div>
               <p className="text-sm text-gray-500">
-                {account.client_name} — {account.product_name}
+                <ClientLink id={account.client} name={account.client_name} branchId={account.branch} /> — {account.product_name}
               </p>
             </div>
           </div>

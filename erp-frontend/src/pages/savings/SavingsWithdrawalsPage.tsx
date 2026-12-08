@@ -9,6 +9,7 @@
  * Route: /savings/withdrawals
  */
 
+import { ClientLink, SavingsAccountLink } from '../../components/entities';
 import React, { useCallback, useEffect, useState } from 'react';
 import { PayoutDeadlineBadge } from '../../components/savings/PayoutDeadlineBadge';
 import {
@@ -747,8 +748,12 @@ function WithdrawalRow({ wr, onApprove, onCancel, onDisburse, onReject, showAppr
       )}
       <tr className="hover:bg-gray-50 transition-colors">
         <td className="px-4 py-3">
-          <div className="font-medium text-gray-900 text-sm">{wr.client_name ?? '—'}</div>
-          <div className="text-xs text-gray-400">{wr.account_number}</div>
+          <div className="font-medium text-gray-900 text-sm">
+            <ClientLink id={wr.client} name={wr.client_name ?? '—'} branchId={wr.branch} />
+          </div>
+          <div className="text-xs text-gray-400">
+            <SavingsAccountLink id={wr.savings_account} number={wr.account_number} branchId={wr.branch} />
+          </div>
           {wr.description && (
             <div className="text-xs text-gray-500 mt-0.5 italic truncate max-w-[180px]" title={wr.description}>
               "{wr.description}"
@@ -1361,8 +1366,12 @@ export default function SavingsWithdrawalsPage() {
                     {pendingDisburse.map(wr => (
                       <tr key={wr.id} className="hover:bg-gray-50 transition-colors">
                         <td className="px-4 py-3">
-                          <div className="font-medium text-gray-900 text-sm">{wr.client_name ?? '—'}</div>
-                          <div className="text-xs text-gray-400">{wr.account_number}</div>
+                          <div className="font-medium text-gray-900 text-sm">
+                            <ClientLink id={wr.client} name={wr.client_name ?? '—'} branchId={wr.branch} />
+                          </div>
+                          <div className="text-xs text-gray-400">
+                            <SavingsAccountLink id={wr.savings_account} number={wr.account_number} branchId={wr.branch} />
+                          </div>
                           {wr.client_phone && <div className="text-xs text-gray-400">{wr.client_phone}</div>}
                         </td>
                         <td className="px-4 py-3">

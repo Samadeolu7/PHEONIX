@@ -72,6 +72,7 @@ class SavingsAccountSerializer(serializers.ModelSerializer):
 
 
 class ContributionScheduleSerializer(serializers.ModelSerializer):
+    client = serializers.IntegerField(source='savings_account.client_id', read_only=True)
     client_name = serializers.CharField(
         source='savings_account.client.full_name', read_only=True
     )
@@ -92,7 +93,7 @@ class ContributionScheduleSerializer(serializers.ModelSerializer):
         model = ContributionSchedule
         fields = [
             'id', 'savings_account', 'account_number',
-            'client_name', 'product_name', 'contribution_cycle',
+            'client', 'client_name', 'product_name', 'contribution_cycle',
             'expected_date', 'expected_amount',
             'status', 'paid_on', 'paid_by', 'paid_by_name',
             'savings_transaction',
@@ -106,6 +107,7 @@ class ContributionScheduleSerializer(serializers.ModelSerializer):
 class SmartSavingsAccountSerializer(serializers.ModelSerializer):
     maturity_date = serializers.DateField(read_only=True)
     matured = serializers.BooleanField(read_only=True)
+    client = serializers.IntegerField(source='savings.client_id', read_only=True)
     account_number = serializers.CharField(
         source='savings.account_number', read_only=True
     )
@@ -116,7 +118,7 @@ class SmartSavingsAccountSerializer(serializers.ModelSerializer):
     class Meta:
         model = SmartSavingsAccount
         fields = [
-            'id', 'savings', 'account_number', 'client_name',
+            'id', 'savings', 'account_number', 'client', 'client_name',
             'is_active', 'start_date', 'opening_balance',
             'last_interest_date', 'maturity_date', 'matured',
         ]
@@ -223,6 +225,7 @@ class SavingsWithdrawalRequestSerializer(TenantModelSerializer):
     account_number = serializers.CharField(
         source='savings_account.account_number', read_only=True
     )
+    client = serializers.IntegerField(source='savings_account.client_id', read_only=True)
     client_name = serializers.CharField(
         source='savings_account.client.full_name', read_only=True
     )
@@ -271,7 +274,7 @@ class SavingsWithdrawalRequestSerializer(TenantModelSerializer):
     class Meta:
         model = SavingsWithdrawalRequest
         fields = [
-            'id', 'savings_account', 'account_number', 'client_name',
+            'id', 'savings_account', 'account_number', 'client', 'client_name',
             'client_phone', 'client_bank_name', 'client_bank_account_name',
             'client_bank_account_number', 'client_bvn',
             'account_current_balance', 'account_minimum_balance',
