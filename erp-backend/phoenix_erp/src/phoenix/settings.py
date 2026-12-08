@@ -487,6 +487,14 @@ ATTENDANCE_TIME_ZONE = os.environ.get(
     TIME_ZONE if TIME_ZONE != 'UTC' else 'Africa/Lagos',
 )
 
+# Web Push (notifications on staff phones / installed app). Generate the key
+# pair once with `python manage.py generate_vapid_keys`; push is off until
+# both keys are set. WEB_PUSH_CONTACT is a mailto: or https: address the
+# push services (Google, Apple, Mozilla) can reach about this sender.
+WEB_PUSH_VAPID_PUBLIC_KEY = os.environ.get('WEB_PUSH_VAPID_PUBLIC_KEY', '')
+WEB_PUSH_VAPID_PRIVATE_KEY = os.environ.get('WEB_PUSH_VAPID_PRIVATE_KEY', '')
+WEB_PUSH_CONTACT = os.environ.get('WEB_PUSH_CONTACT', '')
+
 # Office hours (attendance time zone, HH:MM) during which the web app
 # records where logged-in staff are (hr.StaffLocationPing).
 OFFICE_HOURS_START = os.environ.get('OFFICE_HOURS_START', '08:30')

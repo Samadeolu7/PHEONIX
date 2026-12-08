@@ -973,6 +973,13 @@ body:not(.show-ledger) .ledger-detail{display:none;}
         <h2>Install Phoenix as an app</h2>
         <p>Phoenix can be installed on a phone (or computer) and opened from the home screen like an app. On Android Chrome, staff see an <strong>Install the Phoenix app</strong> bar at the bottom of the screen (and an <strong>Install app</strong> button on the Clock In / Out page) — tap <strong>Install</strong>. On iPhone, open Phoenix in Safari, tap <strong>Share → Add to Home Screen → Add</strong> (the button shows these steps). Once installed it opens full-screen without the browser bars; everything else works the same. After office hours, anyone still clocked in gets a reminder to clock out.</p>
 
+        <h2>Notifications on your phone</h2>
+        <p>Every Phoenix notification (the bell: approvals, discussion messages and so on) can also pop up on a staff member's phone or computer, even when Phoenix is closed. Tapping it opens Phoenix. To turn it on: install Phoenix (above), open it, and tap <strong>Turn on</strong> on the "Turn on notifications" bar, or <strong>Turn on notifications</strong> on the Clock In / Out page, then allow notifications when the phone asks. The same card has <strong>Send a test</strong> and <strong>Turn off</strong>. On iPhone, notifications only work once Phoenix has been added to the home screen and opened from there (iOS 16.4 or newer). A phone belongs to whoever is logged in on it: logging out stops that person's notifications there, and the next person to log in gets theirs.</p>
+        <div class="callout note">
+          <span class="tag">For the administrator: switching it on</span>
+          <p>Phone notifications stay off until the server has its push keys. Run <span class="mono">python manage.py generate_vapid_keys</span> once and put the three printed values (<span class="mono">WEB_PUSH_VAPID_PUBLIC_KEY</span>, <span class="mono">WEB_PUSH_VAPID_PRIVATE_KEY</span>, and <span class="mono">WEB_PUSH_CONTACT</span> set to a real email) in the server's environment for the backend, websocket and Celery services, then restart them. Keep the keys: changing them later means everyone has to turn notifications on again. Notifications are sent by the Celery worker, so it must be running.</p>
+        </div>
+
         <p>Clocking <em>out</em> is never automatic either way — staff always clock out manually, whether or not a location is configured.</p>
 
         <div class="callout note">

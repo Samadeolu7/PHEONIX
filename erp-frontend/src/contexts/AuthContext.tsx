@@ -9,6 +9,7 @@ import { permissionService } from '@/services/permissionService';
 import { navConfigService } from '../services/navConfigService';
 import { queryClient } from '../lib/queryClient';
 import { clearQueuedReadings, sendTrackingEvent } from '../utils/locationTracking';
+import { forgetPushOnLogout } from '../utils/pushNotifications';
 
 // Use the real User type from authService
 type User = RealUser;
@@ -204,6 +205,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Sent before the token is cleared (ignored outside office hours).
     sendTrackingEvent('logged_out');
     clearQueuedReadings();
+    // This device stops getting the leaving user's phone notifications.
+    forgetPushOnLogout();
     sessionStorage.removeItem('accessToken');
     sessionStorage.removeItem('refreshToken');
     sessionStorage.removeItem('user');
