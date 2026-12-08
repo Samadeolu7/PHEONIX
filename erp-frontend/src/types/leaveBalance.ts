@@ -68,6 +68,8 @@ export interface MyClockStatus {
   office_hours?: { start: string; end: string; now_within: boolean };
   /** Location must stay on while using Phoenix now (office hours, not a director). */
   location_required?: boolean;
+  /** Director / admin: no install or location requirements. */
+  tracking_exempt?: boolean;
   branch: {
     id: number;
     name: string;

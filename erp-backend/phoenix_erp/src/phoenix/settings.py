@@ -497,6 +497,10 @@ WEB_PUSH_CONTACT = os.environ.get('WEB_PUSH_CONTACT', '')
 
 # Office hours (attendance time zone, HH:MM) during which the web app
 # records where logged-in staff are (hr.StaffLocationPing).
+# Detailed office-hours location readings and app events are kept this
+# many days (about 6 months); older days are condensed into one summary
+# per staff member per day by the nightly hr.tasks.purge_old_location_log.
+LOCATION_LOG_RETENTION_DAYS = int(os.environ.get('LOCATION_LOG_RETENTION_DAYS', '183'))
 OFFICE_HOURS_START = os.environ.get('OFFICE_HOURS_START', '08:30')
 OFFICE_HOURS_END = os.environ.get('OFFICE_HOURS_END', '17:30')
 
@@ -663,6 +667,12 @@ CELERY_TASK_REJECT_ON_WORKER_LOST = True
 from celery.schedules import crontab
 
 CELERY_BEAT_SCHEDULE = {
+    # Staff location log: summarise and delete days older than
+    # LOCATION_LOG_RETENTION_DAYS (02:40 UTC = 03:40 Lagos).
+    'purge-old-location-log': {
+        'task': 'hr.tasks.purge_old_location_log',
+        'schedule': crontab(minute=40, hour=2),
+    },
     'check-approval-timeouts': {
         'task': 'automations.tasks.check_approval_timeouts',
         'schedule': crontab(minute=0),  # Every hour at :00

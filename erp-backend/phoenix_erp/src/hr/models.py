@@ -1675,3 +1675,41 @@ class StaffTrackingEvent(models.Model):
 
     def __str__(self):
         return f'{self.staff_id} {self.event} @ {self.recorded_at:%Y-%m-%d %H:%M}'
+
+
+class StaffLocationDaySummary(models.Model):
+    """
+    One staff member's office-hours location log for one day, condensed.
+    Written by the nightly clean-up just before that day's detailed
+    readings and app events are deleted (settings.LOCATION_LOG_RETENTION_DAYS),
+    so long-term patterns stay visible without keeping every reading.
+    """
+    staff = models.ForeignKey(Staff, on_delete=models.CASCADE, related_name='location_day_summaries')
+    date = models.DateField(db_index=True)
+    # The branch most of the day's readings were taken in.
+    branch = models.ForeignKey(
+        'branches.Branch', on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+    )
+    first_seen = models.TimeField(null=True, blank=True)
+    last_seen = models.TimeField(null=True, blank=True)
+    readings_count = models.PositiveIntegerField(default=0)
+    in_office_count = models.PositiveIntegerField(default=0)
+    away_count = models.PositiveIntegerField(default=0)
+    offline_count = models.PositiveIntegerField(default=0, help_text='Readings taken offline, sent later')
+    in_office_minutes = models.PositiveIntegerField(default=0)
+    away_minutes = models.PositiveIntegerField(default=0)
+    gaps_count = models.PositiveIntegerField(default=0)
+    gap_minutes = models.PositiveIntegerField(default=0)
+    # Gaps that followed closing Phoenix, logging out or blocking location.
+    intentional_gaps_count = models.PositiveIntegerField(default=0)
+    events_count = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['date']
+        constraints = [
+            models.UniqueConstraint(fields=['staff', 'date'], name='uniq_location_day_summary'),
+        ]
+
+    def __str__(self):
+        return f'{self.staff_id} location summary {self.date}'

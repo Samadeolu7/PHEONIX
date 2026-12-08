@@ -16,6 +16,7 @@ import RoleBasedLayout from './components/layout/RoleBasedLayout';
 import LocationCaptureGate from './components/hr/LocationCaptureGate';
 import AutoClockIn from './components/hr/AutoClockIn';
 import InstallAppPrompt from './components/common/InstallAppPrompt';
+import InstallRequiredGate from './components/common/InstallRequiredGate';
 import PushNotificationsPrompt from './components/common/PushNotificationsPrompt';
 
 import { DashboardThemeProvider } from './contexts/DashboardThemeContext';
@@ -711,6 +712,7 @@ function App() {
                         <LocationCaptureGate />
                         <AutoClockIn />
                         {/* "Install the Phoenix app" bar for staff on phones (dismissible). */}
+                        <InstallRequiredGate />
                         <InstallAppPrompt variant="banner" />
                         {/* Once installed: "Turn on notifications" bar; keeps this device
                             registered to whoever is logged in. */}

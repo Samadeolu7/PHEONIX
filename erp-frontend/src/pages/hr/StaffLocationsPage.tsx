@@ -43,6 +43,11 @@ const StaffLocationsPage: React.FC = () => {
   });
 
   const rows: StaffLocationRow[] = data?.staff || [];
+  const archived = Boolean(data?.archived);
+  const canExpand = (r: StaffLocationRow) =>
+    !archived && Boolean(r.readings_count || (r.events || []).length);
+  const hm = (mins: number) =>
+    mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
   const errText = (error as { message?: string } | null)?.message;
 
   return (
@@ -76,6 +81,13 @@ const StaffLocationsPage: React.FC = () => {
           />
         </div>
 
+        {archived && (
+          <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            Detailed readings are kept for {data?.retention_days ?? 183} days (about 6 months). This
+            day is older, so each person&apos;s daily summary is shown instead.
+          </p>
+        )}
+
         {isLoading ? (
           <div className="flex justify-center py-12">
             <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
@@ -107,15 +119,12 @@ const StaffLocationsPage: React.FC = () => {
                   return (
                     <React.Fragment key={r.staff_id}>
                       <tr
-                        className={`border-t ${r.readings_count ? 'cursor-pointer hover:bg-gray-50' : 'text-gray-400'}`}
-                        onClick={() =>
-                          (r.readings_count || (r.events || []).length) &&
-                          setOpen(expanded ? null : r.staff_id)
-                        }
+                        className={`border-t ${canExpand(r) ? 'cursor-pointer hover:bg-gray-50' : r.readings_count ? '' : 'text-gray-400'}`}
+                        onClick={() => canExpand(r) && setOpen(expanded ? null : r.staff_id)}
                       >
                         <td className="px-3 py-2">
                           <div className="flex items-center gap-1">
-                            {r.readings_count ? (
+                            {canExpand(r) ? (
                               expanded ? (
                                 <ChevronDown className="h-4 w-4 text-gray-400" />
                               ) : (
@@ -141,13 +150,21 @@ const StaffLocationsPage: React.FC = () => {
                               <span className="text-xs text-gray-500">
                                 ({r.in_office_count} in · {r.away_count} away)
                               </span>
+                              {r.summary && (
+                                <span className="block text-xs text-gray-500">
+                                  {hm(r.summary.in_office_minutes)} in office ·{' '}
+                                  {hm(r.summary.away_minutes)} away
+                                  {r.summary.offline_count > 0 &&
+                                    ` · ${r.summary.offline_count} offline`}
+                                </span>
+                              )}
                             </>
                           ) : (
                             '0'
                           )}
                         </td>
                         <td className="whitespace-nowrap px-3 py-2">
-                          {r.readings_count ? (
+                          {r.readings_count && !archived ? (
                             <span className="inline-flex items-center gap-2">
                               <InOffice value={r.last_in_office} />
                               <span className="text-xs text-gray-500">
@@ -159,7 +176,20 @@ const StaffLocationsPage: React.FC = () => {
                           )}
                         </td>
                         <td className="px-3 py-2 text-xs">
-                          {(r.gaps || []).length === 0 ? (
+                          {r.summary && (r.gaps || []).length === 0 ? (
+                            r.summary.gaps_count === 0 ? (
+                              <span className="text-gray-400">—</span>
+                            ) : (
+                              <span>
+                                {r.summary.gaps_count} · {r.summary.gap_minutes} min
+                                {r.summary.intentional_gaps_count > 0 && (
+                                  <span className="ml-1 rounded bg-red-100 px-1.5 py-0.5 font-medium text-red-800">
+                                    {r.summary.intentional_gaps_count} by them
+                                  </span>
+                                )}
+                              </span>
+                            )
+                          ) : (r.gaps || []).length === 0 ? (
                             <span className="text-gray-400">—</span>
                           ) : (
                             <span>
