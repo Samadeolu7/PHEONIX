@@ -3,9 +3,9 @@
  *
  * A map-first companion to HR → Staff Locations. For one day it plots every
  * staff member's office-hours readings as a trail, with each branch's office
- * point and clock-in radius underneath. Trails are split at silences and
- * smoothed (utils/trail.ts) so the map shows where people went rather than
- * a noisy join-the-dots.
+ * point and clock-in radius underneath. Trails are snapped to the street
+ * network where possible (a small OSRM routing service, best effort), split
+ * at silences, and otherwise smoothed by utils/trail.ts.
  *
  * Read-only and audit-only: it uses the same location-log endpoint (and
  * permission) as the table view and never affects attendance.
@@ -13,12 +13,13 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Loader2, MapPin, Table2 } from 'lucide-react';
+import { ArrowLeft, Crosshair, Loader2, MapPin, Maximize2, Table2 } from 'lucide-react';
 import { clockService } from '../../services/clockService';
 import { localDateString } from '../../utils/geolocation';
-import { buildTrailSegments, trailDistanceMeters } from '../../utils/trail';
+import { buildTrailSegments, trailDistanceMeters, type RoadRun } from '../../utils/trail';
 import StaffLocationMap, {
   type MapBranch,
+  type MapFocus,
   type MapTrail,
 } from '../../components/hr/StaffLocationMap';
 
@@ -56,12 +57,24 @@ const StaffLocationMapPage = () => {
   const today = localDateString();
   const [date, setDate] = useState(() => initialDate(searchParams.get('date')));
   const [smooth, setSmooth] = useState(true);
+  const [followStreets, setFollowStreets] = useState(true);
   const [hidden, setHidden] = useState<Set<number>>(new Set());
+  const [focus, setFocus] = useState<MapFocus | null>(null);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['staff-location-map', date],
     queryFn: () => clockService.getLocationLog({ date }),
     retry: false,
+  });
+
+  // Street-following trails are best effort and cached server-side, so this
+  // can fail or come back empty without breaking the map.
+  const roadsQuery = useQuery({
+    queryKey: ['staff-location-roads', date],
+    queryFn: () => clockService.getLocationRoads({ date }),
+    enabled: followStreets,
+    retry: false,
+    staleTime: 5 * 60_000,
   });
 
   const rows = data?.staff ?? [];
@@ -98,6 +111,24 @@ const StaffLocationMapPage = () => {
     [trails, hidden]
   );
 
+  const roadsByStaff = useMemo(() => {
+    const byStaff = new Map<number, RoadRun[]>();
+    for (const entry of roadsQuery.data?.staff ?? []) byStaff.set(entry.staff_id, entry.runs);
+    return byStaff;
+  }, [roadsQuery.data]);
+
+  const routingNote = !followStreets
+    ? null
+    : roadsQuery.data && !roadsQuery.data.enabled
+      ? 'Street routing is switched off on the server, so the fitted curve is used instead.'
+      : roadsQuery.isError
+        ? 'Street routing is unavailable right now, so the fitted curve is used instead.'
+        : roadsQuery.isFetching
+          ? 'Finding streets…'
+          : roadsQuery.data
+            ? `Routes follow ${roadsQuery.data.provider} streets where they could be matched.`
+            : null;
+
   const toggleStaff = (staffId: number) =>
     setHidden(current => {
       const next = new Set(current);
@@ -105,6 +136,19 @@ const StaffLocationMapPage = () => {
       else next.add(staffId);
       return next;
     });
+
+  const focusStaffBranch = (staffId: number) => {
+    const row = rows.find(item => item.staff_id === staffId);
+    const branchName = row?.branch_name?.trim().toLowerCase();
+    const branch = branchName
+      ? branches.find(item => item.name.trim().toLowerCase() === branchName)
+      : undefined;
+    setFocus(current => ({
+      kind: branch ? 'branch' : 'staff',
+      id: branch?.id ?? staffId,
+      nonce: (current?.nonce ?? 0) + 1,
+    }));
+  };
 
   const seenRows = rows.filter(row => row.readings_count > 0);
   const totalReadings = rows.reduce((sum, row) => sum + row.readings_count, 0);
@@ -179,6 +223,9 @@ const StaffLocationMapPage = () => {
                   branches={branches}
                   visibleStaff={visibleStaff}
                   smooth={smooth}
+                  followStreets={followStreets}
+                  roads={roadsByStaff}
+                  focus={focus}
                 />
               ) : (
                 <div className="flex h-[68vh] min-h-[460px] items-center justify-center rounded-lg border bg-white p-6 text-center text-sm text-gray-500">
@@ -189,10 +236,12 @@ const StaffLocationMapPage = () => {
                 </div>
               )}
               <p className="text-xs text-gray-500">
-                Every actual reading is shown as a dot and the fitted curve passes through each one.
-                Lines are broken where there was no reading for more than 10 minutes, so they
-                don&apos;t invent travel while Phoenix was closed or offline. Amber dots were taken
-                away from the office; green ring = first reading of a run, red ring = last.
+                Every actual reading is shown as a dot. Routes follow the streets where
+                OpenStreetMap routing could match them; otherwise the fitted curve passes through
+                each reading. Lines are broken where there was no reading for more than 10 minutes,
+                so they don&apos;t invent travel while Phoenix was closed or offline. Amber dots
+                were taken away from the office; green ring = first reading of a run, red ring =
+                last.
               </p>
             </div>
 
@@ -245,14 +294,27 @@ const StaffLocationMapPage = () => {
                 <label className="flex items-center gap-2 py-1 text-sm text-gray-700">
                   <input
                     type="checkbox"
+                    checked={followStreets}
+                    onChange={event => setFollowStreets(event.target.checked)}
+                  />
+                  Follow streets
+                </label>
+                <p className="mt-1 text-xs text-gray-500">
+                  Uses OpenStreetMap routing to snap each route to the roads. Every actual reading
+                  is still shown as a dot.
+                </p>
+                {routingNote && <p className="mt-1 text-xs text-gray-500">{routingNote}</p>}
+                <label className="mt-3 flex items-center gap-2 py-1 text-sm text-gray-700">
+                  <input
+                    type="checkbox"
                     checked={smooth}
                     onChange={event => setSmooth(event.target.checked)}
                   />
-                  Fit a smooth curve through the readings
+                  Fit a smooth curve when streets aren&apos;t available
                 </label>
                 <p className="mt-1 text-xs text-gray-500">
-                  The curve always passes through every actual reading; turn it off to join the same
-                  points with straight lines.
+                  The curve passes through every actual reading; turn it off to join the same points
+                  with straight lines.
                 </p>
               </div>
 
@@ -286,7 +348,10 @@ const StaffLocationMapPage = () => {
                       return (
                         <li key={trail.staffId}>
                           <button
-                            onClick={() => toggleStaff(trail.staffId)}
+                            onClick={() => {
+                              toggleStaff(trail.staffId);
+                              focusStaffBranch(trail.staffId);
+                            }}
                             className={`flex w-full items-center gap-2 rounded px-1.5 py-1 text-left text-sm hover:bg-gray-50 ${
                               enabled ? '' : 'opacity-40'
                             }`}

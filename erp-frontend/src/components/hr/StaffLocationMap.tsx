@@ -6,13 +6,16 @@
  * panning/zooming is never reset by a React re-render.
  *
  * Each staff member's day is drawn as one or more trail segments (runs of
- * readings with no long silence between them), smoothed by utils/trail.ts.
- * The branch office point and its clock-in radius are drawn underneath.
+ * readings with no long silence between them). Where the routing service
+ * could match a run to the street network it is drawn along the roads;
+ * otherwise utils/trail.ts fits a curve through the readings. The branch
+ * office point and its clock-in radius are drawn underneath.
  */
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import type { TrailSegment } from '../../utils/trail';
+import type { RoadRun, TrailSegment } from '../../utils/trail';
+import { segmentPolylines } from '../../utils/trail';
 
 export interface MapTrail {
   staffId: number;
@@ -31,6 +34,15 @@ export interface MapBranch {
   radiusMeters: number | null;
 }
 
+export interface MapFocus {
+  /** What to zoom to: one person's trail, one branch's office, or everything. */
+  kind: 'staff' | 'branch' | 'all';
+  /** Staff or branch id for 'staff' / 'branch'. */
+  id?: number;
+  /** Changes on every click so clicking the same target again re-centres. */
+  nonce: number;
+}
+
 interface StaffLocationMapProps {
   trails: MapTrail[];
   branches: MapBranch[];
@@ -41,11 +53,30 @@ interface StaffLocationMapProps {
    * Either way every actual reading is drawn as a dot.
    */
   smooth: boolean;
+  /** Street runs per staff id, from the routing service (best effort). */
+  roads?: Map<number, RoadRun[]>;
+  /** When true, prefer a street path for any run the service could route. */
+  followStreets: boolean;
+  /** Zoom to this target when it changes (clicking a person or branch). */
+  focus?: MapFocus | null;
 }
 
 // Fallback view: Nigeria, where the offices are. Only used when there is
 // nothing to fit the map to.
 const FALLBACK_CENTER: [number, number] = [9.082, 8.6753];
+
+// Clicking a branch zooms to a box this wide (in metres) around its office
+// point, rather than the whole clock-in radius, so the streets and the
+// readings nearby are actually legible.
+const BRANCH_ZOOM_METERS = 500;
+
+function boundsForTrail(trail: MapTrail, padding = 0.25): L.LatLngBounds | null {
+  const points = trail.segments.flatMap(segment =>
+    segment.points.map(point => [point.lat, point.lng] as [number, number])
+  );
+  if (points.length === 0) return null;
+  return L.latLngBounds(points).pad(padding);
+}
 
 function escapeHtml(value: string): string {
   return value
@@ -67,7 +98,15 @@ function popupHtml(name: string, time: string, inOffice: boolean | null, accurac
   return `<strong>${escapeHtml(name)}</strong><br/>${escapeHtml(time)} · ${where}${acc}`;
 }
 
-const StaffLocationMap = ({ trails, branches, visibleStaff, smooth }: StaffLocationMapProps) => {
+const StaffLocationMap = ({
+  trails,
+  branches,
+  visibleStaff,
+  smooth,
+  roads,
+  followStreets,
+  focus,
+}: StaffLocationMapProps) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
@@ -142,6 +181,9 @@ const StaffLocationMap = ({ trails, branches, visibleStaff, smooth }: StaffLocat
               branch.radiusMeters
             )} m`
           )
+          .on('click', () =>
+            map.fitBounds(centre.toBounds(BRANCH_ZOOM_METERS), { maxZoom: 18 })
+          )
           .addTo(layers);
       }
 
@@ -158,21 +200,43 @@ const StaffLocationMap = ({ trails, branches, visibleStaff, smooth }: StaffLocat
             branch.radiusMeters != null ? ` · ${Math.round(branch.radiusMeters)} m radius` : ''
           }`
         )
+        // Tapping the office point zooms in on it, so the map only has to be
+        // dragged for a specific look, never to find a branch.
+        .on('click', () =>
+          map.fitBounds(centre.toBounds(BRANCH_ZOOM_METERS), { maxZoom: 18 })
+        )
         .addTo(layers);
     }
 
     for (const trail of trails) {
       if (!visibleStaff.has(trail.staffId)) continue;
 
+      // The routing service returns street paths for the day. A segment with a
+      // matching street path is drawn along the roads; any segment it could
+      // not match keeps the fitted curve, so no part of a trail disappears.
+      // The actual readings are always drawn below, so the real data stays.
+      const roadRuns = followStreets && roads ? roads.get(trail.staffId) : undefined;
+
       for (const segment of trail.segments) {
-        const line = smooth
-          ? segment.path
-          : segment.points.map(p => [p.lat, p.lng] as [number, number]);
-        if (line.length >= 2) {
+        for (const line of segmentPolylines(segment, { smooth, roads: roadRuns })) {
+          if (line.length < 2) continue;
+          for (const point of line) {
+            hasAnyPoint = true;
+            bounds.extend(point);
+          }
+          // A white casing under the colour keeps the route readable over the
+          // street map and over other people's trails.
+          L.polyline(line, {
+            color: '#ffffff',
+            weight: 6,
+            opacity: 0.5,
+            lineJoin: 'round',
+            lineCap: 'round',
+          }).addTo(layers);
           L.polyline(line, {
             color: trail.color,
-            weight: 3,
-            opacity: 0.85,
+            weight: 3.5,
+            opacity: 0.9,
             lineJoin: 'round',
             lineCap: 'round',
           }).addTo(layers);
@@ -232,7 +296,42 @@ const StaffLocationMap = ({ trails, branches, visibleStaff, smooth }: StaffLocat
       map.fitBounds(bounds, { padding: [32, 32], maxZoom: 16 });
       lastFitRef.current = signature;
     }
-  }, [trails, branches, visibleStaff, smooth]);
+  }, [trails, branches, visibleStaff, smooth, roads, followStreets]);
+
+  // Zoom to whatever the page asked for (a person, a branch, or everything).
+  // Kept separate from the layer rebuild so clicking around never resets the
+  // view the way a full re-render would.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !focus) return;
+
+    if (focus.kind === 'all') {
+      const bounds = L.latLngBounds([]);
+      for (const trail of trails) {
+        const trailBounds = boundsForTrail(trail);
+        if (trailBounds) bounds.extend(trailBounds);
+      }
+      for (const branch of branches) {
+        if (Number.isFinite(branch.latitude) && Number.isFinite(branch.longitude)) {
+          bounds.extend([branch.latitude, branch.longitude]);
+        }
+      }
+      if (bounds.isValid()) map.fitBounds(bounds, { padding: [32, 32], maxZoom: 16 });
+      return;
+    }
+
+    if (focus.kind === 'branch') {
+      const branch = branches.find(item => item.id === focus.id);
+      if (!branch) return;
+      const centre = L.latLng(branch.latitude, branch.longitude);
+      map.fitBounds(centre.toBounds(BRANCH_ZOOM_METERS), { maxZoom: 18 });
+      return;
+    }
+
+    const trail = trails.find(item => item.staffId === focus.id);
+    const bounds = trail ? boundsForTrail(trail) : null;
+    if (bounds) map.fitBounds(bounds, { padding: [28, 28], maxZoom: 17 });
+  }, [focus, trails, branches]);
 
   return (
     <div

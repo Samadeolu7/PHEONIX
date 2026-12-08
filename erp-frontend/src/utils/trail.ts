@@ -159,6 +159,63 @@ export function smoothPoints(
   return path;
 }
 
+/**
+ * Choose the polylines to draw for one segment.
+ *
+ * A street route (from the routing service) wins when there is one that
+ * covers this run's time window; otherwise the fitted curve is used, or the
+ * raw readings joined with straight lines when curve fitting is switched off.
+ * The readings themselves are always drawn separately as dots, so this only
+ * decides the line shape.
+ */
+export function segmentPolylines(
+  segment: TrailSegment,
+  options: { smooth: boolean; roads?: RoadRun[] | null }
+): [number, number][][] {
+  const routed = segmentRoadPaths(segment, options.roads);
+  if (routed.length > 0) return routed;
+  if (options.smooth) return [segment.path];
+  return [segment.points.map(point => [point.lat, point.lng] as [number, number])];
+}
+
+/**
+ * The street paths that cover one segment.
+ *
+ * The routing service skips runs that barely move and can drop a run it
+ * cannot match, so it answers for the whole day rather than per segment. A
+ * path belongs to a segment when their time windows overlap; anything not
+ * matched is drawn with the fitted curve instead, so no part of a trail
+ * disappears.
+ */
+export function segmentRoadPaths(
+  segment: TrailSegment,
+  roads?: RoadRun[] | null
+): [number, number][][] {
+  if (!roads || roads.length === 0 || segment.points.length === 0) return [];
+  const from = segment.points[0].minutes;
+  const to = segment.points[segment.points.length - 1].minutes;
+  return roads
+    .filter(run => {
+      const start = parseMinutes(run.start);
+      const end = parseMinutes(run.end);
+      if (start == null || end == null) return false;
+      // A minute of slack either side absorbs rounding in the HH:MM labels.
+      return start <= to + 1 && end >= from - 1;
+    })
+    .map(run => run.points)
+    .filter(points => points.length >= 2);
+}
+
+/** One street path, and the readings' times it was routed between. */
+export interface RoadRun {
+  /** Time of the first reading in the routed run, e.g. "09:42". */
+  start: string;
+  /** Time of the last reading in the routed run. */
+  end: string;
+  /** [lat, lng] points along the roads. */
+  points: [number, number][];
+}
+
 /** One component of a uniform Catmull-Rom spline segment. */
 export function catmullRom(p0: number, p1: number, p2: number, p3: number, t: number): number {
   const t2 = t * t;

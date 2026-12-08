@@ -504,6 +504,30 @@ LOCATION_LOG_RETENTION_DAYS = int(os.environ.get('LOCATION_LOG_RETENTION_DAYS', 
 OFFICE_HOURS_START = os.environ.get('OFFICE_HOURS_START', '08:30')
 OFFICE_HOURS_END = os.environ.get('OFFICE_HOURS_END', '17:30')
 
+# Street routing for the Staff Location Map. The map asks an OSRM server to
+# snap each trail to the road network. The public OpenStreetMap demo server is
+# used by default so no key is needed, but it is only meant for light use and
+# the coordinates leave your server; set LOCATION_ROUTING_BASE_URL to your own
+# OSRM instance in production. Set LOCATION_ROUTING_ENABLED=0 to turn street
+# routing off (the map then uses its fitted curve only).
+LOCATION_ROUTING_ENABLED = os.environ.get(
+    'LOCATION_ROUTING_ENABLED', '1'
+).strip().lower() not in ('0', 'false', 'no', 'off')
+LOCATION_ROUTING_BASE_URL = os.environ.get(
+    'LOCATION_ROUTING_BASE_URL', 'https://router.project-osrm.org'
+)
+# OSRM profile. The public demo only has 'driving'; a self-hosted server can
+# offer 'foot' / 'walking' or a custom profile.
+LOCATION_ROUTING_PROFILE = os.environ.get('LOCATION_ROUTING_PROFILE', 'driving')
+LOCATION_ROUTING_TIMEOUT = float(os.environ.get('LOCATION_ROUTING_TIMEOUT', '6'))
+# Total time the map endpoint may spend routing one request. Anything not
+# done by then falls back to the fitted curve (and is cached for the next
+# visit), so a slow or unreachable routing server never blocks the page.
+LOCATION_ROUTING_REQUEST_BUDGET = float(
+    os.environ.get('LOCATION_ROUTING_REQUEST_BUDGET', '10')
+)
+LOCATION_ROUTING_LABEL = os.environ.get('LOCATION_ROUTING_LABEL', 'OpenStreetMap routing')
+
 # ==================================================
 # STATIC FILES CONFIGURATION
 # ==================================================

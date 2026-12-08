@@ -3,6 +3,7 @@ import {
   buildTrailSegments,
   catmullRom,
   haversineMeters,
+  segmentPolylines,
   smoothPoints,
   trailDistanceMeters,
   type TrailPoint,
@@ -132,5 +133,51 @@ describe('catmullRom', () => {
   it('passes through the control points at t=0 and t=1', () => {
     expect(catmullRom(1, 2, 3, 4, 0)).toBeCloseTo(2);
     expect(catmullRom(1, 2, 3, 4, 1)).toBeCloseTo(3);
+  });
+});
+
+describe('segmentPolylines', () => {
+  const segment = buildTrailSegments([
+    { time: '09:00', latitude: '6.5', longitude: '3.3' },
+    { time: '09:02', latitude: '6.5001', longitude: '3.3001' },
+    { time: '09:04', latitude: '6.5002', longitude: '3.3002' },
+  ])[0];
+
+  const road: [number, number][] = [
+    [6.5, 3.3],
+    [6.50005, 3.30015],
+    [6.5002, 3.3002],
+  ];
+
+  it('prefers a street route that covers this run', () => {
+    expect(
+      segmentPolylines(segment, {
+        smooth: true,
+        roads: [{ start: '09:00', end: '09:04', points: road }],
+      })
+    ).toEqual([road]);
+  });
+
+  it('ignores a street route for a different time of day', () => {
+    expect(
+      segmentPolylines(segment, {
+        smooth: true,
+        roads: [{ start: '11:00', end: '11:20', points: road }],
+      })
+    ).toEqual([segment.path]);
+  });
+
+  it('falls back to the fitted curve when there is no street route', () => {
+    expect(segmentPolylines(segment, { smooth: true })).toEqual([segment.path]);
+  });
+
+  it('joins the actual readings with straight lines when the curve is off', () => {
+    expect(segmentPolylines(segment, { smooth: false })).toEqual([
+      [
+        [6.5, 3.3],
+        [6.5001, 3.3001],
+        [6.5002, 3.3002],
+      ],
+    ]);
   });
 });

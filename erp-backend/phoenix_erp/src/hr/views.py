@@ -12,6 +12,9 @@ from django.utils import timezone
 from django.http import FileResponse, HttpResponse
 from decimal import Decimal, ROUND_HALF_UP
 import logging
+import time
+
+from django.conf import settings
 
 from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiExample
 from drf_spectacular.types import OpenApiTypes
@@ -1460,6 +1463,84 @@ class AttendanceViewSet(ScopedModelViewSet):
             }
             for b in qs.order_by('name')
         ]
+
+    @action(detail=False, methods=['get'], url_path='location-roads')
+    def location_roads(self, request):
+        """
+        Street-following trails for one day's location log.
+
+        The map uses this instead of its own fitted curve: OSRM snaps each
+        waypoint to the nearest road and returns the route between them.
+        Only runs that actually cover ground are routed (office jitter is
+        skipped), and failures are soft — the map falls back to its curve.
+
+        Same scope and permission as the location log: directors see every
+        branch (or the one picked), other staff only the branch they act in.
+        """
+        from datetime import date as date_cls
+
+        from branches.models import Branch
+        from hr.models import StaffLocationPing
+        from hr.services import road_matching
+        from hr.services.attendance_clock import attendance_now, attendance_tz
+
+        try:
+            day = date_cls.fromisoformat(request.query_params.get('date') or '')
+        except ValueError:
+            day = attendance_now().date()
+
+        user = request.user
+        if self._is_elevated_user(user):
+            branch_param = request.query_params.get('branch')
+            if branch_param and str(branch_param).isdigit():
+                branch = Branch.objects.filter(
+                    pk=int(branch_param), tenant=user.tenant
+                ).first()
+            else:
+                branch = resolve_effective_branch(request)
+        else:
+            branch = resolve_effective_branch(request) or getattr(user, 'branch', None)
+            if branch is None:
+                return Response(
+                    {'error': 'No branch.'}, status=status.HTTP_400_BAD_REQUEST
+                )
+
+        pings = StaffLocationPing.objects.filter(date=day, staff__tenant=user.tenant)
+        if branch is not None:
+            pings = pings.filter(branch=branch)
+        pings = pings.order_by('staff_id', 'recorded_at')
+
+        tz = attendance_tz()
+        by_staff = {}
+        for ping in pings:
+            by_staff.setdefault(ping.staff_id, []).append({
+                'lat': float(ping.latitude),
+                'lng': float(ping.longitude),
+                'time': ping.recorded_at.astimezone(tz).strftime('%H:%M'),
+                'accuracy': ping.accuracy_meters,
+            })
+
+        staff = []
+        if road_matching.enabled():
+            # Keep the request bounded: routing is best effort, and an OSRM
+            # server that is down must not hold the page for a minute. Whatever
+            # is not routed in time keeps the map's fitted curve, and the
+            # chunks that were routed are cached for the next visit.
+            budget = float(getattr(settings, 'LOCATION_ROUTING_REQUEST_BUDGET', 10))
+            deadline = time.monotonic() + budget
+            for staff_id, readings in by_staff.items():
+                if time.monotonic() >= deadline:
+                    break
+                runs = road_matching.road_paths_for_staff(readings)
+                if runs:
+                    staff.append({'staff_id': staff_id, 'runs': runs})
+
+        return Response({
+            'date': day.isoformat(),
+            'enabled': road_matching.enabled(),
+            'provider': road_matching.provider_name(),
+            'staff': staff,
+        })
 
     def _archived_location_log(self, request, day, branch):
         """A day past the retention period: one summary row per staff member, no readings."""
