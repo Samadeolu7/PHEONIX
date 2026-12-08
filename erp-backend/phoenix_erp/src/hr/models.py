@@ -1623,6 +1623,9 @@ class StaffLocationPing(models.Model):
     # Null when the branch has no office location set.
     distance_meters = models.PositiveIntegerField(null=True, blank=True)
     in_office = models.BooleanField(null=True, blank=True)
+    # Taken while the device was offline and uploaded when it reconnected
+    # (recorded_at is then the device's time of the reading).
+    sent_late = models.BooleanField(default=False)
 
     class Meta:
         ordering = ['recorded_at']
@@ -1633,3 +1636,42 @@ class StaffLocationPing(models.Model):
 
     def __str__(self):
         return f'{self.staff_id} @ {self.recorded_at:%Y-%m-%d %H:%M}'
+
+
+class StaffTrackingEvent(models.Model):
+    """
+    Why office-hours location readings stopped or started again, as
+    reported by the web app (audit only): Phoenix closed, sent to the
+    background (screen locked / another app), back in view, logged out, or
+    location turned off. A gap in readings with none of these before it
+    means the signal was simply lost (offline, phone off, app killed).
+    """
+    CLOSED = 'closed'
+    BACKGROUNDED = 'backgrounded'
+    RETURNED = 'returned'
+    LOGGED_OUT = 'logged_out'
+    LOCATION_BLOCKED = 'location_blocked'
+    LOCATION_UNAVAILABLE = 'location_unavailable'
+    EVENT_CHOICES = [
+        (CLOSED, 'Closed Phoenix'),
+        (BACKGROUNDED, 'Phoenix in the background / screen locked'),
+        (RETURNED, 'Back in Phoenix'),
+        (LOGGED_OUT, 'Logged out'),
+        (LOCATION_BLOCKED, 'Blocked location access'),
+        (LOCATION_UNAVAILABLE, 'Location unavailable (GPS off / no fix)'),
+    ]
+
+    staff = models.ForeignKey(Staff, on_delete=models.CASCADE, related_name='tracking_events')
+    branch = models.ForeignKey(
+        'branches.Branch', on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+    )
+    event = models.CharField(max_length=32, choices=EVENT_CHOICES)
+    recorded_at = models.DateTimeField(db_index=True)
+    date = models.DateField(db_index=True)
+
+    class Meta:
+        ordering = ['recorded_at']
+        indexes = [models.Index(fields=['staff', 'date'])]
+
+    def __str__(self):
+        return f'{self.staff_id} {self.event} @ {self.recorded_at:%Y-%m-%d %H:%M}'

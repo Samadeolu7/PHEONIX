@@ -11,13 +11,24 @@ export interface DevicePosition {
  * for up to `maxWaitMs` and resolves with the most accurate reading seen,
  * stopping early once one is better than `goodEnoughM`.
  */
+/** Why a position couldn't be read: 'denied' = the user blocked location. */
+export type LocationErrorKind = 'denied' | 'unavailable' | 'timeout' | 'unsupported';
+
+export class LocationError extends Error {
+  kind: LocationErrorKind;
+  constructor(message: string, kind: LocationErrorKind) {
+    super(message);
+    this.kind = kind;
+  }
+}
+
 export function getDevicePosition({
   maxWaitMs = 6000,
   goodEnoughM = 30,
 }: { maxWaitMs?: number; goodEnoughM?: number } = {}): Promise<DevicePosition> {
   return new Promise((resolve, reject) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      reject(new Error('Location is not supported by this browser.'));
+      reject(new LocationError('Location is not supported by this browser.', 'unsupported'));
       return;
     }
 
@@ -35,7 +46,7 @@ export function getDevicePosition({
     };
 
     const timer = setTimeout(
-      () => finish(new Error('Location request timed out. Please try again.')),
+      () => finish(new LocationError('Location request timed out. Please try again.', 'timeout')),
       maxWaitMs
     );
 
@@ -51,16 +62,19 @@ export function getDevicePosition({
       },
       error => {
         let message = 'Could not get your location.';
+        let kind: LocationErrorKind = 'unavailable';
         if (error.code === error.PERMISSION_DENIED) {
+          kind = 'denied';
           message =
             'Location permission denied. Allow location access for this site in your browser settings, then try again.';
         } else if (error.code === error.POSITION_UNAVAILABLE) {
           message = 'Your location is unavailable. Turn on GPS / location services and try again.';
         } else if (error.code === error.TIMEOUT) {
+          kind = 'timeout';
           message = 'Location request timed out. Please try again.';
         }
         // A transient error after a good reading still lets us use that reading.
-        finish(new Error(message));
+        finish(new LocationError(message, kind));
       },
       { enableHighAccuracy: true, timeout: maxWaitMs, maximumAge: 0 }
     );

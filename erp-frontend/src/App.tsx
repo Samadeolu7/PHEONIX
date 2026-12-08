@@ -15,6 +15,7 @@ import { ForbiddenPage, NotFoundPage } from './pages/error/ErrorPage';
 import RoleBasedLayout from './components/layout/RoleBasedLayout';
 import LocationCaptureGate from './components/hr/LocationCaptureGate';
 import AutoClockIn from './components/hr/AutoClockIn';
+import InstallAppPrompt from './components/common/InstallAppPrompt';
 
 import { DashboardThemeProvider } from './contexts/DashboardThemeContext';
 import { queryClient } from './lib/queryClient';
@@ -708,6 +709,8 @@ function App() {
                             while a director's capture request is open for their branch. */}
                         <LocationCaptureGate />
                         <AutoClockIn />
+                        {/* "Install the Phoenix app" bar for staff on phones (dismissible). */}
+                        <InstallAppPrompt variant="banner" />
                         <div className="app">
                           <Suspense fallback={<PageLoader />}>
                             <RoleBasedLayout>

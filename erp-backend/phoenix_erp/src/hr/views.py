@@ -1057,7 +1057,7 @@ class AttendanceViewSet(ScopedModelViewSet):
     # Clocking yourself in/out and reading your own attendance is for every
     # staff member, not just those granted the HR attendance page — the
     # action-level permission is applied only when clocking someone else.
-    SELF_SERVICE_ACTIONS = ('clock_in', 'clock_out', 'my_status', 'my_attendance', 'location_ping')
+    SELF_SERVICE_ACTIONS = ('clock_in', 'clock_out', 'my_status', 'my_attendance', 'location_ping', 'tracking_event')
 
     def get_permissions(self):
         if getattr(self, 'action', None) in self.SELF_SERVICE_ACTIONS:
@@ -1197,6 +1197,11 @@ class AttendanceViewSet(ScopedModelViewSet):
         return Response(self.get_serializer(record).data)
 
     @staticmethod
+    def _tracking_exempt(user):
+        from branches.views import BranchViewSet
+        return BranchViewSet.capture_exempt(user)
+
+    @staticmethod
     def _capture_needed(user, branch):
         from branches.views import BranchViewSet
         return BranchViewSet.capture_needed(user, branch)
@@ -1238,6 +1243,9 @@ class AttendanceViewSet(ScopedModelViewSet):
             'open_record': self.get_serializer(open_record).data if open_record else None,
             'is_clocked_in': open_record is not None,
             'office_hours': office_hours_info(now),
+            # Location must stay on while using Phoenix during office hours
+            # (directors / admins excepted).
+            'location_required': office_hours_info(now)['now_within'] and not self._tracking_exempt(request.user),
             'branch': {
                 'id': branch.pk,
                 'name': branch.name,
@@ -1273,8 +1281,28 @@ class AttendanceViewSet(ScopedModelViewSet):
             staff=staff,
             branch=branch,
             latitude=latitude, longitude=longitude, accuracy=accuracy,
+            taken_at=request.data.get('taken_at'),
         )
         return Response({'recorded': ping is not None, 'reason': reason})
+
+    @action(detail=False, methods=['post'], url_path='tracking-event')
+    def tracking_event(self, request):
+        """
+        Audit only: the app reports why location readings stop or resume
+        (closed, backgrounded, returned, logged_out, location_blocked,
+        location_unavailable). Office hours only.
+        """
+        from hr.services.location_tracking import record_event
+
+        staff = self._own_staff(request)
+        if staff is None:
+            return Response({'recorded': False, 'reason': 'no_staff_profile'})
+        event, reason = record_event(
+            staff=staff,
+            branch=self._clock_branch(request, staff),
+            event=str(request.data.get('event') or ''),
+        )
+        return Response({'recorded': event is not None, 'reason': reason})
 
     @action(detail=False, methods=['get'], url_path='location-log')
     def location_log(self, request):
@@ -1289,7 +1317,9 @@ class AttendanceViewSet(ScopedModelViewSet):
         from branches.models import Branch
         from hr.models import StaffLocationPing
         from hr.services.attendance_clock import attendance_now, attendance_tz
-        from hr.services.location_tracking import office_hours_info
+        from datetime import datetime
+        from hr.models import StaffTrackingEvent
+        from hr.services.location_tracking import gaps as _gaps, office_hours, office_hours_info
 
         try:
             day = date_cls.fromisoformat(request.query_params.get('date') or '')
@@ -1334,6 +1364,16 @@ class AttendanceViewSet(ScopedModelViewSet):
         def fmt(dt):
             return dt.astimezone(tz).strftime('%H:%M')
 
+        events_qs = StaffTrackingEvent.objects.filter(date=day, staff_id__in=list(staff_map))
+        events_by_staff = {}
+        for e in events_qs.order_by('recorded_at'):
+            events_by_staff.setdefault(e.staff_id, []).append(e)
+        event_labels = dict(StaffTrackingEvent.EVENT_CHOICES)
+        now = attendance_now()
+        start_t, end_t = office_hours()
+        day_end = datetime.combine(day, end_t, tzinfo=tz)
+        horizon = min(now, day_end)
+
         rows = []
         for sid, s in staff_map.items():
             readings = by_staff.get(sid, [])
@@ -1353,6 +1393,17 @@ class AttendanceViewSet(ScopedModelViewSet):
                 'last_seen': fmt(last.recorded_at) if last else None,
                 'last_in_office': last.in_office if last else None,
                 'last_distance_meters': last.distance_meters if last else None,
+                'events': [
+                    {'time': fmt(e.recorded_at), 'event': e.event, 'label': event_labels.get(e.event, e.event)}
+                    for e in events_by_staff.get(sid, [])
+                ],
+                'gaps': _gaps(
+                    readings, events_by_staff.get(sid, []),
+                    # Nothing is expected after they clock out.
+                    min(horizon, datetime.combine(day, att.clock_out, tzinfo=tz))
+                    if att and att.clock_out else horizon,
+                    fmt,
+                ),
                 'readings': [
                     {
                         'time': fmt(r.recorded_at),
@@ -1362,6 +1413,7 @@ class AttendanceViewSet(ScopedModelViewSet):
                         'accuracy_meters': r.accuracy_meters,
                         'distance_meters': r.distance_meters,
                         'in_office': r.in_office,
+                        'sent_late': r.sent_late,
                     }
                     for r in readings
                 ],

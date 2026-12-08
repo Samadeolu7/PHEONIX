@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ChevronDown, ChevronRight, ExternalLink, Loader2 } from 'lucide-react';
-import { clockService, StaffLocationRow } from '../../services/clockService';
+import { clockService, StaffLocationGap, StaffLocationRow } from '../../services/clockService';
 import { localDateString } from '../../utils/geolocation';
 
 const InOffice: React.FC<{ value: boolean | null }> = ({ value }) =>
@@ -17,6 +17,12 @@ const InOffice: React.FC<{ value: boolean | null }> = ({ value }) =>
       Away
     </span>
   );
+
+const GapNote: React.FC<{ gap: StaffLocationGap }> = ({ gap }) => (
+  <span className={gap.intentional ? 'font-medium text-red-700' : 'text-gray-600'}>
+    {gap.from}–{gap.ongoing ? 'now' : gap.to} ({gap.minutes} min): {gap.label}
+  </span>
+);
 
 const distance = (m: number | null) =>
   m == null ? '—' : m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`;
@@ -92,6 +98,7 @@ const StaffLocationsPage: React.FC = () => {
                   <th className="px-3 py-2 text-left font-medium">Seen</th>
                   <th className="px-3 py-2 text-left font-medium">Readings</th>
                   <th className="px-3 py-2 text-left font-medium">Last reading</th>
+                  <th className="px-3 py-2 text-left font-medium">Gaps</th>
                 </tr>
               </thead>
               <tbody>
@@ -101,7 +108,10 @@ const StaffLocationsPage: React.FC = () => {
                     <React.Fragment key={r.staff_id}>
                       <tr
                         className={`border-t ${r.readings_count ? 'cursor-pointer hover:bg-gray-50' : 'text-gray-400'}`}
-                        onClick={() => r.readings_count && setOpen(expanded ? null : r.staff_id)}
+                        onClick={() =>
+                          (r.readings_count || (r.events || []).length) &&
+                          setOpen(expanded ? null : r.staff_id)
+                        }
                       >
                         <td className="px-3 py-2">
                           <div className="flex items-center gap-1">
@@ -148,10 +158,47 @@ const StaffLocationsPage: React.FC = () => {
                             '—'
                           )}
                         </td>
+                        <td className="px-3 py-2 text-xs">
+                          {(r.gaps || []).length === 0 ? (
+                            <span className="text-gray-400">—</span>
+                          ) : (
+                            <span>
+                              {r.gaps!.length} · {r.gaps!.reduce((n, g) => n + g.minutes, 0)} min
+                              {r.gaps!.some(g => g.intentional) && (
+                                <span className="ml-1 rounded bg-red-100 px-1.5 py-0.5 font-medium text-red-800">
+                                  {r.gaps!.filter(g => g.intentional).length} by them
+                                </span>
+                              )}
+                            </span>
+                          )}
+                        </td>
                       </tr>
                       {expanded && (
                         <tr className="bg-gray-50">
-                          <td colSpan={5} className="px-3 pb-3 pt-1">
+                          <td colSpan={6} className="px-3 pb-3 pt-1">
+                            {(r.gaps || []).length > 0 && (
+                              <div className="mb-2 pl-5 text-xs">
+                                <p className="font-medium text-gray-700">Gaps in the log</p>
+                                <ul className="mt-1 space-y-0.5">
+                                  {r.gaps!.map((g, i) => (
+                                    <li key={i}>
+                                      <GapNote gap={g} />
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+                            {(r.events || []).length > 0 && (
+                              <p className="mb-2 pl-5 text-xs text-gray-600">
+                                <span className="font-medium text-gray-700">App activity:</span>{' '}
+                                {r.events!.map((e, i) => (
+                                  <span key={i}>
+                                    {i > 0 && ' · '}
+                                    {e.time} {e.label.toLowerCase()}
+                                  </span>
+                                ))}
+                              </p>
+                            )}
                             <table className="w-full text-xs">
                               <thead className="text-gray-500">
                                 <tr>
@@ -165,7 +212,17 @@ const StaffLocationsPage: React.FC = () => {
                               <tbody>
                                 {r.readings.map((x, i) => (
                                   <tr key={i} className="border-t border-gray-200">
-                                    <td className="py-1 pl-5">{x.time}</td>
+                                    <td className="py-1 pl-5">
+                                      {x.time}
+                                      {x.sent_late && (
+                                        <span
+                                          className="ml-1 text-gray-400"
+                                          title="Taken offline, sent later"
+                                        >
+                                          (offline)
+                                        </span>
+                                      )}
+                                    </td>
                                     <td className="py-1">
                                       <InOffice value={x.in_office} />
                                     </td>
