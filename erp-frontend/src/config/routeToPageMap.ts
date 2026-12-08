@@ -15,6 +15,7 @@
  *
  * Do not hand-edit path ordering; regenerate from App.tsx if routes change.
  */
+import { matchPath } from 'react-router-dom';
 import { PAGE_REGISTRY_MAP } from './permissionRegistry';
 
 export interface RouteMapping {
@@ -32,6 +33,7 @@ export const ROUTE_TO_PAGE: Record<string, RouteMapping> = {
   '/savings/online-withdrawals': { module: 'savings', page: 'savings-withdrawals', action: 'view' },
   '/accounting/journal-vouchers': { module: 'accounts', page: 'chart-of-accounts', action: 'view' },
   '/accounting/journal-vouchers/:id': { module: 'accounts', page: 'chart-of-accounts', action: 'view' },
+  '/transactions/:id': { module: 'accounts', page: 'chart-of-accounts', action: 'view' },
   '/accounting/journal-vouchers/create': { module: 'accounts', page: 'chart-of-accounts', action: 'create' },
   '/accounting/periods': { module: 'accounts', page: 'chart-of-accounts', action: 'view' },
   '/accounting/interbranch-transfers': { module: 'interbranch', page: 'transfers', action: 'view' },
@@ -517,4 +519,25 @@ export function resolveThreadRecordUrl(params: {
   if (listPattern) return listPattern;
 
   return fallbackUrl ?? null;
+}
+
+// Literal patterns first so a static route ('/loans/accounts/new') is never
+// shadowed by a parameterised one ('/loans/accounts/:id').
+let sortedPatterns: string[] | null = null;
+
+/**
+ * The module:page mapping for a concrete path (e.g. '/clients/42'), or null
+ * when no route in ROUTE_TO_PAGE matches it. Used by EntityLink to decide
+ * whether the current user may open the page a link points at.
+ */
+export function matchRoutePage(pathname: string): RouteMapping | null {
+  if (!sortedPatterns) {
+    sortedPatterns = Object.keys(ROUTE_TO_PAGE).sort(
+      (a, b) => Number(a.includes(':')) - Number(b.includes(':'))
+    );
+  }
+  for (const pattern of sortedPatterns) {
+    if (matchPath({ path: pattern, end: true }, pathname)) return ROUTE_TO_PAGE[pattern];
+  }
+  return null;
 }
