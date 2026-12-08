@@ -145,11 +145,22 @@ export interface StaffLocationDaySummary {
   intentional_gaps_count: number;
 }
 
+/** A branch office point, used to draw the office and clock-in radius on the map. */
+export interface BranchMapPoint {
+  id: number;
+  name: string;
+  latitude: string;
+  longitude: string;
+  attendance_radius_meters: number | null;
+}
+
 export interface StaffLocationLog {
   date: string;
   branch: { id: number; name: string } | null;
   office_hours: { start: string; end: string; now_within: boolean };
   staff: StaffLocationRow[];
+  /** Branch office points in scope, for the map view. */
+  branches?: BranchMapPoint[];
   /** True when the day is past the retention period and only summaries remain. */
   archived?: boolean;
   retention_days?: number;

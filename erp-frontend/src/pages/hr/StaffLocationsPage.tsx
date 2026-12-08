@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ChevronDown, ChevronRight, ExternalLink, Loader2 } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronRight, ExternalLink, Loader2, MapPin } from 'lucide-react';
 import { clockService, StaffLocationGap, StaffLocationRow } from '../../services/clockService';
 import { localDateString } from '../../utils/geolocation';
 
@@ -33,7 +33,11 @@ const distance = (m: number | null) =>
  */
 const StaffLocationsPage: React.FC = () => {
   const navigate = useNavigate();
-  const [date, setDate] = useState(localDateString());
+  const [searchParams] = useSearchParams();
+  const [date, setDate] = useState(() => {
+    const raw = searchParams.get('date');
+    return raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : localDateString();
+  });
   const [open, setOpen] = useState<number | null>(null);
 
   const { data, isLoading, error } = useQuery({
@@ -71,14 +75,22 @@ const StaffLocationsPage: React.FC = () => {
               attendance.
             </p>
           </div>
-          <input
-            type="date"
-            value={date}
-            max={localDateString()}
-            onChange={e => setDate(e.target.value || localDateString())}
-            className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
-            aria-label="Date"
-          />
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <input
+              type="date"
+              value={date}
+              max={localDateString()}
+              onChange={e => setDate(e.target.value || localDateString())}
+              className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              aria-label="Date"
+            />
+            <Link
+              to={`/hr/attendance/locations/map?date=${date}`}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            >
+              <MapPin className="h-4 w-4" /> Map view
+            </Link>
+          </div>
         </div>
 
         {archived && (

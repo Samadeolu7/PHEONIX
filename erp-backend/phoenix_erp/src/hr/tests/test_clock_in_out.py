@@ -529,6 +529,12 @@ class OfficeHoursLocationLogTests(TestCase):
         self.assertEqual((row['first_seen'], row['last_seen']), ('09:00', '11:00'))
         self.assertFalse(row['last_in_office'])
         self.assertEqual(r.data['office_hours']['start'], '08:30')
+        # The map view needs each office point and its clock-in radius.
+        points = {b['id']: b for b in r.data['branches']}
+        self.assertIn(self.branch.pk, points)
+        self.assertEqual(points[self.branch.pk]['name'], 'Head Office')
+        self.assertAlmostEqual(float(points[self.branch.pk]['latitude']), float(OFFICE[0]), places=6)
+        self.assertEqual(points[self.branch.pk]['attendance_radius_meters'], 200)
 
     def test_my_status_reports_office_hours(self):
         with patch('hr.services.attendance_clock.timezone.now', return_value=at(2026, 12, 7, 10, 0)):

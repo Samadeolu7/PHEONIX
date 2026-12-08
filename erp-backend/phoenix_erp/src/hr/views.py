@@ -1432,8 +1432,34 @@ class AttendanceViewSet(ScopedModelViewSet):
             'office_hours': office_hours_info(),
             'archived': False,
             'retention_days': retention_days(),
+            'branches': self._branch_map_points(user, branch),
             'staff': rows,
         })
+
+    @staticmethod
+    def _branch_map_points(user, branch):
+        """
+        Office points (latitude/longitude/radius) the location map can draw.
+        Only branches with a location set, since a branch without one has no
+        point to plot.
+        """
+        from branches.models import Branch
+
+        qs = Branch.objects.filter(
+            tenant=user.tenant, latitude__isnull=False, longitude__isnull=False,
+        )
+        if branch is not None:
+            qs = qs.filter(pk=branch.pk)
+        return [
+            {
+                'id': b.pk,
+                'name': b.name,
+                'latitude': str(b.latitude),
+                'longitude': str(b.longitude),
+                'attendance_radius_meters': getattr(b, 'attendance_radius_meters', None),
+            }
+            for b in qs.order_by('name')
+        ]
 
     def _archived_location_log(self, request, day, branch):
         """A day past the retention period: one summary row per staff member, no readings."""
@@ -1491,6 +1517,7 @@ class AttendanceViewSet(ScopedModelViewSet):
             'office_hours': office_hours_info(),
             'archived': True,
             'retention_days': retention_days(),
+            'branches': self._branch_map_points(user, branch),
             'staff': rows,
         })
 
