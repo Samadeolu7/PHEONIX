@@ -8,6 +8,7 @@ import { tokenManager } from '../services/tokenManager';
 import { permissionService } from '@/services/permissionService';
 import { navConfigService } from '../services/navConfigService';
 import { queryClient } from '../lib/queryClient';
+import { clearQueuedReadings, sendTrackingEvent } from '../utils/locationTracking';
 
 // Use the real User type from authService
 type User = RealUser;
@@ -199,6 +200,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logoutReal = () => {
+    // Audit log: logging out stops office-hours location readings on purpose.
+    // Sent before the token is cleared (ignored outside office hours).
+    sendTrackingEvent('logged_out');
+    clearQueuedReadings();
     sessionStorage.removeItem('accessToken');
     sessionStorage.removeItem('refreshToken');
     sessionStorage.removeItem('user');

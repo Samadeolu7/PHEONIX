@@ -534,3 +534,78 @@ class OfficeHoursLocationLogTests(TestCase):
         with patch('hr.services.attendance_clock.timezone.now', return_value=at(2026, 12, 7, 10, 0)):
             data = self.client.get(reverse('hr:attendance-my-status')).data
         self.assertEqual(data['office_hours'], {'start': '08:30', 'end': '17:30', 'now_within': True})
+
+    # --- offline readings, stop events and gaps ---
+
+    def _event(self, when, event):
+        with patch('hr.services.attendance_clock.timezone.now', return_value=when):
+            return self.client.post(
+                '/api/hr/attendance/tracking-event/', {'event': event}, format='json'
+            ).data
+
+    def test_reading_taken_offline_is_stored_at_its_own_time(self):
+        from hr.models import StaffLocationPing
+        taken = at(2026, 12, 7, 9, 30)
+        with patch('hr.services.attendance_clock.timezone.now', return_value=at(2026, 12, 7, 10, 0)):
+            r = self.client.post('/api/hr/attendance/location-ping/', {
+                **INSIDE, 'accuracy': 20, 'taken_at': taken.isoformat(),
+            }, format='json').data
+        self.assertTrue(r['recorded'], r)
+        p = StaffLocationPing.objects.get(staff=self.staff)
+        self.assertTrue(p.sent_late)
+        self.assertEqual(p.recorded_at, taken)
+        # Too old, or in the future: refused.
+        with patch('hr.services.attendance_clock.timezone.now', return_value=at(2026, 12, 7, 23, 0)):
+            r = self.client.post('/api/hr/attendance/location-ping/', {
+                **INSIDE, 'taken_at': at(2026, 12, 7, 9, 0).isoformat(),
+            }, format='json').data
+        self.assertEqual(r['reason'], 'invalid')
+
+    def test_tracking_events(self):
+        from hr.models import StaffTrackingEvent
+        self.assertTrue(self._event(at(2026, 12, 7, 9, 0), 'closed')['recorded'])
+        self.assertEqual(self._event(at(2026, 12, 7, 9, 0), 'closed')['reason'], 'duplicate')
+        self.assertEqual(self._event(at(2026, 12, 7, 9, 0), 'hacked')['reason'], 'invalid')
+        self.assertEqual(self._event(at(2026, 12, 7, 19, 0), 'closed')['reason'], 'outside_office_hours')
+        self.assertEqual(StaffTrackingEvent.objects.filter(staff=self.staff).count(), 1)
+
+    def test_gaps_are_labelled_with_what_happened(self):
+        self._ping(at(2026, 12, 7, 9, 0), INSIDE)
+        self._ping(at(2026, 12, 7, 9, 3), INSIDE)
+        self._event(at(2026, 12, 7, 9, 4), 'backgrounded')
+        self._event(at(2026, 12, 7, 9, 5), 'closed')
+        self._ping(at(2026, 12, 7, 10, 0), INSIDE)
+        self._ping(at(2026, 12, 7, 10, 3), INSIDE)
+        # 10:03 → 11:00: nothing reported at all.
+        r = self._log(self.director, at(2026, 12, 7, 11, 0), date='2026-12-07')
+        row = next(s for s in r.data['staff'] if s['staff_id'] == self.staff.pk)
+        g1, g2 = row['gaps']
+        self.assertEqual((g1['from'], g1['to'], g1['reason'], g1['intentional']), ('09:03', '10:00', 'closed', True))
+        self.assertIn('Closed Phoenix at 09:05', g1['label'])
+        self.assertEqual((g2['from'], g2['reason'], g2['intentional'], g2['ongoing']), ('10:03', 'no_signal', False, True))
+        self.assertEqual([e['event'] for e in row['events']], ['backgrounded', 'closed'])
+
+    def test_no_gap_after_clock_out(self):
+        self._ping(at(2026, 12, 7, 9, 0), INSIDE)
+        Attendance.objects.create(
+            staff=self.staff, date=at(2026, 12, 7, 9, 0).date(), clock_in=time(9, 0), clock_out=time(9, 5),
+            branch=self.branch, tenant=self.tenant,
+        )
+        r = self._log(self.director, at(2026, 12, 7, 15, 0), date='2026-12-07')
+        row = next(s for s in r.data['staff'] if s['staff_id'] == self.staff.pk)
+        self.assertEqual(row['gaps'], [])
+
+    def test_location_required_for_staff_not_directors(self):
+        with patch('hr.services.attendance_clock.timezone.now', return_value=at(2026, 12, 7, 10, 0)):
+            self.assertTrue(self.client.get(reverse('hr:attendance-my-status')).data['location_required'])
+        with patch('hr.services.attendance_clock.timezone.now', return_value=at(2026, 12, 7, 19, 0)):
+            self.assertFalse(self.client.get(reverse('hr:attendance-my-status')).data['location_required'])
+        Staff.objects.update_or_create(
+            user=self.director,
+            defaults=dict(first_name='Big', last_name='Boss', branch=self.branch, tenant=self.tenant,
+                          owner=self.director),
+        )
+        c = APIClient()
+        c.force_authenticate(self.director)
+        with patch('hr.services.attendance_clock.timezone.now', return_value=at(2026, 12, 7, 10, 0)):
+            self.assertFalse(c.get(reverse('hr:attendance-my-status')).data['location_required'])

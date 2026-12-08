@@ -66,6 +66,8 @@ export interface MyClockStatus {
   is_clocked_in: boolean;
   /** Office hours (local HH:MM); location is logged for audit inside them. */
   office_hours?: { start: string; end: string; now_within: boolean };
+  /** Location must stay on while using Phoenix now (office hours, not a director). */
+  location_required?: boolean;
   branch: {
     id: number;
     name: string;

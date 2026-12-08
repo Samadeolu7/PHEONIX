@@ -93,6 +93,26 @@ export interface StaffLocationReading {
   accuracy_meters: number | null;
   distance_meters: number | null;
   in_office: boolean | null;
+  /** Taken while offline and uploaded later. */
+  sent_late?: boolean;
+}
+
+export interface StaffTrackingEventRow {
+  time: string;
+  event: string;
+  label: string;
+}
+
+/** A stretch of office hours with no reading, and why. */
+export interface StaffLocationGap {
+  from: string;
+  to: string;
+  minutes: number;
+  ongoing: boolean;
+  reason: string;
+  label: string;
+  /** Closed Phoenix, logged out or blocked location. */
+  intentional: boolean;
 }
 
 export interface StaffLocationRow {
@@ -110,6 +130,8 @@ export interface StaffLocationRow {
   last_in_office: boolean | null;
   last_distance_meters: number | null;
   readings: StaffLocationReading[];
+  events?: StaffTrackingEventRow[];
+  gaps?: StaffLocationGap[];
 }
 
 export interface StaffLocationLog {
