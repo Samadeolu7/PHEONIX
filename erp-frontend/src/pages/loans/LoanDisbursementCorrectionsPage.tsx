@@ -21,13 +21,13 @@ import {
 } from 'lucide-react';
 import { loanService, LoanDisbursementCorrection, CorrectionStatus } from '../../services/loanService';
 import { useAuth } from '../../contexts/AuthContext';
-import { ClientAvatar } from '../../components/ui/ClientAvatar';
 import {
   useLoanDisbursementCorrections,
   useFirstApproveCorrection,
   useSecondApproveCorrection,
   useRejectCorrection,
 } from '../../hooks/useLoans';
+import { ClientLink, LoanLink } from '../../components/entities';
 
 function fmt(v: string | number | null | undefined): string {
   const n = parseFloat(String(v ?? '0'));
@@ -118,14 +118,12 @@ function Row({ req, currentUserId, onFirstApprove, onSecondApprove, onReject }: 
       <td className="px-4 py-3 font-mono text-xs text-gray-500">{req.reference_number}</td>
       <td className="px-4 py-3">
         <div className="flex items-center gap-2 mb-1">
-          <ClientAvatar image={req.wrong_client_image} name={req.wrong_client_name} size="xs" />
-          <span className="text-sm text-gray-900">{req.wrong_client_name}</span>
-          <span className="text-xs text-gray-400">({req.original_loan_number})</span>
+          <ClientLink className="text-sm text-gray-900" id={req.wrong_client} name={req.wrong_client_name} image={req.wrong_client_image} branchId={req.branch} />
+          <span className="text-xs text-gray-400">(<LoanLink id={req.original_loan} number={req.original_loan_number} branchId={req.branch} />)</span>
         </div>
         <div className="flex items-center gap-2 pl-1 text-xs text-gray-400">
           <span>→</span>
-          <ClientAvatar image={req.correct_client_image} name={req.correct_client_name} size="xs" />
-          <span className="font-medium text-gray-700">{req.correct_client_name}</span>
+          <ClientLink className="font-medium text-gray-700" id={req.correct_client} name={req.correct_client_name} image={req.correct_client_image} branchId={req.branch} />
         </div>
       </td>
       <td className="px-4 py-3 text-sm text-gray-900">₦{fmt(req.disbursed_amount)}</td>
@@ -142,7 +140,7 @@ function Row({ req, currentUserId, onFirstApprove, onSecondApprove, onReject }: 
           <p className="text-xs text-gray-400">2nd: {req.second_approved_by_name}</p>
         )}
         {req.status === 'completed' && req.new_loan_number && (
-          <p className="mt-1 text-xs font-medium text-green-700">New loan: {req.new_loan_number}</p>
+          <p className="mt-1 text-xs font-medium text-green-700">New loan: <LoanLink id={req.new_loan} number={req.new_loan_number} branchId={req.branch} /></p>
         )}
         {req.status === 'rejected' && (
           <p className="mt-1 text-xs text-red-600">{req.rejection_reason}</p>

@@ -40,6 +40,7 @@ import {
 
 import type { BankAccount } from '../../types/banks';
 import { bankAccountsForBranch } from '../../utils/bankAccounts';
+import { ClientLink, LoanLink } from '../../components/entities';
 
 const STATUS_LABELS: Record<DisbursementStatus, string> = {
   pending_approval: 'Pending Approval',
@@ -249,7 +250,7 @@ const LoanDisbursementPage: React.FC = () => {
         <div className="grid grid-cols-2 gap-4 text-sm">
           <div>
             <p className="text-gray-500">Client</p>
-            <p className="font-medium text-gray-900">{d.client_name || '—'}</p>
+            <p className="font-medium text-gray-900"><ClientLink id={d.client} name={d.client_name || '—'} branchId={d.branch} /></p>
           </div>
           <div>
             <p className="text-gray-500">Phone</p>
@@ -262,7 +263,7 @@ const LoanDisbursementPage: React.FC = () => {
                 ? `₦${parseFloat(d.loan_amount).toLocaleString('en-NG', { minimumFractionDigits: 2 })}`
                 : '—'}
             </p>
-            <p className="text-xs text-gray-400 mt-0.5">Loan #{d.loan_number}</p>
+            <p className="text-xs text-gray-400 mt-0.5">Loan #<LoanLink id={d.loan} number={d.loan_number} branchId={d.branch} /></p>
           </div>
         </div>
       </div>

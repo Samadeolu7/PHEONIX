@@ -47,6 +47,7 @@ import {
   useOfflinePayments,
   useCreateOfflinePayment,
 } from '../../hooks/useLoans';
+import { ClientLink, LoanLink, SavingsAccountLink } from '../../components/entities';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -295,8 +296,8 @@ function NormalCollectionPanel() {
               <div className="flex items-center gap-2">
                 <ClientAvatar image={selectedLoan.client_image} name={selectedLoan.client_name} size="sm" />
                 <div>
-                  <span className="font-semibold text-gray-900">{selectedLoan.loan_number}</span>
-                  <span className="ml-2 text-sm text-gray-500">{selectedLoan.client_name}</span>
+                  <LoanLink className="font-semibold text-gray-900" id={selectedLoan.id} number={selectedLoan.loan_number} branchId={selectedLoan.branch} />
+                  <ClientLink className="ml-2 text-sm text-gray-500" id={selectedLoan.client} name={selectedLoan.client_name} branchId={selectedLoan.branch} />
                 </div>
               </div>
               <div className="flex items-center gap-3">
@@ -681,8 +682,8 @@ function GroupCollectionPanel() {
                 <tbody className="divide-y divide-gray-100">
                   {rows.map((row) => (
                     <tr key={row.loan_account_id} className={row.status === 'overdue' ? 'bg-red-50' : 'hover:bg-gray-50'}>
-                      <td className="px-4 py-2.5 font-medium text-gray-900">{row.client_name}</td>
-                      <td className="px-4 py-2.5 font-mono text-xs text-gray-600">{row.loan_number}</td>
+                      <td className="px-4 py-2.5 font-medium text-gray-900"><ClientLink id={row.client_id} name={row.client_name} /></td>
+                      <td className="px-4 py-2.5 font-mono text-xs text-gray-600"><LoanLink id={row.loan_account_id} number={row.loan_number} /></td>
                       <td className={`px-4 py-2.5 ${row.status === 'overdue' ? 'text-red-700 font-medium' : 'text-gray-600'}`}>
                         {fmtDate(row.next_due_date)}
                       </td>
@@ -962,7 +963,7 @@ function SavingsDebitPanel() {
         </p>
         <p className="mb-1 text-sm text-gray-600">
           Amount: <strong>₦{fmt(submitted.amount)}</strong> from savings{' '}
-          <strong>{submitted.savings_account_number}</strong>
+          <strong><SavingsAccountLink id={submitted.savings_account} number={submitted.savings_account_number} branchId={submitted.branch} /></strong>
         </p>
         {covered.length > 0 && (
           <p className="mb-4 text-sm text-gray-600">
@@ -1008,8 +1009,8 @@ function SavingsDebitPanel() {
             <div className="flex items-start gap-3">
               <ClientAvatar image={selectedLoan.client_image} name={selectedLoan.client_name} size="sm" />
               <div>
-                <p className="font-medium text-blue-900">{selectedLoan.client_name}</p>
-                <p className="text-xs text-blue-700">{selectedLoan.loan_number}</p>
+                <p className="font-medium text-blue-900"><ClientLink id={selectedLoan.client} name={selectedLoan.client_name} branchId={selectedLoan.branch} /></p>
+                <p className="text-xs text-blue-700"><LoanLink id={selectedLoan.id} number={selectedLoan.loan_number} branchId={selectedLoan.branch} /></p>
                 <p className="mt-1 text-xs text-gray-600">
                   Outstanding: ₦{fmt(selectedLoan.total_outstanding ?? selectedLoan.outstanding_principal)}
                 </p>
@@ -1438,7 +1439,7 @@ function OfflineCollectionPanel() {
           </div>
           <div className="flex justify-between py-1">
             <span className="text-gray-500">Loan</span>
-            <span className="font-medium text-gray-900">{submitted.loan_number}</span>
+            <span className="font-medium text-gray-900"><LoanLink id={submitted.loan} number={submitted.loan_number} branchId={submitted.branch} /></span>
           </div>
           <div className="flex justify-between py-1">
             <span className="text-gray-500">Amount</span>
@@ -1495,8 +1496,8 @@ function OfflineCollectionPanel() {
             <div className="flex items-start gap-3">
               <ClientAvatar image={selectedLoan.client_image} name={selectedLoan.client_name} size="sm" />
               <div>
-                <p className="font-medium text-blue-900">{selectedLoan.client_name}</p>
-                <p className="text-xs text-blue-700">{selectedLoan.loan_number}</p>
+                <p className="font-medium text-blue-900"><ClientLink id={selectedLoan.client} name={selectedLoan.client_name} branchId={selectedLoan.branch} /></p>
+                <p className="text-xs text-blue-700"><LoanLink id={selectedLoan.id} number={selectedLoan.loan_number} branchId={selectedLoan.branch} /></p>
                 <p className="mt-1 text-xs text-gray-600">Outstanding: ₦{fmt(selectedLoan.total_outstanding ?? selectedLoan.outstanding_principal)}</p>
               </div>
             </div>
@@ -1778,7 +1779,7 @@ function OfflineCollectionPanel() {
                 <div className="flex items-center justify-between">
                   <div>
                     <span className="font-medium text-gray-900">{rec.client_name}</span>
-                    <span className="ml-2 text-xs text-gray-500">{rec.loan_number}</span>
+                    <LoanLink className="ml-2 text-xs text-gray-500" id={rec.loan} number={rec.loan_number} branchId={rec.branch} />
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="font-semibold text-gray-900">₦{fmt(rec.amount)}</span>
