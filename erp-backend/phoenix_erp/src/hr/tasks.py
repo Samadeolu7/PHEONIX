@@ -315,3 +315,12 @@ def notify_compliance_service(self, payroll_pk: int):
         payroll_pk, created_filings or 'none (all already existed)',
     )
     return {'status': 'ok', 'payroll_pk': payroll_pk, 'created': created_filings}
+
+
+@shared_task(name='hr.tasks.purge_old_location_log', ignore_result=True)
+def purge_old_location_log():
+    """Nightly: condense staff location log days past the retention period."""
+    from hr.services.location_tracking import purge_old_location_log as purge
+    stats = purge()
+    logger.info('Location log retention: %s', stats)
+    return stats

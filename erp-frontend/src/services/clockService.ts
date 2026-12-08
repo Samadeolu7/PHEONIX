@@ -132,6 +132,17 @@ export interface StaffLocationRow {
   readings: StaffLocationReading[];
   events?: StaffTrackingEventRow[];
   gaps?: StaffLocationGap[];
+  /** Only on days older than the retention period, when the detail is gone. */
+  summary?: StaffLocationDaySummary | null;
+}
+
+export interface StaffLocationDaySummary {
+  in_office_minutes: number;
+  away_minutes: number;
+  offline_count: number;
+  gaps_count: number;
+  gap_minutes: number;
+  intentional_gaps_count: number;
 }
 
 export interface StaffLocationLog {
@@ -139,4 +150,7 @@ export interface StaffLocationLog {
   branch: { id: number; name: string } | null;
   office_hours: { start: string; end: string; now_within: boolean };
   staff: StaffLocationRow[];
+  /** True when the day is past the retention period and only summaries remain. */
+  archived?: boolean;
+  retention_days?: number;
 }

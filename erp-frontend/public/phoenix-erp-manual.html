@@ -967,6 +967,13 @@ body:not(.show-ledger) .ledger-detail{display:none;}
         </ul>
         <p>Phones don't let a web app take readings while it's fully closed, so a gap is all that can be recorded then. The gap's reason shows whether it was closed on purpose.</p>
 
+        <h2>How long location records are kept</h2>
+        <p>Each reading and app event is kept in full for <strong>6 months</strong> (183 days). Every night, days older than that are reduced to one summary per person per day (first and last seen, number of readings in office and away, time in office and away, readings sent offline, and the number and length of gaps, including how many were caused by the person), and the detailed readings for those days are deleted. Picking an older day on <strong>Staff Locations</strong> shows those summaries with a note that the detail has expired. Attendance (clock-in/out) records are not affected.</p>
+        <div class="callout note">
+          <span class="tag">For the administrator</span>
+          <p>The period is set by <span class="mono">LOCATION_LOG_RETENTION_DAYS</span> on the server (default 183). The clean-up runs at 02:40 each night; <span class="mono">python manage.py purge_location_log --dry-run</span> shows what it would summarise and delete without changing anything.</p>
+        </div>
+
         <h2>Location is mandatory during office hours</h2>
         <p>Between 08:30 and 17:30, staff who block location for Phoenix see a full-screen <strong>Turn on location to continue</strong> message with the steps for Android and iPhone; they can't use Phoenix until it's allowed again (or they log out). Directors and admins are exempt. Blocking location is also recorded in the log.</p>
 

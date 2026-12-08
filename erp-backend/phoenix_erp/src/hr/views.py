@@ -1339,6 +1339,10 @@ class AttendanceViewSet(ScopedModelViewSet):
             if branch is None:
                 return Response({'error': 'No branch.'}, status=status.HTTP_400_BAD_REQUEST)
 
+        from hr.services.location_tracking import retention_cutoff, retention_days
+        if day < retention_cutoff():
+            return self._archived_location_log(request, day, branch)
+
         pings = StaffLocationPing.objects.filter(date=day, staff__tenant=user.tenant)
         staff_qs = Staff.objects.filter(tenant=user.tenant, is_deleted=False)
         if branch is not None:
@@ -1423,6 +1427,67 @@ class AttendanceViewSet(ScopedModelViewSet):
             'date': day.isoformat(),
             'branch': {'id': branch.pk, 'name': branch.name} if branch else None,
             'office_hours': office_hours_info(),
+            'archived': False,
+            'retention_days': retention_days(),
+            'staff': rows,
+        })
+
+    def _archived_location_log(self, request, day, branch):
+        """A day past the retention period: one summary row per staff member, no readings."""
+        from hr.models import StaffLocationDaySummary
+        from hr.services.location_tracking import office_hours_info, retention_days
+
+        user = request.user
+        summaries = StaffLocationDaySummary.objects.filter(date=day, staff__tenant=user.tenant)
+        staff_qs = Staff.objects.filter(tenant=user.tenant, is_deleted=False)
+        if branch is not None:
+            summaries = summaries.filter(branch=branch)
+            staff_qs = staff_qs.filter(branch=branch)
+        by_staff = {s.staff_id: s for s in summaries}
+        staff_map = {s.pk: s for s in staff_qs.select_related('branch', 'user')}
+        for s in Staff.objects.filter(pk__in=set(by_staff) - set(staff_map)).select_related('branch', 'user'):
+            staff_map[s.pk] = s
+        attendance = {
+            a.staff_id: a for a in Attendance.objects.filter(date=day, staff_id__in=list(staff_map))
+        }
+        hhmm = lambda t: t.strftime('%H:%M') if t else None  # noqa: E731
+        rows = []
+        for sid, s in staff_map.items():
+            sm = by_staff.get(sid)
+            att = attendance.get(sid)
+            rows.append({
+                'staff_id': sid,
+                'staff_code': s.staff_id,
+                'name': (s.user.get_full_name() if s.user else '') or f'{s.first_name} {s.last_name}'.strip() or (s.user.username if s.user else str(sid)),
+                'branch_name': s.branch.name if s.branch else None,
+                'clock_in': hhmm(att.clock_in) if att else None,
+                'clock_out': hhmm(att.clock_out) if att else None,
+                'readings_count': sm.readings_count if sm else 0,
+                'in_office_count': sm.in_office_count if sm else 0,
+                'away_count': sm.away_count if sm else 0,
+                'first_seen': hhmm(sm.first_seen) if sm else None,
+                'last_seen': hhmm(sm.last_seen) if sm else None,
+                'last_in_office': None,
+                'last_distance_meters': None,
+                'readings': [],
+                'events': [],
+                'gaps': [],
+                'summary': {
+                    'in_office_minutes': sm.in_office_minutes,
+                    'away_minutes': sm.away_minutes,
+                    'offline_count': sm.offline_count,
+                    'gaps_count': sm.gaps_count,
+                    'gap_minutes': sm.gap_minutes,
+                    'intentional_gaps_count': sm.intentional_gaps_count,
+                } if sm else None,
+            })
+        rows.sort(key=lambda r: (r['readings_count'] == 0, r['name'].lower()))
+        return Response({
+            'date': day.isoformat(),
+            'branch': {'id': branch.pk, 'name': branch.name} if branch else None,
+            'office_hours': office_hours_info(),
+            'archived': True,
+            'retention_days': retention_days(),
             'staff': rows,
         })
 
