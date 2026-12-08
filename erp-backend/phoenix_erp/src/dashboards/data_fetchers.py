@@ -259,20 +259,34 @@ class DataSourceFetcher:
             
             values[var_name] = result.get('value', 0)
         
-        # Replace variables in formula
+        # Convert {{name}} placeholders to bare identifiers and evaluate safely
+        import re
+        from common.safe_eval import safe_eval, SafeEvalError
+
+        def _to_identifier(match):
+            name = match.group(1).strip()
+            if not re.match(r'^[A-Za-z_][A-Za-z0-9_]*$', name):
+                raise ValueError(f"Invalid variable name in formula: {name!r}")
+            return name
+
+        try:
+            safe_formula = re.sub(r'\{\{([^{}]*)\}\}', _to_identifier, formula)
+        except ValueError as e:
+            raise ValueError(f"Calculation error: {e}")
+
+        # Display-only text with values substituted
         calculated_formula = formula
         for var_name, var_value in values.items():
             calculated_formula = calculated_formula.replace(
                 f"{{{{{var_name}}}}}",
                 str(var_value)
             )
-        
-        # Safely evaluate (using simple arithmetic only)
+
         try:
-            result = eval(calculated_formula, {"__builtins__": {}}, {})
-        except Exception as e:
+            result = safe_eval(safe_formula, values)
+        except SafeEvalError as e:
             raise ValueError(f"Calculation error: {e}")
-        
+
         return {
             'value': result,
             'formula': formula,

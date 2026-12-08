@@ -399,23 +399,30 @@ class ReportExecutor:
         """
         Safely evaluate formula
         
-        Security: No eval() or exec() - only safe mathematical operations
+        Security: uses common.safe_eval (AST walker); no eval()/exec()
         """
-        # Simple formula parser supporting basic arithmetic
-        # Replace field references with values
-        for key, value in context.items():
-            if isinstance(value, (int, float, Decimal)):
-                formula = formula.replace(f"{{{key}}}", str(value))
-        
-        # Basic validation - only allow numbers and operators
-        if not re.match(r'^[\d\s\+\-\*/\(\)\.]+$', formula):
-            raise ValidationError("Invalid formula syntax")
-        
+        from common.safe_eval import safe_eval, SafeEvalError
+
+        # Convert {key} placeholders to identifiers; only numeric context values
+        variables = {
+            key: value for key, value in context.items()
+            if isinstance(value, (int, float, Decimal)) and not isinstance(value, bool)
+        }
+
+        def _to_identifier(match):
+            name = match.group(1)
+            if name not in variables:
+                return match.group(0)
+            return name
+
+        expression = re.sub(r'\{([A-Za-z_][A-Za-z0-9_]*)\}', _to_identifier, formula)
+
         try:
-            # Safe evaluation using Python's parser
-            result = eval(formula, {"__builtins__": {}}, {})
+            result = safe_eval(expression, variables)
+            if isinstance(result, bool) or not isinstance(result, (int, float, Decimal)):
+                raise ValidationError("Formula did not produce a number")
             return Decimal(str(result))
-        except Exception as e:
+        except (SafeEvalError, ArithmeticError) as e:
             raise ValidationError(f"Formula evaluation failed: {e}")
     
     def _format_data(self, data: List[Dict]) -> List[Dict]:

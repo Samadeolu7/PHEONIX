@@ -495,8 +495,8 @@ class ScriptStepHandlerTest(TestCase):
         
         self.handler = ScriptStepHandler()
     
-    def test_simple_calculation(self):
-        """Test simple calculation in script"""
+    def test_script_step_is_disabled(self):
+        """Script steps are refused and do not execute anything"""
         context = {'amount': 1000}
         
         step = {
@@ -509,58 +509,26 @@ class ScriptStepHandlerTest(TestCase):
         
         result = self.handler.execute(step, self.run, context)
         
-        self.assertTrue(result['success'])
-        self.assertEqual(result['result'], 1100)
-        self.assertEqual(context['total'], 1100)
+        self.assertFalse(result['success'])
+        self.assertIn('Script steps are disabled', result['error'])
+        self.assertNotIn('total', context)
     
-    def test_complex_logic(self):
-        """Test complex logic in script"""
-        context = {'amount': 15000}
+    def test_dangerous_script_is_not_executed(self):
+        """A malicious script is refused, not run"""
+        context = {}
         
         step = {
             'type': 'script',
             'config': {
-                'script': '''
-if amount > 10000:
-    result = amount * 0.9  # 10% discount
-    status = 'high_value'
-else:
-    result = amount
-    status = 'normal'
-''',
-                'result_variable': 'calculation'
+                'script': "result = ().__class__.__bases__[0].__subclasses__()",
+                'result_variable': 'pwned'
             }
         }
         
         result = self.handler.execute(step, self.run, context)
         
-        self.assertTrue(result['success'])
-        # Script handler returns newvars dict with both result and status when multiple variables are set
-        if isinstance(result['result'], dict):
-            self.assertIn('result', result['result'])
-            self.assertIn('status', result['result'])
-            self.assertEqual(result['result']['result'], 13500)
-            self.assertEqual(result['result']['status'], 'high_value')
-        else:
-            # If single variable, just check the value
-            self.assertEqual(result['result'], 13500)
-    
-    def test_math_functions(self):
-        """Test math functions in script"""
-        context = {'value': 16}
-        
-        step = {
-            'type': 'script',
-            'config': {
-                'script': 'result = math.sqrt(value)',
-                'result_variable': 'sqrt_result'
-            }
-        }
-        
-        result = self.handler.execute(step, self.run, context)
-        
-        self.assertTrue(result['success'])
-        self.assertEqual(result['result'], 4.0)
+        self.assertFalse(result['success'])
+        self.assertNotIn('pwned', context)
 
 
 @override_settings(SECURE_SSL_REDIRECT=False, SECURE_PROXY_SSL_HEADER=None)

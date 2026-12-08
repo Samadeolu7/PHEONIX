@@ -25,6 +25,28 @@ class WorkflowTemplateSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['id', 'code', 'created_at', 'updated_at']
     
+    DISABLED_STEP_TYPES = ('script', 'execute_script')
+
+    def validate_workflow_definition(self, value):
+        """Reject script steps (disabled for security), including nested ones."""
+        def walk(node):
+            if isinstance(node, dict):
+                if node.get('type') in self.DISABLED_STEP_TYPES and (
+                    'config' in node or 'id' in node or 'name' in node
+                ):
+                    raise serializers.ValidationError(
+                        'Script steps are disabled for security reasons. '
+                        'Use calculation, variable or condition steps instead.'
+                    )
+                for v in node.values():
+                    walk(v)
+            elif isinstance(node, list):
+                for v in node:
+                    walk(v)
+
+        walk(value)
+        return value
+
     def get_required_inputs(self, obj):
         """Extract required inputs from workflow definition"""
         return self._extract_required_inputs(obj)
