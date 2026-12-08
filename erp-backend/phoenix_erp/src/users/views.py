@@ -182,6 +182,36 @@ class StaffUserViewSet(ScopedModelViewSet):
         
         return qs
     
+    # Fields only user administrators (system admin, tenant owner, Director,
+    # Principal) may change through the generic update. Anyone else with
+    # staff-users edit rights could otherwise give themselves the Director
+    # role or reset another user's password.
+    PRIVILEGED_FIELDS = ('roles', 'password', 'is_staff')
+
+    @staticmethod
+    def _is_user_admin(user):
+        if getattr(user, 'is_system_admin', False) or user.is_owner():
+            return True
+        return user.roles.filter(is_active=True, name__in=('Director', 'Principal')).exists()
+
+    def _guard_privileged_change(self, request, target):
+        """403 unless the caller may change roles / passwords of `target`."""
+        actor = request.user
+        if not self._is_user_admin(actor):
+            raise PermissionDenied(
+                'Only Directors and Principals can change roles, passwords or staff status.'
+            )
+        # Only the owner or a system admin may touch the owner / a system admin.
+        if (target.is_owner() or getattr(target, 'is_system_admin', False)) and target != actor:
+            if not (getattr(actor, 'is_system_admin', False) or actor.is_owner()):
+                raise PermissionDenied('You cannot change this account.')
+
+    def update(self, request, *args, **kwargs):
+        target = self.get_object()
+        if any(f in request.data for f in self.PRIVILEGED_FIELDS):
+            self._guard_privileged_change(request, target)
+        return super().update(request, *args, **kwargs)
+
     def perform_create(self, serializer):
         """Create user with tenant and branch resolved from the branch switcher."""
         _, branch, tenant = self._resolve_create_scope()
@@ -287,6 +317,7 @@ class StaffUserViewSet(ScopedModelViewSet):
         if user.tenant != request.user.tenant:
             return Response({'error': 'Permission denied'}, status=status.HTTP_403_FORBIDDEN)
         
+        self._guard_privileged_change(request, user)
         role_ids = request.data.get('role_ids', [])
         roles = Role.objects.filter(id__in=role_ids, tenant=request.user.tenant)
         user.roles.set(roles)
@@ -315,11 +346,11 @@ class StaffUserViewSet(ScopedModelViewSet):
             if not user.check_password(old_password):
                 return Response({'error': 'old_password is incorrect'}, status=status.HTTP_400_BAD_REQUEST)
         else:
-            # Allow system admins or tenant staff to reset passwords for users in the same tenant
-            if not (getattr(request.user, 'is_system_admin', False) or (
-                hasattr(request.user, 'tenant') and request.user.tenant and user.tenant and request.user.tenant == user.tenant and request.user.is_staff
-            )):
+            # Resetting someone else's password: user administrators only,
+            # within the same tenant (system admins: any tenant).
+            if not getattr(request.user, 'is_system_admin', False) and user.tenant_id != request.user.tenant_id:
                 return Response({'error': 'permission denied'}, status=status.HTTP_403_FORBIDDEN)
+            self._guard_privileged_change(request, user)
 
         user.set_password(new_password)
         user.save()

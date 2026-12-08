@@ -1119,6 +1119,20 @@ class ApprovalDelegationViewSet(ScopedModelViewSet):
             models.Q(delegator=self.request.user) |
             models.Q(delegate=self.request.user)
         ).order_by('-start_date')
+
+    def _require_delegator(self, instance):
+        # The delegate may see a delegation but only its delegator may change it.
+        if instance.delegator_id != self.request.user.pk and not getattr(self.request.user, 'is_system_admin', False):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied('Only the person who gave this delegation can change it.')
+
+    def perform_update(self, serializer):
+        self._require_delegator(serializer.instance)
+        super().perform_update(serializer)
+
+    def perform_destroy(self, instance):
+        self._require_delegator(instance)
+        super().perform_destroy(instance)
     
     @action(detail=False, methods=['get'], url_path='my-active')
     def my_active(self, request):
