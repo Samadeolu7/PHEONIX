@@ -609,6 +609,8 @@ class OfficeHoursLocationLogTests(TestCase):
         c.force_authenticate(self.director)
         with patch('hr.services.attendance_clock.timezone.now', return_value=at(2026, 12, 7, 10, 0)):
             self.assertFalse(c.get(reverse('hr:attendance-my-status')).data['location_required'])
+            self.assertTrue(c.get(reverse('hr:attendance-my-status')).data['tracking_exempt'])
+        self.assertFalse(self.client.get(reverse('hr:attendance-my-status')).data['tracking_exempt'])
 
     # --- retention: detail for LOCATION_LOG_RETENTION_DAYS, then a summary per day ---
 

@@ -1246,6 +1246,9 @@ class AttendanceViewSet(ScopedModelViewSet):
             # Location must stay on while using Phoenix during office hours
             # (directors / admins excepted).
             'location_required': office_hours_info(now)['now_within'] and not self._tracking_exempt(request.user),
+            # Directors / admins don't have to install Phoenix on their phone
+            # or keep location on; everyone else does.
+            'tracking_exempt': self._tracking_exempt(request.user),
             'branch': {
                 'id': branch.pk,
                 'name': branch.name,
