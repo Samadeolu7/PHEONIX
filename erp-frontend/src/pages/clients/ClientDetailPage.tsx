@@ -1,4 +1,5 @@
 // src/pages/clients/ClientDetailPage.tsx
+import { LoanLink, SavingsAccountLink } from '../../components/entities';
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -773,7 +774,7 @@ const ClientDetailPage: React.FC = () => {
                         onMouseEnter={e => (e.currentTarget.style.background = '#f9fafb')}
                         onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
                       >
-                        <td style={{ padding: '0.875rem 1rem', fontWeight: 600, color: '#7c3aed' }}>{loan.loan_number || loan.account_number || `LN-${loan.id}`}</td>
+                        <td style={{ padding: '0.875rem 1rem', fontWeight: 600, color: '#7c3aed' }}><LoanLink id={loan.id} number={loan.loan_number || loan.account_number || `LN-${loan.id}`} /></td>
                         <td style={{ padding: '0.875rem 1rem', color: '#374151' }}>{loan.product_name || loan.product || '—'}</td>
                         <td style={{ padding: '0.875rem 1rem', textAlign: 'right', color: '#374151' }}>{loan.requested_amount ? `₦${Number(loan.requested_amount).toLocaleString()}` : '—'}</td>
                         <td style={{ padding: '0.875rem 1rem', textAlign: 'right', color: '#374151' }}>{loan.approved_amount ? `₦${Number(loan.approved_amount).toLocaleString()}` : '—'}</td>
@@ -939,7 +940,7 @@ const ClientDetailPage: React.FC = () => {
                         onMouseEnter={e => (e.currentTarget.style.background = '#f9fafb')}
                         onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
                       >
-                        <td style={{ padding: '0.875rem 1rem', fontWeight: 600, color: '#0891b2' }}>{acct.account_number || `SAV-${acct.id}`}</td>
+                        <td style={{ padding: '0.875rem 1rem', fontWeight: 600, color: '#0891b2' }}><SavingsAccountLink id={acct.id} number={acct.account_number || `SAV-${acct.id}`} /></td>
                         <td style={{ padding: '0.875rem 1rem', color: '#374151' }}>{acct.product_name || acct.product || '—'}</td>
                         <td style={{ padding: '0.875rem 1rem', textAlign: 'right', fontWeight: 600, color: '#10b981' }}>
                           {acct.current_balance != null ? `₦${Number(acct.current_balance).toLocaleString()}` : acct.balance != null ? `₦${Number(acct.balance).toLocaleString()}` : '—'}
