@@ -849,3 +849,25 @@ class SmsReceiptSettings(models.Model):
 
     def __str__(self):
         return f"SMS receipts — {self.tenant} ({'on' if self.is_enabled else 'off'})"
+
+
+class PushSubscription(models.Model):
+    """
+    One browser / installed app that has allowed Phoenix notifications
+    (Web Push). In-app notifications for the user are also sent here, so
+    they pop up on the phone even when Phoenix isn't open. An endpoint is
+    tied to whoever last logged in on that device.
+    """
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='push_subscriptions',
+    )
+    endpoint = models.URLField(max_length=1000, unique=True)
+    p256dh = models.CharField(max_length=255)
+    auth = models.CharField(max_length=255)
+    user_agent = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_success_at = models.DateTimeField(null=True, blank=True)
+    failure_count = models.PositiveSmallIntegerField(default=0)
+
+    def __str__(self):
+        return f'Push subscription for user {self.user_id}'

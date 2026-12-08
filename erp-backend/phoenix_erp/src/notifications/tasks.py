@@ -233,3 +233,13 @@ def update_template_success_rates():
             template.save(update_fields=['success_rate'])
     
     logger.info(f"Updated success rates for {templates.count()} templates")
+
+@shared_task(ignore_result=True)
+def send_web_push_task(notification_id: int):
+    """Push an in-app notification to the recipient's phones (see notifications/web_push.py)."""
+    from .models import Notification
+    from .web_push import send_notification
+
+    notification = Notification.objects.select_related('content_type').filter(pk=notification_id).first()
+    if notification is not None:
+        send_notification(notification)

@@ -13,7 +13,14 @@ router.register('preferences', NotificationPreferenceViewSet, basename='notifica
 
 from .receipt_views import SmsReceiptSettingsView, SmsReceiptTestView  # noqa: E402
 
+from .push_views import PushConfigView, PushSubscribeView, PushTestView, PushUnsubscribeView  # noqa: E402
+
 urlpatterns = [
+    # Phone / browser notifications (Web Push)
+    path('push/config/', PushConfigView.as_view(), name='push-config'),
+    path('push/subscribe/', PushSubscribeView.as_view(), name='push-subscribe'),
+    path('push/unsubscribe/', PushUnsubscribeView.as_view(), name='push-unsubscribe'),
+    path('push/test/', PushTestView.as_view(), name='push-test'),
     # Directors: automatic SMS receipts to customers (Admin → SMS Receipts)
     path('sms-receipts/', SmsReceiptSettingsView.as_view(), name='sms-receipts'),
     path('sms-receipts/test/', SmsReceiptTestView.as_view(), name='sms-receipts-test'),

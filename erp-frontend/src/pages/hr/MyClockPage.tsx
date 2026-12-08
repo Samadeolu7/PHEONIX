@@ -4,6 +4,7 @@ import { ArrowLeft, MapPin } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import ClockInOutWidget from '../../components/hr/ClockInOutWidget';
 import InstallAppPrompt from '../../components/common/InstallAppPrompt';
+import PushNotificationsPrompt from '../../components/common/PushNotificationsPrompt';
 import { hrService } from '../../services/hrService';
 import { useAuth } from '../../contexts/AuthContext';
 
@@ -50,6 +51,7 @@ const MyClockPage: React.FC = () => {
         </div>
 
         <InstallAppPrompt />
+        <PushNotificationsPrompt />
         <ClockInOutWidget />
 
         <div className="mt-6 bg-white border rounded-lg overflow-hidden">
