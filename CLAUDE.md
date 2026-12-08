@@ -66,3 +66,37 @@ branch stays the same. So:
   the main transaction (`post()` / `reverse()` / `void()` carry the legs).
   Do not use it to paper over a misconfigured GL account — those must keep
   failing the same-branch check.
+
+## Token strategy: orchestrator + cheaper workers
+
+The main session runs on the most powerful Claude model available (`opus`
+alias, medium effort, set in `.claude/settings.json`). It acts as the
+**orchestrator**: it understands the request, makes design/architecture
+decisions, splits work into tasks, delegates, and verifies results before
+reporting back. Design, orchestration, tricky debugging, judgment calls and
+final review stay with the orchestrator.
+
+Delegate low-judgment work to cheaper subagents (defined in `.claude/agents/`):
+- **`searcher`** (haiku): code/file searches, lookups, sweeping many files,
+  summarising docs or command output.
+- **`implementer`** (sonnet): implementation that follows a plan the
+  orchestrator already made — code or tests to a clear spec, mechanical
+  refactors, boilerplate.
+Give each subagent a self-contained brief (files, goal, what "done" looks
+like); it starts without this conversation's context.
+
+**Delegation threshold.** Do it yourself when the task is a few tool calls
+(one edit, one search, a file or two), when writing the brief would cost about
+as much as the work, or when it leans heavily on context already in the
+conversation. Delegate when the task is large, repetitive, parallelisable, or
+would flood the main context with output you only need a conclusion from.
+
+**Free external coding tools.** If a free coding CLI is installed (e.g.
+`opencode`; `codex` if present), it may be used through the shell for
+well-specified tasks instead of spending Claude tokens. Check it exists first;
+cloud containers usually won't have it. Codex bills the user's OpenAI account,
+so only use it if that is free for them. Always review external output before
+treating it as done.
+
+Goal: spend top-model tokens only on thinking that needs the top model; send
+everything else to the cheapest option that can do it well.
