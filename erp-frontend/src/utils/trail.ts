@@ -162,8 +162,8 @@ export function smoothPoints(
 /**
  * Choose the polylines to draw for one segment.
  *
- * A street route (from the routing service) wins when there is one that
- * covers this run's time window; otherwise the fitted curve is used, or the
+ * A street route (from the routing service) wins only when it covers this
+ * entire segment; otherwise the fitted curve is used, or the
  * raw readings joined with straight lines when curve fitting is switched off.
  * The readings themselves are always drawn separately as dots, so this only
  * decides the line shape.
@@ -183,9 +183,9 @@ export function segmentPolylines(
  *
  * The routing service skips runs that barely move and can drop a run it
  * cannot match, so it answers for the whole day rather than per segment. A
- * path belongs to a segment when their time windows overlap; anything not
- * matched is drawn with the fitted curve instead, so no part of a trail
- * disappears.
+ * path belongs to a segment only when its time window covers the entire
+ * segment. Partial paths fall back to the fitted curve so no trail section
+ * silently disappears.
  */
 export function segmentRoadPaths(
   segment: TrailSegment,
@@ -199,8 +199,7 @@ export function segmentRoadPaths(
       const start = parseMinutes(run.start);
       const end = parseMinutes(run.end);
       if (start == null || end == null) return false;
-      // A minute of slack either side absorbs rounding in the HH:MM labels.
-      return start <= to + 1 && end >= from - 1;
+      return start <= from && end >= to;
     })
     .map(run => run.points)
     .filter(points => points.length >= 2);

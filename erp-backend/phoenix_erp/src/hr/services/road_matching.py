@@ -2,31 +2,28 @@
 Snap a staff member's GPS readings to the street network.
 
 The Staff Location Map normally joins readings with an interpolated curve,
-which is honest but cuts across buildings and blocks. This module asks an
-OSRM server to route through the readings instead, so the drawn trail follows
-actual streets. OSRM snaps each waypoint to the nearest road itself.
+which can cut across buildings and blocks. This module asks an explicitly
+configured OSRM server to map-match the GPS trace, using timestamps and GPS
+accuracy to choose likely roads.
 
 Two details keep the result usable:
 
 * Stationary jitter (someone sitting in the office) is not routed at all —
   only runs whose readings spread beyond a small radius are journeys.
-* Readings are simplified (Douglas–Peucker) before routing, and every actual
-  reading is still shown as a dot on the map. Routing through every noisy fix
-  makes the line zigzag from one parallel street to the next; routing through
-  the shape of the movement keeps it on one road.
+* Map matching uses the original readings and their reported accuracy. A run
+  is used only when OSRM matches it completely; otherwise the map keeps its
+  fitted curve instead of showing a partial line as if it were complete.
 
-The public OpenStreetMap demo server is used by default so this needs no key,
-but it is meant for light use. Route geometry is cached per chunk of
-coordinates, so a day is routed once no matter how many people open the map.
-Every failure is soft: the caller gets no road path and the map falls back to
-its fitted curve. Point LOCATION_ROUTING_BASE_URL at a self-hosted OSRM to
-keep staff coordinates in-house.
+Routing is off unless an administrator enables it and configures a server.
+Matched geometry is cached per chunk. Every failure is soft: the caller gets
+no road path and the map falls back to its fitted curve.
 """
 from __future__ import annotations
 
 import hashlib
 import logging
 import math
+import time
 
 import requests
 from django.conf import settings
@@ -34,17 +31,17 @@ from django.core.cache import cache
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_BASE_URL = 'https://router.project-osrm.org'
+DEFAULT_BASE_URL = ''
 # A run whose readings never get this far from the first one is jitter
 # around one place, not a journey, and is not routed.
 MIN_RUN_METERS = 150
-# Simplify away readings this close to the line between their neighbours:
-# GPS noise would otherwise make the route hop between parallel streets.
-SIMPLIFY_METERS = 50
 # A reading this inaccurate is not trusted as a routing waypoint (it is still
 # drawn as a dot). Readings with no accuracy reported are kept.
 MAX_ACCURACY_METERS = 200
-# The demo server accepts well over 80 waypoints; stay comfortably below.
+# OSRM's default GPS radius is only 5 m. Use a more realistic fallback when
+# the device did not report accuracy.
+DEFAULT_ACCURACY_METERS = 50
+# Stay below common OSRM Match service coordinate limits.
 MAX_WAYPOINTS = 60
 # Split a run into separate trails after this silence, as the location log does.
 GAP_MINUTES = 10
@@ -61,7 +58,9 @@ def _setting(name, default):
 
 def enabled() -> bool:
     """Whether street routing is switched on for this deployment."""
-    return bool(_setting('LOCATION_ROUTING_ENABLED', True))
+    return bool(_setting('LOCATION_ROUTING_ENABLED', False)) and bool(
+        str(_setting('LOCATION_ROUTING_BASE_URL', DEFAULT_BASE_URL)).strip()
+    )
 
 
 def provider_name() -> str:
@@ -109,6 +108,10 @@ def _clean(readings):
         minutes = _parse_minutes(reading.get('time'))
         if minutes is None:
             continue
+        try:
+            timestamp = int(reading.get('timestamp'))
+        except (TypeError, ValueError):
+            timestamp = minutes * 60
         accuracy = reading.get('accuracy')
         if accuracy is not None:
             try:
@@ -117,8 +120,16 @@ def _clean(readings):
                 accuracy = None
         if accuracy is not None and accuracy > MAX_ACCURACY_METERS:
             continue
-        points.append({'lat': lat, 'lng': lng, 'minutes': minutes})
-    points.sort(key=lambda p: p['minutes'])
+        if accuracy is None or not math.isfinite(accuracy) or accuracy <= 0:
+            accuracy = DEFAULT_ACCURACY_METERS
+        points.append({
+            'lat': lat,
+            'lng': lng,
+            'minutes': minutes,
+            'timestamp': timestamp,
+            'accuracy': accuracy,
+        })
+    points.sort(key=lambda p: p['timestamp'])
     return points
 
 
@@ -128,11 +139,11 @@ def _split_runs(points):
     run = []
     previous = None
     for point in points:
-        if run and previous is not None and point['minutes'] - previous > GAP_MINUTES:
+        if run and previous is not None and point['timestamp'] - previous > GAP_MINUTES * 60:
             runs.append(run)
             run = []
         run.append(point)
-        previous = point['minutes']
+        previous = point['timestamp']
     if run:
         runs.append(run)
     return runs
@@ -152,47 +163,6 @@ def _run_spread_meters(run) -> float:
     )
 
 
-def _local_xy(point, origin):
-    lat, lng = point
-    metres_per_lng = 111_320 * max(0.1, math.cos(math.radians(origin[0])))
-    return ((lng - origin[1]) * metres_per_lng, (lat - origin[0]) * 110_540)
-
-
-def _simplify(points, tolerance):
-    """Douglas–Peucker: keep the shape, drop the GPS jitter.
-
-    `points` are (lat, lng) tuples. Start and end are always kept.
-    """
-    if len(points) < 3:
-        return list(points)
-    xy = [_local_xy(point, points[0]) for point in points]
-    keep = [False] * len(points)
-    keep[0] = keep[-1] = True
-    stack = [(0, len(points) - 1)]
-    while stack:
-        first, last = stack.pop()
-        if last <= first + 1:
-            continue
-        ax, ay = xy[first]
-        bx, by = xy[last]
-        dx, dy = bx - ax, by - ay
-        span = math.hypot(dx, dy)
-        farthest, farthest_distance = -1, -1.0
-        for index in range(first + 1, last):
-            px, py = xy[index]
-            if span == 0:
-                distance = math.hypot(px - ax, py - ay)
-            else:
-                distance = abs(dy * (px - ax) - dx * (py - ay)) / span
-            if distance > farthest_distance:
-                farthest, farthest_distance = index, distance
-        if farthest_distance > tolerance:
-            keep[farthest] = True
-            stack.append((first, farthest))
-            stack.append((farthest, last))
-    return [point for point, kept in zip(points, keep) if kept]
-
-
 def _cache_get(key):
     try:
         return cache.get(key)
@@ -207,33 +177,49 @@ def _cache_set(key, value, seconds):
         pass
 
 
-def _route_chunk(anchors):
-    """Route through `anchors` [(lat, lng), ...]; [lat, lng] path or None."""
-    base = str(_setting('LOCATION_ROUTING_BASE_URL', DEFAULT_BASE_URL)).rstrip('/')
+def _match_chunk(points, budget, deadline=None):
+    """Map-match one chunk of GPS points; return a complete [lat, lng] path."""
+    if budget[0] <= 0 or (deadline is not None and time.monotonic() >= deadline):
+        return None
+    base = str(_setting('LOCATION_ROUTING_BASE_URL', DEFAULT_BASE_URL)).strip().rstrip('/')
+    if not base:
+        return None
     profile = str(_setting('LOCATION_ROUTING_PROFILE', 'driving'))
     timeout = float(_setting('LOCATION_ROUTING_TIMEOUT', 6))
-    coordinates = ';'.join(f'{lat:.6f},{lng:.6f}' for lat, lng in anchors)
-    url = f'{base}/route/v1/{profile}/{coordinates}'
-    key = 'loc-road:' + hashlib.sha1(f'{url}|geojson'.encode()).hexdigest()
+    coordinates = ';'.join(f"{point['lng']:.6f},{point['lat']:.6f}" for point in points)
+    timestamps = ';'.join(str(point['timestamp']) for point in points)
+    radiuses = ';'.join(f"{point['accuracy']:.1f}" for point in points)
+    url = f'{base}/match/v1/{profile}/{coordinates}'
+    params = {
+        'geometries': 'geojson',
+        'overview': 'full',
+        'timestamps': timestamps,
+        'radiuses': radiuses,
+        # Location pings are normally a couple of minutes apart. The run has
+        # already been split at real silences, so OSRM must not split at 60s.
+        'gaps': 'ignore',
+    }
+    key = 'loc-road:' + hashlib.sha1(f'{url}|{sorted(params.items())}'.encode()).hexdigest()
 
     cached = _cache_get(key)
     if cached is not None:
         return cached or None  # [] remembers a failure
 
+    remaining = timeout
+    if deadline is not None:
+        remaining = min(remaining, deadline - time.monotonic())
+        if remaining <= 0:
+            return None
+    budget[0] -= 1
     try:
         response = requests.get(
             url,
-            params={
-                'geometries': 'geojson',
-                'overview': 'full',
-                # Don't invent a U-turn at every waypoint.
-                'continue_straight': 'true',
-            },
-            timeout=timeout,
+            params=params,
+            timeout=remaining,
             headers={'User-Agent': 'PhoenixERP-location-map'},
         )
     except requests.RequestException as exc:
-        logger.debug('OSRM route request failed: %s', exc)
+        logger.debug('OSRM map-match request failed: %s', exc)
         _cache_set(key, [], FAILURE_CACHE_SECONDS)
         return None
 
@@ -247,13 +233,22 @@ def _route_chunk(anchors):
         _cache_set(key, [], FAILURE_CACHE_SECONDS)
         return None
 
-    if data.get('code') != 'Ok':
+    if not isinstance(data, dict) or data.get('code') != 'Ok':
         _cache_set(key, [], FAILURE_CACHE_SECONDS)
         return None
-    routes = data.get('routes') or []
-    coordinates_out = (
-        (routes[0].get('geometry') or {}).get('coordinates') if routes else None
-    ) or []
+    tracepoints = data.get('tracepoints') or []
+    matchings = data.get('matchings') or []
+    # If OSRM split or rejected any part, keep the whole fitted curve. A
+    # partial road line must not silently replace the entire GPS segment.
+    if len(tracepoints) != len(points) or len(matchings) != 1 or not isinstance(matchings[0], dict):
+        _cache_set(key, [], FAILURE_CACHE_SECONDS)
+        return None
+    if any(not isinstance(item, dict) or item.get('matchings_index') != 0 for item in tracepoints):
+        _cache_set(key, [], FAILURE_CACHE_SECONDS)
+        return None
+    geometry = matchings[0].get('geometry') or {}
+    coordinates_out = geometry.get('coordinates') if isinstance(geometry, dict) else None
+    coordinates_out = coordinates_out if isinstance(coordinates_out, list) else []
     path = []
     for pair in coordinates_out:
         try:
@@ -270,48 +265,19 @@ def _route_chunk(anchors):
     return path
 
 
-def _route_span(anchors, budget):
-    """Route a whole span, splitting it when a waypoint cannot be snapped.
-
-    OSRM fails the entire request if a single waypoint is too far from a road
-    (e.g. a reading deep inside a building). Splitting halves the damage to a
-    short stretch instead of losing the person's whole trail.
-    """
-    if len(anchors) < 2 or budget[0] <= 0:
-        return []
-    if len(anchors) <= MAX_WAYPOINTS:
-        budget[0] -= 1
-        path = _route_chunk(anchors)
-        if path:
-            return [path]
-        if len(anchors) <= 3:
-            return []
-        middle = len(anchors) // 2
-        return _route_span(anchors[: middle + 1], budget) + _route_span(
-            anchors[middle:], budget
-        )
-    step = MAX_WAYPOINTS - 1
-    paths = []
-    for start in range(0, len(anchors) - 1, step):
-        paths.extend(_route_span(anchors[start : start + MAX_WAYPOINTS], budget))
-    return paths
-
-
 def _format_minutes(minutes: int) -> str:
     """Minutes since midnight -> "HH:MM" (the label readings carry)."""
     return f'{minutes // 60:02d}:{minutes % 60:02d}'
 
 
-def road_paths_for_staff(readings):
+def road_paths_for_staff(readings, *, deadline=None):
     """Street paths for one person's day.
 
-    `readings` are dicts with lat, lng, time ("HH:MM") and optional accuracy.
+    `readings` are dicts with lat, lng, time ("HH:MM"), timestamp and
+    optional accuracy.
     Returns a list of runs, each {'start': "HH:MM", 'end': "HH:MM",
-    'points': [[lat, lng], ...]}. The times say which readings the path was
-    routed between, so the map can draw a street path for that stretch and
-    keep its fitted curve for the parts routing could not match. An empty
-    list means there is nothing worth routing (or routing is unavailable),
-    and the map should keep its curve everywhere.
+    'points': [[lat, lng], ...]}. A run is returned only when its complete
+    trace was matched. Otherwise the map should keep its fitted curve.
     """
     if not enabled():
         return []
@@ -320,7 +286,7 @@ def road_paths_for_staff(readings):
         return []
     routed = []
     budget = [MAX_ROUTE_ATTEMPTS]
-    # Route the journeys that cover the most ground first; a day with many
+    # Match the journeys that cover the most ground first; a day with many
     # short hops should not spend its allowance on the least useful ones.
     journeys = [
         (spread, run)
@@ -329,15 +295,31 @@ def road_paths_for_staff(readings):
     ]
     journeys.sort(key=lambda item: item[0], reverse=True)
     for _, run in journeys[:MAX_RUNS_PER_STAFF]:
-        anchors = _simplify([(p['lat'], p['lng']) for p in run], SIMPLIFY_METERS)
-        if len(anchors) < 2:
+        if deadline is not None and time.monotonic() >= deadline:
+            break
+        if len(run) < 2:
             continue
-        for path in _route_span(anchors, budget):
+        chunks = []
+        step = MAX_WAYPOINTS - 1
+        for start in range(0, len(run) - 1, step):
+            chunk = run[start : start + MAX_WAYPOINTS]
+            if len(chunk) < 2:
+                continue
+            path = _match_chunk(chunk, budget, deadline)
+            if not path:
+                chunks = []
+                break
+            chunks.append(path)
+        if chunks:
+            # Chunks overlap by one sample. Drop their duplicated join point.
+            path = list(chunks[0])
+            for chunk in chunks[1:]:
+                path.extend(chunk[1:])
             routed.append({
                 'start': _format_minutes(run[0]['minutes']),
                 'end': _format_minutes(run[-1]['minutes']),
                 'points': path,
             })
-        if budget[0] <= 0:
+        if budget[0] <= 0 or (deadline is not None and time.monotonic() >= deadline):
             break
     return routed

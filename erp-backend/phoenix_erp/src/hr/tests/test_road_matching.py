@@ -31,7 +31,8 @@ def osrm_response(coordinates):
     response = Mock(status_code=200)
     response.json.return_value = {
         'code': 'Ok',
-        'routes': [{'geometry': {'coordinates': coordinates}}],
+        'tracepoints': [{'matchings_index': 0} for _ in range(5)],
+        'matchings': [{'geometry': {'coordinates': coordinates}}],
     }
     return response
 

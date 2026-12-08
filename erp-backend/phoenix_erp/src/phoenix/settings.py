@@ -504,17 +504,14 @@ LOCATION_LOG_RETENTION_DAYS = int(os.environ.get('LOCATION_LOG_RETENTION_DAYS', 
 OFFICE_HOURS_START = os.environ.get('OFFICE_HOURS_START', '08:30')
 OFFICE_HOURS_END = os.environ.get('OFFICE_HOURS_END', '17:30')
 
-# Street routing for the Staff Location Map. The map asks an OSRM server to
-# snap each trail to the road network. The public OpenStreetMap demo server is
-# used by default so no key is needed, but it is only meant for light use and
-# the coordinates leave your server; set LOCATION_ROUTING_BASE_URL to your own
-# OSRM instance in production. Set LOCATION_ROUTING_ENABLED=0 to turn street
-# routing off (the map then uses its fitted curve only).
+# Street routing sends staff coordinates to the configured OSRM server.
+# Keep it off unless the organisation has chosen and approved a routing
+# server; use a self-hosted OSRM instance to keep coordinates in-house.
 LOCATION_ROUTING_ENABLED = os.environ.get(
-    'LOCATION_ROUTING_ENABLED', '1'
+    'LOCATION_ROUTING_ENABLED', '0'
 ).strip().lower() not in ('0', 'false', 'no', 'off')
 LOCATION_ROUTING_BASE_URL = os.environ.get(
-    'LOCATION_ROUTING_BASE_URL', 'https://router.project-osrm.org'
+    'LOCATION_ROUTING_BASE_URL', ''
 )
 # OSRM profile. The public demo only has 'driving'; a self-hosted server can
 # offer 'foot' / 'walking' or a custom profile.

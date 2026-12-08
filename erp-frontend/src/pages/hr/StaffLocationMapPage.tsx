@@ -10,7 +10,7 @@
  * Read-only and audit-only: it uses the same location-log endpoint (and
  * permission) as the table view and never affects attendance.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Crosshair, Loader2, MapPin, Maximize2, Table2 } from 'lucide-react';
@@ -106,6 +106,14 @@ const StaffLocationMapPage = () => {
       .filter(branch => Number.isFinite(branch.latitude) && Number.isFinite(branch.longitude));
   }, [data]);
 
+  // Start at the active branch; when the report covers all branches, start at
+  // the first office and let the user choose another from the office list.
+  useEffect(() => {
+    if (focus || branches.length === 0) return;
+    const activeBranch = branches.find(branch => branch.id === data?.branch?.id);
+    setFocus({ kind: 'branch', id: activeBranch?.id ?? branches[0].id, nonce: 0 });
+  }, [focus, branches, data?.branch?.id]);
+
   const visibleStaff = useMemo(
     () => new Set(trails.filter(trail => !hidden.has(trail.staffId)).map(trail => trail.staffId)),
     [trails, hidden]
@@ -139,16 +147,26 @@ const StaffLocationMapPage = () => {
 
   const focusStaffBranch = (staffId: number) => {
     const row = rows.find(item => item.staff_id === staffId);
-    const branchName = row?.branch_name?.trim().toLowerCase();
+    const branchName = (
+      row?.branch_name || row?.readings.find(reading => reading.branch_name)?.branch_name
+    )?.trim().toLowerCase();
     const branch = branchName
       ? branches.find(item => item.name.trim().toLowerCase() === branchName)
       : undefined;
+    const reading = row?.readings.find(item => item.in_office === true) ?? row?.readings[0];
+    const coordinates = reading
+      ? [Number(reading.latitude), Number(reading.longitude)] as [number, number]
+      : undefined;
     setFocus(current => ({
-      kind: branch ? 'branch' : 'staff',
-      id: branch?.id ?? staffId,
+      kind: branch ? 'branch' : coordinates?.every(Number.isFinite) ? 'point' : 'staff',
+      id: branch ? branch.id : staffId,
+      coordinates: !branch && coordinates?.every(Number.isFinite) ? coordinates : undefined,
       nonce: (current?.nonce ?? 0) + 1,
     }));
   };
+
+  const focusAll = () =>
+    setFocus(current => ({ kind: 'all', nonce: (current?.nonce ?? 0) + 1 }));
 
   const seenRows = rows.filter(row => row.readings_count > 0);
   const totalReadings = rows.reduce((sum, row) => sum + row.readings_count, 0);
@@ -291,6 +309,13 @@ const StaffLocationMapPage = () => {
 
               <div className="rounded-lg border bg-white p-4">
                 <h2 className="mb-2 text-sm font-semibold text-gray-900">Display</h2>
+                <button
+                  type="button"
+                  onClick={focusAll}
+                  className="mb-2 inline-flex items-center gap-1.5 rounded border border-gray-300 px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                >
+                  <Maximize2 className="h-3.5 w-3.5" /> Show all branches
+                </button>
                 <label className="flex items-center gap-2 py-1 text-sm text-gray-700">
                   <input
                     type="checkbox"
@@ -300,8 +325,8 @@ const StaffLocationMapPage = () => {
                   Follow streets
                 </label>
                 <p className="mt-1 text-xs text-gray-500">
-                  Uses OpenStreetMap routing to snap each route to the roads. Every actual reading
-                  is still shown as a dot.
+                  When enabled by your administrator, matches GPS traces to the road network.
+                  Every actual reading is still shown as a dot.
                 </p>
                 {routingNote && <p className="mt-1 text-xs text-gray-500">{routingNote}</p>}
                 <label className="mt-3 flex items-center gap-2 py-1 text-sm text-gray-700">
@@ -317,6 +342,32 @@ const StaffLocationMapPage = () => {
                   with straight lines.
                 </p>
               </div>
+
+              {branches.length > 0 && (
+                <div className="rounded-lg border bg-white p-4">
+                  <h2 className="mb-2 text-sm font-semibold text-gray-900">Offices</h2>
+                  <ul className="max-h-48 space-y-1 overflow-y-auto">
+                    {branches.map(branch => (
+                      <li key={branch.id}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFocus(current => ({
+                              kind: 'branch',
+                              id: branch.id,
+                              nonce: (current?.nonce ?? 0) + 1,
+                            }))
+                          }
+                          className="flex w-full items-center gap-2 rounded px-1.5 py-1 text-left text-sm text-gray-700 hover:bg-gray-50"
+                        >
+                          <MapPin className="h-4 w-4 flex-none text-indigo-600" />
+                          <span className="truncate">{branch.name}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
               <div className="rounded-lg border bg-white p-4">
                 <div className="mb-2 flex items-center justify-between">
@@ -347,27 +398,34 @@ const StaffLocationMapPage = () => {
                       const enabled = !hidden.has(trail.staffId);
                       return (
                         <li key={trail.staffId}>
-                          <button
-                            onClick={() => {
-                              toggleStaff(trail.staffId);
-                              focusStaffBranch(trail.staffId);
-                            }}
-                            className={`flex w-full items-center gap-2 rounded px-1.5 py-1 text-left text-sm hover:bg-gray-50 ${
-                              enabled ? '' : 'opacity-40'
+                          <div
+                            className={`flex items-center gap-1 rounded px-1.5 py-1 hover:bg-gray-50 ${
+                              enabled ? '' : 'opacity-50'
                             }`}
-                            aria-pressed={enabled}
                           >
+                            <input
+                              type="checkbox"
+                              checked={enabled}
+                              onChange={() => toggleStaff(trail.staffId)}
+                              aria-label={`Show ${trail.name}'s trail`}
+                            />
                             <span
                               className="h-3 w-3 flex-none rounded-full border border-white shadow"
                               style={{ backgroundColor: trail.color }}
                             />
-                            <span className="min-w-0 flex-1 truncate text-gray-800">
-                              {trail.name}
-                            </span>
+                            <button
+                              type="button"
+                              onClick={() => focusStaffBranch(trail.staffId)}
+                              title={`Zoom to ${row?.branch_name || 'office'} for ${trail.name}`}
+                              className="flex min-w-0 flex-1 items-center gap-1 text-left text-sm text-gray-800 hover:text-blue-700"
+                            >
+                              <span className="min-w-0 flex-1 truncate">{trail.name}</span>
+                              <Crosshair className="h-3.5 w-3.5 flex-none text-gray-400" />
+                            </button>
                             <span className="flex-none text-xs text-gray-500">
                               {row?.readings_count ?? 0}
                             </span>
-                          </button>
+                          </div>
                         </li>
                       );
                     })}

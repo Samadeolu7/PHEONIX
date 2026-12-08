@@ -1517,21 +1517,20 @@ class AttendanceViewSet(ScopedModelViewSet):
                 'lat': float(ping.latitude),
                 'lng': float(ping.longitude),
                 'time': ping.recorded_at.astimezone(tz).strftime('%H:%M'),
+                'timestamp': int(ping.recorded_at.timestamp()),
                 'accuracy': ping.accuracy_meters,
             })
 
         staff = []
         if road_matching.enabled():
-            # Keep the request bounded: routing is best effort, and an OSRM
-            # server that is down must not hold the page for a minute. Whatever
-            # is not routed in time keeps the map's fitted curve, and the
-            # chunks that were routed are cached for the next visit.
+            # Keep the whole request bounded. Unmatched traces keep the map's
+            # fitted curve, and successful chunks are cached for later visits.
             budget = float(getattr(settings, 'LOCATION_ROUTING_REQUEST_BUDGET', 10))
             deadline = time.monotonic() + budget
             for staff_id, readings in by_staff.items():
                 if time.monotonic() >= deadline:
                     break
-                runs = road_matching.road_paths_for_staff(readings)
+                runs = road_matching.road_paths_for_staff(readings, deadline=deadline)
                 if runs:
                     staff.append({'staff_id': staff_id, 'runs': runs})
 

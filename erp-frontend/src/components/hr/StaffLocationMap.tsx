@@ -35,10 +35,12 @@ export interface MapBranch {
 }
 
 export interface MapFocus {
-  /** What to zoom to: one person's trail, one branch's office, or everything. */
-  kind: 'staff' | 'branch' | 'all';
+  /** What to zoom to: a person's trail, an office, a point, or everything. */
+  kind: 'staff' | 'branch' | 'point' | 'all';
   /** Staff or branch id for 'staff' / 'branch'. */
   id?: number;
+  /** Used when a staff member has readings but no matching office record. */
+  coordinates?: [number, number];
   /** Changes on every click so clicking the same target again re-centres. */
   nonce: number;
 }
@@ -308,6 +310,7 @@ const StaffLocationMap = ({
     if (focus.kind === 'all') {
       const bounds = L.latLngBounds([]);
       for (const trail of trails) {
+        if (!visibleStaff.has(trail.staffId)) continue;
         const trailBounds = boundsForTrail(trail);
         if (trailBounds) bounds.extend(trailBounds);
       }
@@ -320,10 +323,13 @@ const StaffLocationMap = ({
       return;
     }
 
-    if (focus.kind === 'branch') {
-      const branch = branches.find(item => item.id === focus.id);
-      if (!branch) return;
-      const centre = L.latLng(branch.latitude, branch.longitude);
+    if (focus.kind === 'branch' || focus.kind === 'point') {
+      const branch = focus.kind === 'branch' ? branches.find(item => item.id === focus.id) : null;
+      const coordinates = branch
+        ? [branch.latitude, branch.longitude] as [number, number]
+        : focus.coordinates;
+      if (!coordinates || !coordinates.every(Number.isFinite)) return;
+      const centre = L.latLng(coordinates[0], coordinates[1]);
       map.fitBounds(centre.toBounds(BRANCH_ZOOM_METERS), { maxZoom: 18 });
       return;
     }
@@ -331,7 +337,7 @@ const StaffLocationMap = ({
     const trail = trails.find(item => item.staffId === focus.id);
     const bounds = trail ? boundsForTrail(trail) : null;
     if (bounds) map.fitBounds(bounds, { padding: [28, 28], maxZoom: 17 });
-  }, [focus, trails, branches]);
+  }, [focus, trails, branches, visibleStaff]);
 
   return (
     <div

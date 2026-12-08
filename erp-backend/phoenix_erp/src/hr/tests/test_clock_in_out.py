@@ -541,6 +541,10 @@ class OfficeHoursLocationLogTests(TestCase):
         self.assertAlmostEqual(float(points[self.branch.pk]['latitude']), float(OFFICE[0]), places=6)
         self.assertEqual(points[self.branch.pk]['attendance_radius_meters'], 200)
 
+    @override_settings(
+        LOCATION_ROUTING_ENABLED=True,
+        LOCATION_ROUTING_BASE_URL='https://osrm.test',
+    )
     def test_roads_endpoint_returns_street_paths_for_the_day(self):
         self._ping(at(2026, 12, 7, 9, 0), INSIDE)
         self._ping(at(2026, 12, 7, 9, 2), INSIDE)
