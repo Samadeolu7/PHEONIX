@@ -1,2 +1,4 @@
 erp-backend/phoenix_erp/docker-compose.yml
-.claude/
+.claude/*
+!.claude/settings.json
+!.claude/agents/
