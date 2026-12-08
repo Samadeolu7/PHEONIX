@@ -154,6 +154,8 @@ const ProductManagementPage = lazy(() => import('./pages/ProductManagementPage')
 
 // Admin pages
 const UserManagementPage = lazy(() => import('./pages/admin/UserManagementPage'));
+const UserDetailPage = lazy(() => import('./pages/admin/UserDetailPage'));
+const ProductDetailPage = lazy(() => import('./pages/products/ProductDetailPage'));
 const PageDiscussionsPage = lazy(() => import('./pages/admin/PageDiscussionsPage'));
 const DiscussionsWorkspacePage = lazy(() => import('./pages/DiscussionsWorkspacePage'));
 const AccessControlPage = lazy(() => import('./pages/admin/AccessControlPage'));
@@ -2590,6 +2592,15 @@ function App() {
                                   }
                                 />
 
+                                <Route
+                                  path="/admin/users/:id"
+                                  element={
+                                    <ProtectedRoute requiredPermission="user-list" module="users" page="staff-users" action="view">
+                                      <UserDetailPage />
+                                    </ProtectedRoute>
+                                  }
+                                />
+
                                 {/* Page Discussions Config - Directors/Principals only */}
                                 <Route
                                   path="/admin/page-discussions"
@@ -4329,6 +4340,16 @@ function App() {
                                   }
                                 />
 
+                                {/* Savings — Product detail */}
+                                <Route
+                                  path="/savings/products/:id"
+                                  element={
+                                    <ProtectedRoute requiredPermission="product-list" module="products" page="products" action="view">
+                                      <ProductDetailPage kind="savings" />
+                                    </ProtectedRoute>
+                                  }
+                                />
+
                                 {/* Savings — Bulk client contribution amounts for a product */}
                                 <Route
                                   path="/savings/products/:id/contributions"
@@ -4485,6 +4506,16 @@ function App() {
                                   element={
                                     <ProtectedRoute requiredPermission="loan-accounts-view" module="loans" page="loan-products" action="edit">
                                       <LoanProductConfigPage />
+                                    </ProtectedRoute>
+                                  }
+                                />
+
+                                {/* Loans — Product detail (after static /loans/products/* routes) */}
+                                <Route
+                                  path="/loans/products/:id"
+                                  element={
+                                    <ProtectedRoute requiredPermission="loan-accounts-view" module="loans" page="loan-products" action="view">
+                                      <ProductDetailPage kind="loan" />
                                     </ProtectedRoute>
                                   }
                                 />

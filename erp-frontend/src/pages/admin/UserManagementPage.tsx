@@ -23,6 +23,7 @@ import {
   Dashboard,
   UserStatistics,
 } from '../../services/userManagementService';
+import { EntityLink } from '../../components/entities';
 import { branchService, Branch } from '../../services/branchService';
 import { useToast } from '../../hooks/useToast';
 import { usePermission } from '@/hooks/usePermissions';
@@ -662,7 +663,9 @@ const UserManagementPage: React.FC = () => {
                 {users.map(user => (
                   <tr key={user.id} style={{ borderBottom: '1px solid #f3f4f6' }}>
                     <td style={{ padding: '0.75rem' }}>
-                      <div style={{ fontWeight: 500 }}>{user.full_name}</div>
+                      <div style={{ fontWeight: 500 }}>
+                        <EntityLink type="user" id={user.id} label={user.full_name} />
+                      </div>
                       <div style={{ fontSize: '0.875rem', color: '#6b7280' }}>@{user.username}</div>
                       {user.is_owner && (
                         <span style={{ fontSize: '0.75rem', color: '#f59e0b', fontWeight: 500 }}>
