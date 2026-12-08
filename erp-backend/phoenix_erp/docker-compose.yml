@@ -79,6 +79,15 @@ services:
       - EMAIL_HOST_USER=${EMAIL_HOST_USER}
       - EMAIL_HOST_PASSWORD=${EMAIL_HOST_PASSWORD}
       - DEFAULT_FROM_EMAIL=${DEFAULT_FROM_EMAIL}
+      # Staff location coordinates are sent to this OSRM service only when
+      # explicitly enabled. Keep the feature off unless a routing endpoint
+      # has been selected for the organisation.
+      - LOCATION_ROUTING_ENABLED=${LOCATION_ROUTING_ENABLED:-0}
+      - LOCATION_ROUTING_BASE_URL=${LOCATION_ROUTING_BASE_URL:-}
+      - LOCATION_ROUTING_PROFILE=${LOCATION_ROUTING_PROFILE:-driving}
+      - LOCATION_ROUTING_TIMEOUT=${LOCATION_ROUTING_TIMEOUT:-6}
+      - LOCATION_ROUTING_REQUEST_BUDGET=${LOCATION_ROUTING_REQUEST_BUDGET:-10}
+      - LOCATION_ROUTING_LABEL=${LOCATION_ROUTING_LABEL:-OpenStreetMap routing}
       - PYTHONPATH=/app/src
     volumes:
       - kti_static_files:/app/src/staticfiles

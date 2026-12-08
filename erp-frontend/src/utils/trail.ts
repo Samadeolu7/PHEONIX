@@ -172,10 +172,18 @@ export function segmentPolylines(
   segment: TrailSegment,
   options: { smooth: boolean; roads?: RoadRun[] | null }
 ): [number, number][][] {
+  // Inside the attendance radius, small phone position changes mostly show
+  // GPS drift. Keep the readings visible, but don't draw a false journey.
+  if (isStationarySegment(segment)) return [];
   const routed = segmentRoadPaths(segment, options.roads);
   if (routed.length > 0) return routed;
   if (options.smooth) return [segment.path];
   return [segment.points.map(point => [point.lat, point.lng] as [number, number])];
+}
+
+/** A segment whose every reading was within the branch's office radius. */
+export function isStationarySegment(segment: TrailSegment): boolean {
+  return segment.points.length > 0 && segment.points.every(point => point.inOffice === true);
 }
 
 /**
@@ -232,6 +240,7 @@ export function catmullRom(p0: number, p1: number, p2: number, p3: number, t: nu
 export function trailDistanceMeters(segments: TrailSegment[]): number {
   let total = 0;
   for (const segment of segments) {
+    if (isStationarySegment(segment)) continue;
     for (let i = 1; i < segment.path.length; i += 1) {
       total += haversineMeters(segment.path[i - 1], segment.path[i]);
     }

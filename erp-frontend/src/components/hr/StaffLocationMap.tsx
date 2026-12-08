@@ -15,7 +15,7 @@ import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { RoadRun, TrailSegment } from '../../utils/trail';
-import { segmentPolylines } from '../../utils/trail';
+import { isStationarySegment, segmentPolylines } from '../../utils/trail';
 
 export interface MapTrail {
   staffId: number;
@@ -264,25 +264,28 @@ const StaffLocationMap = ({
             .addTo(layers);
         }
 
-        // Mark where the run started and ended.
-        L.circleMarker([first.lat, first.lng], {
-          radius: 5,
-          color: '#15803d',
-          weight: 2,
-          fillColor: '#ffffff',
-          fillOpacity: 1,
-        })
-          .bindTooltip(`Start · ${first.time}`, { direction: 'top', offset: [0, -6] })
-          .addTo(layers);
-        L.circleMarker([last.lat, last.lng], {
-          radius: 5,
-          color: '#b91c1c',
-          weight: 2,
-          fillColor: '#ffffff',
-          fillOpacity: 1,
-        })
-          .bindTooltip(`End · ${last.time}`, { direction: 'top', offset: [0, -6] })
-          .addTo(layers);
+        // Start/end rings are useful for a journey, but misleading for GPS
+        // drift while every reading stays inside the office radius.
+        if (!isStationarySegment(segment)) {
+          L.circleMarker([first.lat, first.lng], {
+            radius: 5,
+            color: '#15803d',
+            weight: 2,
+            fillColor: '#ffffff',
+            fillOpacity: 1,
+          })
+            .bindTooltip(`Start · ${first.time}`, { direction: 'top', offset: [0, -6] })
+            .addTo(layers);
+          L.circleMarker([last.lat, last.lng], {
+            radius: 5,
+            color: '#b91c1c',
+            weight: 2,
+            fillColor: '#ffffff',
+            fillOpacity: 1,
+          })
+            .bindTooltip(`End · ${last.time}`, { direction: 'top', offset: [0, -6] })
+            .addTo(layers);
+        }
       }
     }
 
