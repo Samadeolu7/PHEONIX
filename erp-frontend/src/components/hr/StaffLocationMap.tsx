@@ -70,7 +70,7 @@ const FALLBACK_CENTER: [number, number] = [9.082, 8.6753];
 // Clicking a branch zooms to a box this wide (in metres) around its office
 // point, rather than the whole clock-in radius, so the streets and the
 // readings nearby are actually legible.
-const BRANCH_ZOOM_METERS = 300;
+const BRANCH_ZOOM_METERS = 500;
 
 function boundsForTrail(trail: MapTrail, padding = 0.25): L.LatLngBounds | null {
   const points = trail.segments.flatMap(segment =>
