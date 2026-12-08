@@ -2,6 +2,7 @@
 from rest_framework import viewsets, permissions, status
 from rest_framework.response import Response
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
 from django.contrib.auth.models import Permission
 from django.db import IntegrityError, connection, transaction
 from django.db.models import Q, Count, ProtectedError, RestrictedError
@@ -17,7 +18,34 @@ class TenantViewSet(viewsets.ModelViewSet):
     permission_page = 'tenants'
     queryset = Tenant.objects.all()
     serializer_class = TenantSerializer
-    
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        user = self.request.user
+        if getattr(user, 'is_system_admin', False):
+            return Tenant.objects.all()
+        return Tenant.objects.filter(pk=getattr(user, 'tenant_id', None))
+
+    def _require_system_admin(self):
+        if not getattr(self.request.user, 'is_system_admin', False):
+            raise PermissionDenied('Only system administrators may modify tenants.')
+
+    def create(self, request, *args, **kwargs):
+        self._require_system_admin()
+        return super().create(request, *args, **kwargs)
+
+    def update(self, request, *args, **kwargs):
+        self._require_system_admin()
+        return super().update(request, *args, **kwargs)
+
+    def partial_update(self, request, *args, **kwargs):
+        self._require_system_admin()
+        return super().partial_update(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        self._require_system_admin()
+        return super().destroy(request, *args, **kwargs)
+
     @action(detail=False, methods=['get'])
     def current(self, request):
         """Get current tenant from request"""
@@ -33,7 +61,7 @@ class TenantViewSet(viewsets.ModelViewSet):
             return Response({'error': 'domain parameter required'}, status=400)
         
         try:
-            tenant = Tenant.objects.get(domain=domain)
+            tenant = self.get_queryset().get(domain=domain)
             serializer = self.get_serializer(tenant)
             return Response(serializer.data)
         except Tenant.DoesNotExist:

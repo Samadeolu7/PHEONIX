@@ -230,6 +230,12 @@ def get_current_user(request):
 @throttle_classes([RegisterRateThrottle])
 def register_user(request):
     """Register a new user (for tenant creation or staff invitation)"""
+    from django.conf import settings as django_settings
+    if not getattr(django_settings, 'ALLOW_SELF_REGISTRATION', False):
+        return Response(
+            {'error': 'Self-registration is disabled.'},
+            status=status.HTTP_403_FORBIDDEN,
+        )
     data = request.data
     
     # Validate required fields
