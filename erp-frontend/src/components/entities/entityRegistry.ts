@@ -32,6 +32,57 @@ export const ENTITY_ROUTES = {
   bank: (id: EntityId) => `/banks/${id}`,
   bankAccount: (id: EntityId) => `/banks/accounts/${id}`,
   collectionSheet: (id: EntityId) => `/cash-management/collection-sheets/${id}`,
+
+  // Administration
+  branch: (id: EntityId) => `/admin/branches/${id}/view`,
+
+  // Sales & income
+  invoice: (id: EntityId) => `/sales/invoices/${id}/view`,
+  entitlement: (id: EntityId) => `/incomes/entitlements/${id}/view`,
+  feeStructure: (id: EntityId) => `/incomes/fee-structures/${id}/view`,
+  discountProgram: (id: EntityId) => `/discounts/programs/${id}`,
+  discountApplication: (id: EntityId) => `/discounts/applications/${id}`,
+
+  // HR
+  payrollRun: (id: EntityId) => `/hr/payroll/${id}/view`,
+  payslip: (id: EntityId) => `/hr/payslips/${id}`,
+  staffIou: (id: EntityId) => `/hr/ious/${id}/view`,
+  leaveRequest: (id: EntityId) => `/hr/leave-requests/${id}/view`,
+  attendance: (id: EntityId) => `/hr/attendance/${id}/view`,
+  bonusDeduction: (id: EntityId) => `/hr/bonus-deduction/${id}/view`,
+
+  // Procurement
+  requisition: (id: EntityId) => `/procurement/requisitions/${id}/view`,
+  quote: (id: EntityId) => `/procurement/quotes/${id}/view`,
+  purchaseOrder: (id: EntityId) => `/procurement/orders/${id}/view`,
+  grn: (id: EntityId) => `/procurement/grn/${id}/view`,
+  purchaseReturn: (id: EntityId) => `/procurement/returns/${id}/view`,
+
+  // Inventory
+  salesOrder: (id: EntityId) => `/inventory/sales-orders/${id}`,
+  stockTransfer: (id: EntityId) => `/inventory/transfers/${id}`,
+  materialRequest: (id: EntityId) => `/inventory/material-requests/${id}`,
+  stockAdjustment: (id: EntityId) => `/inventory/adjustments/${id}`,
+  stockAllocation: (id: EntityId) => `/inventory/allocations/${id}`,
+  physicalCount: (id: EntityId) => `/inventory/physical-counts/${id}`,
+  officeUseRequest: (id: EntityId) => `/inventory/office-use-requests/${id}`,
+
+  // Expenses & assets
+  expenseVoucher: (id: EntityId) => `/expenses/vouchers/${id}`,
+  prepaidExpense: (id: EntityId) => `/expenses/prepaid/${id}`,
+  resource: (id: EntityId) => `/expenses/resources/${id}`,
+  resourceConsumption: (id: EntityId) => `/expenses/resource-consumption/${id}`,
+  assetAcquisition: (id: EntityId) => `/assets/acquisitions/${id}`,
+  assetPurchase: (id: EntityId) => `/assets/purchases/${id}`,
+  assetMaintenance: (id: EntityId) => `/assets/maintenance/${id}`,
+
+  // Treasury & banking
+  bankReconciliation: (id: EntityId) => `/banks/reconciliations/${id}`,
+  budgetPeriod: (id: EntityId) => `/budgets/periods/${id}`,
+  borrowing: (id: EntityId) => `/treasury/borrowings/${id}`,
+  pettyCashFund: (id: EntityId) => `/treasury/petty-cash/funds/${id}`,
+  pettyCashReplenishment: (id: EntityId) => `/treasury/petty-cash/replenishments/${id}`,
+  pettyCashVoucher: (id: EntityId) => `/treasury/petty-cash/vouchers/${id}`,
 } as const;
 
 export type EntityType = keyof typeof ENTITY_ROUTES;
