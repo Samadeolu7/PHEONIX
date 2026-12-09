@@ -1,4 +1,5 @@
 // src/pages/receivables/ReceivableDetail.tsx
+import { ClientLink } from '../../components/entities';
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { receivablesService } from '../../services/receivablesService';
@@ -912,7 +913,7 @@ const ClientInfoCard: React.FC<{ receivable: ReceivableDetail }> = ({ receivable
       <div className="space-y-3">
         <div>
           <label className="block text-sm font-medium text-gray-500 mb-1">Name</label>
-          <p className="text-sm text-gray-900">{receivable.client.full_name}</p>
+          <p className="text-sm text-gray-900"><ClientLink id={receivable.client.id} name={receivable.client.full_name} /></p>
         </div>
 
         {receivable.client.email && (

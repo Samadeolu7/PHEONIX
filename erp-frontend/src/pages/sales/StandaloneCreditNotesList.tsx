@@ -1,5 +1,6 @@
 // src/pages/sales/StandaloneCreditNotesList.tsx
 // Global credit notes list – accessible without being nested under a specific invoice
+import { ClientLink } from '../../components/entities';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -396,7 +397,7 @@ const StandaloneCreditNotesList: React.FC = () => {
                     <td className="px-4 py-3 font-mono text-xs text-blue-600 font-medium whitespace-nowrap">
                       {cn.credit_note_number}
                     </td>
-                    <td className="px-4 py-3 text-gray-700">{cn.client?.full_name ?? '—'}</td>
+                    <td className="px-4 py-3 text-gray-700"><ClientLink id={cn.client?.id} name={cn.client?.full_name ?? '—'} /></td>
                     <td className="px-4 py-3">
                       <button
                         onClick={() => navigate(`/sales/invoices/${cn.original_invoice.id}/view`)}

@@ -1,4 +1,5 @@
 // src/pages/receivables/CollectionWorkbench.tsx
+import { EntityLink, ClientLink } from '../../components/entities';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -492,9 +493,9 @@ const CollectionWorkbench: React.FC = () => {
                       <div className="flex justify-between items-start mb-2">
                         <div className="flex-1">
                           <h4 className="font-medium text-gray-900 truncate">
-                            {receivable.client_name}
+                            <ClientLink id={receivable.client} name={receivable.client_name} branchId={receivable.branch} />
                           </h4>
-                          <p className="text-sm text-gray-600">{receivable.reference_number}</p>
+                          <p className="text-sm text-gray-600"><EntityLink type="receivable" id={receivable.id} label={receivable.reference_number} branchId={receivable.branch} /></p>
                         </div>
                         <span
                           className={`px-2 py-1 rounded-full text-xs font-medium border ${getPriorityColor(priority)}`}
