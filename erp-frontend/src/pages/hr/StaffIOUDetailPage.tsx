@@ -21,6 +21,7 @@ import { accountService } from '../../services/accountService';
 import { Account } from '../../types/accounts';
 import { StaffIOU, getIOUStatusColor } from '../../types/hr';
 import { Breadcrumb } from '../../components/ui/Breadcrumb';
+import { EntityLink, StaffLink } from '../../components/entities';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────────────────────
 
@@ -689,7 +690,9 @@ const StaffIOUDetailPage: React.FC = () => {
             <dl className="space-y-3 text-sm">
               <div className="flex justify-between">
                 <dt className="text-gray-500">Staff</dt>
-                <dd className="text-gray-900">{iou.staff_name}</dd>
+                <dd className="text-gray-900">
+                  <StaffLink id={iou.staff} name={iou.staff_name} />
+                </dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-gray-500">Staff ID</dt>
@@ -697,12 +700,16 @@ const StaffIOUDetailPage: React.FC = () => {
               </div>
               <div className="flex justify-between">
                 <dt className="text-gray-500">Created By</dt>
-                <dd className="text-gray-900">{iou.created_by_name}</dd>
+                <dd className="text-gray-900">
+                  <EntityLink type="user" id={iou.created_by} label={iou.created_by_name} />
+                </dd>
               </div>
               {iou.approved_by_name && (
                 <div className="flex justify-between">
                   <dt className="text-gray-500">Approved By</dt>
-                  <dd className="text-gray-900">{iou.approved_by_name}</dd>
+                  <dd className="text-gray-900">
+                    <EntityLink type="user" id={iou.approved_by} label={iou.approved_by_name} />
+                  </dd>
                 </div>
               )}
             </dl>

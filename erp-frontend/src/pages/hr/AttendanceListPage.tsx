@@ -5,6 +5,7 @@ import { Plus, Search, Filter, Calendar, Clock, Users, Eye, Edit, Trash2 } from 
 import { AttendanceStatusBadge } from '../../components/hr/AttendanceStatusBadge';
 import { useAttendanceList, useStaffForDropdown, useDeleteAttendance } from '../../hooks/useHR';
 import { AttendanceFilters, AttendanceStatus } from '../../types/hr';
+import { StaffLink } from '../../components/entities';
 
 const AttendanceListPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -315,7 +316,9 @@ const AttendanceListPage: React.FC = () => {
                   attendanceData.results.map(record => (
                     <tr key={record.id} className="hover:bg-gray-50">
                       <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="text-sm font-medium text-gray-900">{record.staff_name}</div>
+                        <div className="text-sm font-medium text-gray-900">
+                          <StaffLink id={record.staff} name={record.staff_name} />
+                        </div>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                         {new Date(record.date).toLocaleDateString()}

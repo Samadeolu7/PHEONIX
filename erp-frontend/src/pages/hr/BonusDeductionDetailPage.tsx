@@ -28,6 +28,7 @@ import {
 } from '../../types/hr';
 import { Breadcrumb } from '../../components/ui/Breadcrumb';
 import { useQueryClient } from '@tanstack/react-query';
+import { EntityLink, StaffLink } from '../../components/entities';
 
 const BonusDeductionDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -258,7 +259,9 @@ const BonusDeductionDetailPage: React.FC = () => {
                     <User className="h-5 w-5 text-gray-400 mr-3" />
                     <div>
                       <p className="text-sm text-gray-500">Staff Member</p>
-                      <p className="font-medium text-gray-900">{request.staff_name}</p>
+                      <p className="font-medium text-gray-900">
+                        <StaffLink id={request.staff} name={request.staff_name} />
+                      </p>
                     </div>
                   </div>
 
@@ -363,7 +366,7 @@ const BonusDeductionDetailPage: React.FC = () => {
                   </div>
                   <div className="ml-3 flex-1">
                     <p className="text-sm font-medium text-gray-900">Request Created</p>
-                    <p className="text-xs text-gray-500">by {request.requested_by_name}</p>
+                    <p className="text-xs text-gray-500">by <EntityLink type="user" id={request.requested_by} label={request.requested_by_name} /></p>
                     <p className="text-xs text-gray-400">{formatDate(request.requested_date)}</p>
                   </div>
                 </div>
@@ -389,7 +392,7 @@ const BonusDeductionDetailPage: React.FC = () => {
                         Request {request.is_approved ? 'Approved' : 'Rejected'}
                       </p>
                       {request.approved_by_name && (
-                        <p className="text-xs text-gray-500">by {request.approved_by_name}</p>
+                        <p className="text-xs text-gray-500">by <EntityLink type="user" id={request.approved_by} label={request.approved_by_name} /></p>
                       )}
                       <p className="text-xs text-gray-400">{formatDate(request.approved_date)}</p>
                     </div>

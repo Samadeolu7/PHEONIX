@@ -21,6 +21,7 @@ import {
 import { useToast } from '../../hooks/useToast';
 import { AllowanceValue, PAYEBandDetail, StaffIOUDetail } from '../../types/payslip';
 import { api } from '../../services/api';
+import { StaffLink } from '../../components/entities';
 
 /** Payslip PDFs are private: fetch with the staff token, show via a temporary object URL. */
 function PrivatePdfPreview({ path }: { path: string }) {
@@ -342,7 +343,9 @@ const PayslipDetailPage: React.FC = () => {
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div>
                 <p className="text-gray-500">Staff Member</p>
-                <p className="font-medium text-gray-900">{payslip.staff_name}</p>
+                <p className="font-medium text-gray-900">
+                  <StaffLink id={payslip.staff} name={payslip.staff_name} />
+                </p>
               </div>
               <div>
                 <p className="text-gray-500">Payslip Number</p>

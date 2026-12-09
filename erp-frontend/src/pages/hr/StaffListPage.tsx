@@ -19,6 +19,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '../../contexts/ToastContext';
 import hrService from '../../services/hrService';
 import { Staff, StaffFilters } from '../../types/hr';
+import { StaffLink } from '../../components/entities';
 
 const StaffListPage: React.FC = () => {
   const navigate = useNavigate();
@@ -296,7 +297,7 @@ const StaffListPage: React.FC = () => {
                             </div>
                             <div className="ml-4">
                               <div className="text-sm font-medium text-gray-900">
-                                {staff.full_name}
+                                <StaffLink id={staff.id} name={staff.full_name} />
                               </div>
                               <div className="text-sm text-gray-500">
                                 {staff.staff_id ? `ID: ${staff.staff_id}` : ''}

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { usePersonnelChangesReport } from '../../hooks/useHR';
 import { formatDate, formatNumber } from '../../utils/formatters';
+import { StaffLink } from '../entities';
 
 interface PersonnelChangesReportProps {
   periodStart: string;
@@ -288,7 +289,7 @@ export const PersonnelChangesReport: React.FC<PersonnelChangesReportProps> = ({
                   {report.leave_taken.map(leave => (
                     <tr key={leave.id}>
                       <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900">
-                        {leave.staff__first_name} {leave.staff__last_name}
+                        <StaffLink id={leave.staff__id} name={`${leave.staff__first_name} ${leave.staff__last_name}`} />
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600">
                         {leave.leave_type__name}
@@ -334,7 +335,7 @@ export const PersonnelChangesReport: React.FC<PersonnelChangesReportProps> = ({
                   {report.overtime.map(ot => (
                     <tr key={ot.staff__id}>
                       <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900">
-                        {ot.staff__first_name} {ot.staff__last_name}
+                        <StaffLink id={ot.staff__id} name={`${ot.staff__first_name} ${ot.staff__last_name}`} />
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-600">
                         {formatNumber(parseFloat(ot.total_overtime_hours), 2)} hours
