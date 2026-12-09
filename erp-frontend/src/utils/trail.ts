@@ -159,16 +159,6 @@ export function smoothPoints(
   return path;
 }
 
-/** One street route through all readings between these times, in timestamp order. */
-export interface RoadRun {
-  /** Time of the first reading in the routed run, e.g. "09:42". */
-  start: string;
-  /** Time of the last reading in the routed run. */
-  end: string;
-  /** [lat, lng] points along the roads. */
-  points: [number, number][];
-}
-
 /** One component of a uniform Catmull-Rom spline segment. */
 export function catmullRom(p0: number, p1: number, p2: number, p3: number, t: number): number {
   const t2 = t * t;

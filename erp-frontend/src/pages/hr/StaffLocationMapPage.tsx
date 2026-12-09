@@ -29,13 +29,17 @@ import {
 } from 'lucide-react';
 import { clockService } from '../../services/clockService';
 import { localDateString } from '../../utils/geolocation';
-import { parseMinutes, type RoadRun } from '../../utils/trail';
+import { parseMinutes } from '../../utils/trail';
 import {
   buildDayTimeline,
+  drawLegs,
+  routeChains,
   formatClock,
   formatDistance,
   formatDuration,
+  type DrawnLeg,
   type LatLng,
+  type RouteChain,
   type TimelineItem,
 } from '../../utils/timeline';
 import StaffLocationMap, {
@@ -102,16 +106,6 @@ const StaffLocationMapPage = () => {
     retry: false,
   });
 
-  // Street-following trails are best effort and cached server-side, so this
-  // can fail or come back empty without breaking the map.
-  const roadsQuery = useQuery({
-    queryKey: ['staff-location-roads', date],
-    queryFn: () => clockService.getLocationRoads({ date }),
-    enabled: followStreets,
-    retry: false,
-    staleTime: 5 * 60_000,
-  });
-
   const rows = data?.staff ?? [];
   const archived = Boolean(data?.archived);
 
@@ -127,6 +121,60 @@ const StaffLocationMapPage = () => {
       }))
       .filter(person => person.timeline.readings.length > 0);
   }, [data]);
+
+  // The reading-to-reading pairs to route along the streets, per person.
+  const plannedChains = useMemo(() => {
+    const byStaff = new Map<number, RouteChain[]>();
+    for (const person of people) byStaff.set(person.staffId, routeChains(person.timeline));
+    return byStaff;
+  }, [people]);
+
+  const chainRequest = useMemo(() => {
+    const chains: { id: string; points: LatLng[] }[] = [];
+    for (const [staffId, list] of plannedChains) {
+      list.forEach((chain, index) =>
+        chains.push({ id: `${staffId}:${index}`, points: chain.points })
+      );
+    }
+    return chains;
+  }, [plannedChains]);
+
+  // Street routes are best effort and cached server-side; if this fails the
+  // map falls back to fitted curves.
+  const roadsQuery = useQuery({
+    queryKey: ['staff-location-roads', date, chainRequest],
+    queryFn: () => clockService.routeLocationLegs(chainRequest),
+    enabled: followStreets && chainRequest.length > 0,
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+
+  // Street mode (routing on and answered): every person's legs, routed
+  // where possible and straight where a leg couldn't be routed.
+  const legsByStaff = useMemo(() => {
+    if (!followStreets || !roadsQuery.data?.enabled) return undefined;
+    const routed = new Map<string, (LatLng[] | null)[]>();
+    for (const chain of roadsQuery.data.chains) routed.set(chain.id, chain.legs);
+    const byStaff = new Map<number, DrawnLeg[]>();
+    for (const [staffId, list] of plannedChains) {
+      byStaff.set(
+        staffId,
+        drawLegs(
+          list,
+          list.map((_, index) => routed.get(`${staffId}:${index}`) ?? [])
+        )
+      );
+    }
+    return byStaff;
+  }, [followStreets, roadsQuery.data, plannedChains]);
+
+  // Distance moved: along the drawn street legs in street mode (silences
+  // excluded, since that way was not recorded), else the timeline's journeys.
+  const distanceOf = (person: MapPerson) => {
+    const legs = legsByStaff?.get(person.staffId);
+    if (!legs) return person.timeline.distanceMeters;
+    return legs.reduce((sum, leg) => sum + (leg.silence ? 0 : leg.distanceMeters), 0);
+  };
 
   // A new day starts with no playhead and the first person selected.
   const changeDate = (value: string) => {
@@ -207,12 +255,6 @@ const StaffLocationMapPage = () => {
     [people, hidden]
   );
 
-  const roadsByStaff = useMemo(() => {
-    const byStaff = new Map<number, RoadRun[]>();
-    for (const entry of roadsQuery.data?.staff ?? []) byStaff.set(entry.staff_id, entry.runs);
-    return byStaff;
-  }, [roadsQuery.data]);
-
   const routingNote = !followStreets
     ? null
     : roadsQuery.data && !roadsQuery.data.enabled
@@ -222,7 +264,7 @@ const StaffLocationMapPage = () => {
         : roadsQuery.isFetching
           ? 'Finding streets…'
           : roadsQuery.data
-            ? `Each reading is snapped to a street and routed to the next in time order (${roadsQuery.data.provider}).`
+            ? `Each reading is snapped to its nearest street and joined to the next by the shortest route (${roadsQuery.data.provider}).`
             : null;
 
   const toggleStaff = (staffId: number) =>
@@ -251,7 +293,7 @@ const StaffLocationMapPage = () => {
   const totalReadings = rows.reduce((sum, row) => sum + row.readings_count, 0);
   const inOffice = rows.reduce((sum, row) => sum + row.in_office_count, 0);
   const away = rows.reduce((sum, row) => sum + row.away_count, 0);
-  const travelled = people.reduce((sum, person) => sum + person.timeline.distanceMeters, 0);
+  const travelled = people.reduce((sum, person) => sum + distanceOf(person), 0);
   const inOfficePct = inOffice + away > 0 ? Math.round((inOffice / (inOffice + away)) * 100) : null;
 
   const errText = (error as { message?: string } | null)?.message;
@@ -321,8 +363,7 @@ const StaffLocationMapPage = () => {
                   branches={branches}
                   visibleStaff={visibleStaff}
                   smooth={smooth}
-                  followStreets={followStreets}
-                  roads={roadsByStaff}
+                  legs={legsByStaff}
                   showReadings={showReadings}
                   playhead={playhead}
                   focus={focus}
@@ -395,7 +436,7 @@ const StaffLocationMapPage = () => {
                         : 'Not clocked in'}
                       {selectedRow?.clock_out ? ` · out ${selectedRow.clock_out}` : ''}
                       {' · '}
-                      {formatDistance(selected.timeline.distanceMeters)} travelled
+                      {formatDistance(distanceOf(selected))} travelled
                     </p>
                   </div>
                   {selected.timeline.items.length === 0 ? (
@@ -471,11 +512,14 @@ const StaffLocationMapPage = () => {
               )}
 
               <p className="text-xs text-gray-500">
-                Numbered pins and shaded circles summarize places where someone stayed. The street
-                line follows each reading in time order, with the shortest available road route
-                between consecutive points. Small dots show the original GPS readings; hollow grey
-                dots were ignored when summarizing places. Readings are only taken while Phoenix is
-                open, so the trail is only as complete as that.
+                Numbered pins and shaded circles are places where someone stayed. With Follow
+                streets on, each reading is snapped to its nearest street and joined to the next
+                reading by the shortest road route, in time order; readings inside the same place
+                aren&apos;t joined (that is a phone drifting at a desk). Dashed grey lines cross a
+                silence of more than 10 minutes (Phoenix closed or offline): the way the person went
+                wasn&apos;t recorded. Small dots are the raw readings; hollow grey dots were ignored
+                as inaccurate or a one-off GPS jump. Readings are only taken while Phoenix is open,
+                so the trail is only as complete as that.
               </p>
             </div>
 
@@ -546,8 +590,8 @@ const StaffLocationMapPage = () => {
                   Follow streets
                 </label>
                 <p className="mt-1 text-xs text-gray-500">
-                  When enabled by your administrator, every reading is snapped to the nearest
-                  street and routed to the next reading in time order.
+                  When enabled by your administrator, each reading is snapped to its nearest street
+                  and joined to the next by the shortest road route.
                 </p>
                 {routingNote && <p className="mt-1 text-xs text-gray-500">{routingNote}</p>}
                 <label className="mt-3 flex items-center gap-2 py-1 text-sm text-gray-700">
@@ -651,7 +695,7 @@ const StaffLocationMapPage = () => {
                                 <span className="block truncate">{person.name}</span>
                                 <span className="block text-xs text-gray-500">
                                   {places} place{places === 1 ? '' : 's'} ·{' '}
-                                  {formatDistance(person.timeline.distanceMeters)} ·{' '}
+                                  {formatDistance(distanceOf(person))} ·{' '}
                                   {person.timeline.readings.length} readings
                                 </span>
                               </span>

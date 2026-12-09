@@ -10,11 +10,11 @@
  * Phones indoors report positions that wander tens or hundreds of metres.
  * Joining every reading with a straight line makes someone sitting at a desk
  * look like they walked all over the area. This timeline groups the readings
- * into stays; the optional street route is drawn separately through each
- * timestamped reading.
+ * into stays, and routeChains() then plans the street line: reading to
+ * reading in time order, skipping pairs inside one place.
  *
- * Two kinds of reading are left out of place summaries (they are still drawn
- * as dots and still used as street-routing waypoints):
+ * Two kinds of reading are left out of places and the street line (they are
+ * still drawn as dots, marked as ignored):
  *   - inaccurate: the phone itself reported poor accuracy;
  *   - spike: a single reading far away from both neighbours, which sit close
  *     together, or a jump faster than a car could travel.
@@ -23,14 +23,7 @@
  * whose GPS uncertainty overlaps its edge are unclear) says nothing about
  * whether the person moved, so it is only used to label a place as the office.
  */
-import {
-  buildTrailSegments,
-  haversineMeters,
-  parseMinutes,
-  type RoadRun,
-  type TrailPoint,
-  type TrailReading,
-} from './trail';
+import { buildTrailSegments, haversineMeters, type TrailPoint, type TrailReading } from './trail';
 
 export type LatLng = [number, number];
 
@@ -430,75 +423,159 @@ export interface Playhead {
 }
 
 /**
- * Where the person was at `minute`, from their timeline: a place's centre
- * during a stay, a point along the route during a move, or null during a
- * silence or outside the readings.
+ * Where the person was at `minute`: a place's centre during a stay, a point
+ * along the route during a move (along the drawn street leg when there is
+ * one), or null during a silence or outside the readings, so the marker
+ * never travels along a path nobody recorded.
  */
 export function positionAt(
   timeline: DayTimeline,
   minute: number,
-  roads?: RoadRun[] | null
+  legs?: DrawnLeg[] | null
 ): Playhead | null {
-  // When street routes are available, keep the playback marker on the same
-  // snapped route that is drawn between each consecutive pair of readings.
-  for (const road of roads ?? []) {
-    const start = parseMinutes(road.start);
-    const end = parseMinutes(road.end);
-    if (start == null || end == null || minute < start || minute > end || road.points.length < 2) {
-      continue;
-    }
-    const item = timeline.items.find(
-      (candidate): candidate is StayItem | MoveItem =>
-        candidate.kind !== 'gap' && minute >= candidate.startMinutes && minute <= candidate.endMinutes
-    ) ?? timeline.items.find(
-      (candidate): candidate is StayItem | MoveItem => candidate.kind !== 'gap'
-    );
-    if (!item) continue;
-
-    const fraction = end > start ? (minute - start) / (end - start) : 1;
-    const lengths = road.points.slice(1).map((point, index) =>
-      haversineMeters(road.points[index], point)
-    );
-    const total = lengths.reduce((sum, length) => sum + length, 0);
-    let remaining = total * fraction;
-    for (let index = 0; index < lengths.length; index += 1) {
-      if (remaining <= lengths[index] || index === lengths.length - 1) {
-        const segmentFraction = lengths[index] > 0 ? remaining / lengths[index] : 1;
-        const [lat0, lng0] = road.points[index];
-        const [lat1, lng1] = road.points[index + 1];
-        return {
-          position: [
-            lat0 + (lat1 - lat0) * segmentFraction,
-            lng0 + (lng1 - lng0) * segmentFraction,
-          ],
-          state: 'move',
-          item,
-        };
-      }
-      remaining -= lengths[index];
-    }
-  }
-
   for (const item of timeline.items) {
     if (minute < item.startMinutes || minute > item.endMinutes) continue;
     if (item.kind === 'gap') return null;
     if (item.kind === 'stay') return { position: item.center, state: 'stay', item };
+
+    const leg = legs?.find(
+      candidate =>
+        !candidate.silence &&
+        candidate.path.length >= 2 &&
+        minute >= candidate.startMinutes &&
+        minute <= candidate.endMinutes
+    );
+    if (leg) {
+      const span = leg.endMinutes - leg.startMinutes;
+      return {
+        position: pointAlong(leg.path, span > 0 ? (minute - leg.startMinutes) / span : 1),
+        state: 'move',
+        item,
+      };
+    }
+
     for (let i = 1; i < item.path.length; i += 1) {
       const t0 = item.times[i - 1];
       const t1 = item.times[i];
       if (minute > t1) continue;
       const f = t1 > t0 ? (minute - t0) / (t1 - t0) : 1;
-      const [lat0, lng0] = item.path[i - 1];
-      const [lat1, lng1] = item.path[i];
-      return {
-        position: [lat0 + (lat1 - lat0) * f, lng0 + (lng1 - lng0) * f],
-        state: 'move',
-        item,
-      };
+      return { position: pointAlong([item.path[i - 1], item.path[i]], f), state: 'move', item };
     }
     return { position: item.path[item.path.length - 1], state: 'move', item };
   }
   return null;
+}
+
+/** The point `fraction` (0..1) of the way along a line, by distance. */
+export function pointAlong(path: LatLng[], fraction: number): LatLng {
+  if (path.length === 1) return path[0];
+  const lengths = path.slice(1).map((point, i) => haversineMeters(path[i], point));
+  const total = lengths.reduce((sum, length) => sum + length, 0);
+  let remaining = total * Math.min(1, Math.max(0, fraction));
+  for (let i = 0; i < lengths.length; i += 1) {
+    if (remaining <= lengths[i] || i === lengths.length - 1) {
+      const f = lengths[i] > 0 ? Math.min(1, remaining / lengths[i]) : 1;
+      const [lat0, lng0] = path[i];
+      const [lat1, lng1] = path[i + 1];
+      return [lat0 + (lat1 - lat0) * f, lng0 + (lng1 - lng0) * f];
+    }
+    remaining -= lengths[i];
+  }
+  return path[path.length - 1];
+}
+
+/**
+ * One reading-to-reading leg of the day's line: the person was at `from`,
+ * then at `to`. `silence` marks a pair with more than the gap threshold
+ * between them (Phoenix closed or offline), drawn dashed because nobody
+ * recorded the way they went.
+ */
+export interface RouteLeg {
+  from: TimelineReading;
+  to: TimelineReading;
+  silence: boolean;
+}
+
+/** Consecutive legs sharing their end points, routed in one request. */
+export interface RouteChain {
+  points: LatLng[];
+  legs: RouteLeg[];
+}
+
+/**
+ * The reading pairs to join with street routes, in time order.
+ *
+ * Reading 1 -> 2, 2 -> 3, ... over the readings that were used (inaccurate
+ * fixes and GPS spikes are skipped, so the line runs from the reading before
+ * one straight to the reading after it). A pair with both readings inside
+ * the same place is left out: that is a phone drifting at a desk, and the
+ * place's pin and circle already show that time. Legs that join up end to
+ * start form one chain.
+ */
+export function routeChains(
+  timeline: DayTimeline,
+  gapMinutes: number = TIMELINE_DEFAULTS.gapMinutes
+): RouteChain[] {
+  const stayOf = new Map<TimelineReading, StayItem>();
+  for (const item of timeline.items) {
+    if (item.kind !== 'stay') continue;
+    for (const reading of item.readings) stayOf.set(reading, item);
+  }
+  const used = timeline.readings.filter(reading => !reading.ignored);
+
+  const chains: RouteChain[] = [];
+  let current: RouteChain | null = null;
+  for (let i = 1; i < used.length; i += 1) {
+    const from = used[i - 1];
+    const to = used[i];
+    const place = stayOf.get(from);
+    if (place && place === stayOf.get(to)) {
+      current = null;
+      continue;
+    }
+    const leg: RouteLeg = { from, to, silence: to.minutes - from.minutes > gapMinutes };
+    if (current === null) {
+      current = { points: [toLatLng(from)], legs: [] };
+      chains.push(current);
+    }
+    current.points.push(toLatLng(to));
+    current.legs.push(leg);
+  }
+  return chains;
+}
+
+/** A leg ready to draw: along the streets if routed, else a straight line. */
+export interface DrawnLeg {
+  path: LatLng[];
+  routed: boolean;
+  silence: boolean;
+  startMinutes: number;
+  endMinutes: number;
+  distanceMeters: number;
+}
+
+/**
+ * Pair each planned leg with its street route (`routed[c][l]` for chain c,
+ * leg l; null or missing when it couldn't be routed, drawn straight).
+ */
+export function drawLegs(chains: RouteChain[], routed?: (LatLng[] | null)[][] | null): DrawnLeg[] {
+  const out: DrawnLeg[] = [];
+  chains.forEach((chain, c) => {
+    chain.legs.forEach((leg, l) => {
+      const road = routed?.[c]?.[l];
+      const path: LatLng[] =
+        road && road.length >= 2 ? road : [toLatLng(leg.from), toLatLng(leg.to)];
+      out.push({
+        path,
+        routed: Boolean(road && road.length >= 2),
+        silence: leg.silence,
+        startMinutes: leg.from.minutes,
+        endMinutes: leg.to.minutes,
+        distanceMeters: pathLength(path),
+      });
+    });
+  });
+  return out;
 }
 
 /** "08:05" from minutes since midnight. */

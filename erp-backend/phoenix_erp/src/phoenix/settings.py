@@ -487,6 +487,14 @@ ATTENDANCE_TIME_ZONE = os.environ.get(
     TIME_ZONE if TIME_ZONE != 'UTC' else 'Africa/Lagos',
 )
 
+# Nightly absence marking (hr.services.absence_marking): a working day with
+# no clock-in becomes "absent" (or "on_leave" under approved leave). Never
+# marks days before this date, so turning it on doesn't back-fill history
+# (the HR memo making clock-in mandatory went out on 2026-12-08).
+ATTENDANCE_ABSENCE_MARKING_START = os.environ.get('ATTENDANCE_ABSENCE_MARKING_START', '2026-12-09')
+# Working weekdays, Monday=0 ... Sunday=6.
+ATTENDANCE_WORKING_WEEKDAYS = os.environ.get('ATTENDANCE_WORKING_WEEKDAYS', '0,1,2,3,4')
+
 # Web Push (notifications on staff phones / installed app). Generate the key
 # pair once with `python manage.py generate_vapid_keys`; push is off until
 # both keys are set. WEB_PUSH_CONTACT is a mailto: or https: address the
@@ -693,6 +701,12 @@ CELERY_BEAT_SCHEDULE = {
     'purge-old-location-log': {
         'task': 'hr.tasks.purge_old_location_log',
         'schedule': crontab(minute=40, hour=2),
+    },
+    # Mark yesterday's (and any missed day's) no-shows absent
+    # (23:30 UTC = 00:30 Lagos). Also registered by jobs/0005.
+    'mark-absences': {
+        'task': 'hr.tasks.mark_absences',
+        'schedule': crontab(minute=30, hour=23),
     },
     'check-approval-timeouts': {
         'task': 'automations.tasks.check_approval_timeouts',

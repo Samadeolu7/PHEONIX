@@ -129,7 +129,9 @@ class HasActionPermission(BasePermission):
         module_code = self._get_module_code(view)
         page_code   = self._get_page_code(view)
         action_name = self._get_action_code(view)
-        flag        = self._resolve_flag(request.method, action_name)
+        # A view may name the flag an action needs, e.g. a read-only POST
+        # action that should only need can_view.
+        flag = (getattr(view, 'action_permission_flags', None) or {}).get(action_name)             or self._resolve_flag(request.method, action_name)
 
         try:
             from permissions.services import PermissionResolver

@@ -63,17 +63,27 @@ export const clockService = {
   },
 
   /**
-   * HR / directors: the day's trails snapped to the street network.
-   * Best effort — an empty result means the map should keep its own curve.
+   * HR / directors: street routes for the map's reading-to-reading legs.
+   * Each chain's consecutive points are one leg each; a leg comes back null
+   * when it couldn't be routed (the map then draws it straight).
    */
-  async getLocationRoads(
-    params: { date?: string; branch?: number } = {}
+  async routeLocationLegs(
+    chains: { id: string; points: [number, number][] }[]
   ): Promise<StaffLocationRoads> {
-    const q = new URLSearchParams();
-    if (params.date) q.set('date', params.date);
-    if (params.branch) q.set('branch', String(params.branch));
-    const qs = q.toString();
-    return api.get(`/hr/attendance/location-roads/${qs ? `?${qs}` : ''}`);
+    return api.post('/hr/attendance/location-roads/', { chains });
+  },
+
+  /** Public holidays: nobody is marked absent for not clocking in on these. */
+  async getPublicHolidays(year?: number): Promise<PublicHoliday[]> {
+    return api.get(`/hr/attendance/public-holidays/${year ? `?year=${year}` : ''}`);
+  },
+
+  async addPublicHoliday(data: { date: string; name: string }): Promise<PublicHoliday> {
+    return api.post('/hr/attendance/public-holidays/', data);
+  },
+
+  async deletePublicHoliday(id: number): Promise<void> {
+    return api.delete(`/hr/attendance/public-holidays/${id}/`);
   },
 
   // Bulk attendance
@@ -180,26 +190,19 @@ export interface StaffLocationLog {
   retention_days?: number;
 }
 
-/** A street path for one run of readings, with the run's time window. */
-export interface StaffLocationRoadRun {
-  /** Time of the first reading in the routed run, e.g. "09:42". */
-  start: string;
-  /** Time of the last reading in the routed run. */
-  end: string;
-  /** [lat, lng] points along the roads. */
-  points: [number, number][];
-}
-
-/** Street-following trails for the map (OSRM), keyed by staff member. */
+/** Street routes for the map's legs (OSRM). */
 export interface StaffLocationRoads {
-  date: string;
   /** False when street routing is switched off on the server. */
   enabled: boolean;
   /** Where the routes came from, e.g. "OpenStreetMap routing". */
   provider: string;
-  staff: {
-    staff_id: number;
-    /** Only the runs the service could match to a road. */
-    runs: StaffLocationRoadRun[];
-  }[];
+  /** One entry per requested chain; one path (or null) per leg. */
+  chains: { id: string; legs: ([number, number][] | null)[] }[];
+}
+
+/** A day off for the whole organisation; no one is marked absent on it. */
+export interface PublicHoliday {
+  id: number;
+  date: string;
+  name: string;
 }

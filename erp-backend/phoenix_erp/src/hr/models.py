@@ -1713,3 +1713,23 @@ class StaffLocationDaySummary(models.Model):
 
     def __str__(self):
         return f'{self.staff_id} location summary {self.date}'
+
+
+class PublicHoliday(TimeStampedModel):
+    """
+    A day off for the whole organisation (all branches). The nightly absence
+    marking (hr.services.absence_marking) does not mark anyone absent on
+    these days. Entered by HR, since some Nigerian holidays (e.g. Eid) are
+    only declared shortly before.
+    """
+    date = models.DateField()
+    name = models.CharField(max_length=120)
+
+    class Meta:
+        ordering = ['date']
+        constraints = [
+            models.UniqueConstraint(fields=['tenant', 'date'], name='hr_public_holiday_tenant_date'),
+        ]
+
+    def __str__(self):
+        return f'{self.date} {self.name}'

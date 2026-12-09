@@ -3,8 +3,9 @@ import {
   buildDayTimeline,
   formatClock,
   formatDuration,
+  drawLegs,
   positionAt,
-  roadPathForMove,
+  routeChains,
   type MoveItem,
   type StayItem,
 } from '../timeline';
@@ -163,36 +164,99 @@ describe('positionAt', () => {
   });
 });
 
-describe('roadPathForMove', () => {
-  const move: MoveItem = {
-    kind: 'move',
-    path: [
-      [ORIGIN.lat, ORIGIN.lng],
-      [ORIGIN.lat, ORIGIN.lng + 400 / M_PER_LNG],
-    ],
-    times: [9 * 60 + 20, 9 * 60 + 26],
-    readings: [],
-    startMinutes: 9 * 60 + 20,
-    endMinutes: 9 * 60 + 26,
-    distanceMeters: 400,
-  };
-  // A street path for the whole run, including a wiggle at the start desk.
-  const road: [number, number][] = [
-    [ORIGIN.lat + 30 / M_PER_LAT, ORIGIN.lng - 50 / M_PER_LNG],
-    [ORIGIN.lat + 10 / M_PER_LAT, ORIGIN.lng],
-    [ORIGIN.lat + 10 / M_PER_LAT, ORIGIN.lng + 200 / M_PER_LNG],
-    [ORIGIN.lat + 10 / M_PER_LAT, ORIGIN.lng + 400 / M_PER_LNG],
-    [ORIGIN.lat + 30 / M_PER_LAT, ORIGIN.lng + 450 / M_PER_LNG],
-  ];
+describe('routeChains', () => {
+  // Desk, walk 600 m east, desk again; all readings "in office".
+  const timeline = buildDayTimeline([
+    ...sitting(9 * 60, 9 * 60 + 20, 0, 0),
+    at('09:22', 0, 200),
+    at('09:24', 0, 400),
+    ...sitting(9 * 60 + 26, 9 * 60 + 50, 0, 600),
+  ]);
 
-  it('cuts the move out of a longer street run', () => {
-    const path = roadPathForMove(move, [{ start: '09:00', end: '09:50', points: road }]);
-    expect(path).not.toBeNull();
-    expect(path?.slice(1, -1)).toEqual(road.slice(1, 4));
+  it('joins reading to reading in time order, skipping pairs inside one place', () => {
+    const chains = routeChains(timeline);
+    expect(chains).toHaveLength(1);
+    const legs = chains[0].legs;
+    // last desk reading -> 09:22 -> 09:24 -> first reading at the next place
+    expect(legs.map(leg => [leg.from.time, leg.to.time])).toEqual([
+      ['09:20', '09:22'],
+      ['09:22', '09:24'],
+      ['09:24', '09:26'],
+    ]);
+    expect(chains[0].points).toHaveLength(legs.length + 1);
+    expect(legs.every(leg => !leg.silence)).toBe(true);
   });
 
-  it('ignores a street run from another time of day', () => {
-    expect(roadPathForMove(move, [{ start: '11:00', end: '11:30', points: road }])).toBeNull();
+  it('routes straight past ignored readings', () => {
+    const readings = [
+      ...sitting(9 * 60, 9 * 60 + 20, 0, 0),
+      at('09:22', 0, 200),
+      at('09:24', 0, 400, { accuracy_meters: 900 }),
+      at('09:26', 0, 600),
+      ...sitting(9 * 60 + 28, 9 * 60 + 50, 0, 800),
+    ];
+    const legs = routeChains(buildDayTimeline(readings)).flatMap(chain => chain.legs);
+    expect(legs.map(leg => [leg.from.time, leg.to.time])).toContainEqual(['09:22', '09:26']);
+    expect(legs.some(leg => leg.from.time === '09:24' || leg.to.time === '09:24')).toBe(false);
+  });
+
+  it('marks a pair across a long silence so it can be drawn dashed', () => {
+    const legs = routeChains(
+      buildDayTimeline([
+        ...sitting(9 * 60, 9 * 60 + 30, 0, 0),
+        ...sitting(10 * 60 + 30, 11 * 60, 0, 2000),
+      ])
+    ).flatMap(chain => chain.legs);
+    expect(legs).toHaveLength(1);
+    expect(legs[0]).toMatchObject({ silence: true });
+    expect([legs[0].from.time, legs[0].to.time]).toEqual(['09:30', '10:30']);
+  });
+
+  it('plans nothing for a day spent at one desk', () => {
+    expect(routeChains(buildDayTimeline(sitting(9 * 60, 12 * 60, 0, 0, 120)))).toEqual([]);
+  });
+});
+
+describe('drawLegs', () => {
+  const timeline = buildDayTimeline([
+    ...sitting(9 * 60, 9 * 60 + 20, 0, 0, 0),
+    at('09:22', 0, 200),
+    ...sitting(9 * 60 + 24, 9 * 60 + 50, 0, 400, 0),
+  ]);
+  const chains = routeChains(timeline);
+  const street: [number, number][] = [
+    [ORIGIN.lat, ORIGIN.lng],
+    [ORIGIN.lat + 50 / M_PER_LAT, ORIGIN.lng + 100 / M_PER_LNG],
+    [ORIGIN.lat, ORIGIN.lng + 200 / M_PER_LNG],
+  ];
+
+  it('uses the street route where there is one and a straight line where not', () => {
+    const legs = drawLegs(chains, [[street, null]]);
+    expect(legs).toHaveLength(2);
+    expect(legs[0]).toMatchObject({ routed: true, path: street });
+    expect(legs[1].routed).toBe(false);
+    expect(legs[1].path).toHaveLength(2);
+    expect(legs[0].distanceMeters).toBeGreaterThan(legs[1].distanceMeters);
+  });
+
+  it('keeps the playback marker on the street leg while moving', () => {
+    const legs = drawLegs(chains, [[street, null]]);
+    const where = positionAt(timeline, 9 * 60 + 21, legs);
+    expect(where?.state).toBe('move');
+    // Half way along the bent street leg is its northern bend, not the
+    // straight line between the readings.
+    const north = ((where?.position[0] ?? 0) - ORIGIN.lat) * M_PER_LAT;
+    expect(north).toBeGreaterThan(30);
+  });
+
+  it('says "stayed" at a place and shows nothing during a silence', () => {
+    const quiet = buildDayTimeline([
+      ...sitting(9 * 60, 9 * 60 + 30, 0, 0),
+      ...sitting(10 * 60 + 30, 11 * 60, 0, 2000),
+    ]);
+    const legs = drawLegs(routeChains(quiet), null);
+    expect(positionAt(quiet, 9 * 60 + 10, legs)?.state).toBe('stay');
+    expect(positionAt(quiet, 10 * 60, legs)).toBeNull();
   });
 });
 

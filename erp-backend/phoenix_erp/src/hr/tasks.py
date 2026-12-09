@@ -324,3 +324,12 @@ def purge_old_location_log():
     stats = purge()
     logger.info('Location log retention: %s', stats)
     return stats
+
+
+@shared_task(name='hr.tasks.mark_absences', ignore_result=True)
+def mark_absences():
+    """Nightly: mark working days with no clock-in absent (see hr.services.absence_marking)."""
+    from hr.services.absence_marking import mark_recent_absences
+    results = mark_recent_absences()
+    logger.info('Absence marking: %s', results)
+    return results
