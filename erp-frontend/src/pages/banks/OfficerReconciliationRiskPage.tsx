@@ -1,6 +1,8 @@
+
 import React, { useMemo, useState } from 'react';
 import { ArrowUpDown, ShieldAlert, Users } from 'lucide-react';
 import { useOfficerRiskReport } from '../../hooks/useReconciliation';
+import { EntityLink } from '../../components/entities';
 
 type SortKey =
   | 'officer_name'
@@ -165,7 +167,7 @@ const OfficerReconciliationRiskPage: React.FC = () => {
               {sortedRows.map((row) => (
                 <tr key={row.officer_id} className={row.high_priority_count > 0 ? 'bg-red-50' : ''}>
                   <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900">
-                    {row.officer_name}
+                    <EntityLink type="user" id={row.officer_id} label={row.officer_name} />
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
                     {row.branch_name || '—'}

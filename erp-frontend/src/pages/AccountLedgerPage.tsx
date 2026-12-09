@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { EntityLink } from '../components/entities';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { api } from '../services/api';
 import { journalVoucherService, JournalVoucher } from '../services/journalVoucherService';
@@ -734,7 +735,15 @@ const AccountLedgerPage: React.FC = () => {
                           fontWeight: 500,
                         }}
                       >
-                        {entry.reference}
+                        {entry.transaction?.id ? (
+                          <EntityLink
+                            type="transaction"
+                            id={entry.transaction.id}
+                            label={entry.reference}
+                          />
+                        ) : (
+                          entry.reference
+                        )}
                       </td>
                       <td
                         style={{

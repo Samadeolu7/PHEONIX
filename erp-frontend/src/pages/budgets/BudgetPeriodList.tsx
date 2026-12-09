@@ -18,6 +18,7 @@ import {
 import { budgetService } from '../../services/budgetService';
 import { BudgetPeriodListItem, BudgetStatus } from '../../types/budgets';
 import { useToast } from '../../hooks/useToast';
+import { EntityLink } from '../../components/entities';
 
 const BudgetPeriodList: React.FC = () => {
   const navigate = useNavigate();
@@ -231,7 +232,9 @@ const BudgetPeriodList: React.FC = () => {
                 {/* Period Info */}
                 <div className="lg:col-span-4">
                   <div className="flex items-start justify-between mb-2">
-                    <h3 className="text-lg font-semibold text-gray-900">{period.name}</h3>
+                    <h3 className="text-lg font-semibold text-gray-900">
+                      <EntityLink type="budgetPeriod" id={period.id} label={period.name} />
+                    </h3>
                     {getStatusBadge(period.status)}
                   </div>
                   <div className="flex items-center text-sm text-gray-600 mb-1">

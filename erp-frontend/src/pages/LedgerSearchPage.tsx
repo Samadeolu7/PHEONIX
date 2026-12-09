@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { EntityLink } from '../components/entities';
 import { Search, BookOpen, ArrowRight, BookMarked, ChevronDown } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
@@ -306,7 +307,7 @@ const LedgerSearchPage: React.FC = () => {
                       <span
                         className={`text-sm ${acc.account_level === 'PARENT' ? 'font-semibold text-gray-900' : 'text-gray-700'}`}
                       >
-                        {acc.name}
+                        <EntityLink type="glAccount" id={acc.id} label={acc.name} />
                       </span>
                     </div>
                     <div className="col-span-2">

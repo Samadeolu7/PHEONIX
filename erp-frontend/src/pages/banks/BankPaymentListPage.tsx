@@ -13,6 +13,7 @@ import type { AccountsPayableListItem } from '../../types/liabilities';
 import { useApprovalGuard } from '../../hooks/useApprovalGuard';
 import { listPayables } from '../../services/liabilitiesService';
 import TransactionEntriesModal from '../../components/ledger/TransactionEntriesModal';
+import { EntityLink } from '../../components/entities';
 
 const STATUS_BADGE: Record<string, string> = {
   pending: 'bg-yellow-100 text-yellow-700',
@@ -330,12 +331,20 @@ const BankPaymentListPage: React.FC = () => {
                             : 'Expense'}
                       </td>
                       <td className="px-4 py-3 text-gray-600">
-                        {payment.accounts_payable_vendor ||
+                        {!payment.accounts_payable_vendor && payment.supplier ? (
+                          <EntityLink
+                            type="supplier"
+                            id={payment.supplier}
+                            label={payment.supplier_name || `#${payment.supplier}`}
+                          />
+                        ) : (
+                          payment.accounts_payable_vendor ||
                           payment.supplier_name ||
                           payment.accounts_payable_reference ||
                           payment.expense_reference ||
                           payment.reference_number ||
-                          '--'}
+                          '--'
+                        )}
                       </td>
                       <td className="px-4 py-3 text-gray-900">{payment.amount}</td>
                       <td className="px-4 py-3">

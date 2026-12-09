@@ -25,6 +25,7 @@ import {
   usePostReplenishment,
 } from '../../hooks/usePettyCash';
 import { PettyCashReplenishment } from '../../types/pettyCash';
+import { EntityLink } from '../../components/entities';
 
 /* ── Status helpers ──────────────────────────────────────────────────────── */
 const STATUS_INFO: Record<string, { color: string; icon: React.ElementType; label: string }> = {
@@ -376,10 +377,20 @@ export const PettyCashReplenishmentList: React.FC = () => {
                 >
                   <td className="px-6 py-4">
                     <span className="font-mono text-sm font-medium text-blue-700">
-                      {r.replenishment_number}
+                      <EntityLink
+                        type="pettyCashReplenishment"
+                        id={r.id}
+                        label={r.replenishment_number}
+                      />
                     </span>
                   </td>
-                  <td className="px-6 py-4 text-sm text-gray-700">{r.fund_name ?? '—'}</td>
+                  <td className="px-6 py-4 text-sm text-gray-700">
+                    {r.fund ? (
+                      <EntityLink type="pettyCashFund" id={r.fund} label={r.fund_name ?? '—'} />
+                    ) : (
+                      (r.fund_name ?? '—')
+                    )}
+                  </td>
                   <td className="px-6 py-4 text-sm text-gray-500">
                     {r.replenishment_date
                       ? format(new Date(r.replenishment_date), 'MMM dd, yyyy')

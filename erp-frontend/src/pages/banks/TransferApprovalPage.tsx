@@ -7,6 +7,7 @@ import {
   useRejectBankTransfer,
 } from '../../hooks/useBanks';
 import type { BankTransfer } from '../../types/banks';
+import { EntityLink } from '../../components/entities';
 
 const TransferApprovalPage: React.FC = () => {
   const { data: transfers = [], isLoading, error: queryError } = usePendingBankTransferApprovals();
@@ -175,10 +176,30 @@ const TransferApprovalPage: React.FC = () => {
                     </div>
                   </td>
                   <td className="px-6 py-4">
-                    <div className="text-sm text-gray-900">{transfer.source_display}</div>
+                    <div className="text-sm text-gray-900">
+                      {transfer.source_bank_account ? (
+                        <EntityLink
+                          type="bankAccount"
+                          id={transfer.source_bank_account}
+                          label={transfer.source_display}
+                        />
+                      ) : (
+                        transfer.source_display
+                      )}
+                    </div>
                   </td>
                   <td className="px-6 py-4">
-                    <div className="text-sm text-gray-900">{transfer.destination_display}</div>
+                    <div className="text-sm text-gray-900">
+                      {transfer.destination_bank_account ? (
+                        <EntityLink
+                          type="bankAccount"
+                          id={transfer.destination_bank_account}
+                          label={transfer.destination_display}
+                        />
+                      ) : (
+                        transfer.destination_display
+                      )}
+                    </div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-right">
                     <div className="text-sm font-medium text-gray-900">

@@ -18,6 +18,7 @@ import {
   useSuspendBankAccount,
   useActivateBankAccount,
 } from '../../hooks/useBanks';
+import { EntityLink } from '../../components/entities';
 
 const BankAccountDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -135,7 +136,8 @@ const BankAccountDetailPage: React.FC = () => {
           <div>
             <h1 className="text-3xl font-bold text-gray-900">{account.account_name}</h1>
             <p className="text-gray-600 mt-1">
-              {account.bank_name} • {account.account_number}
+              <EntityLink type="bank" id={account.bank} label={account.bank_name} /> •{' '}
+              {account.account_number}
             </p>
           </div>
           <div className="flex gap-2">
@@ -269,12 +271,22 @@ const BankAccountDetailPage: React.FC = () => {
                       <div className="flex justify-between">
                         <dt className="text-gray-600">GL Account:</dt>
                         <dd className="font-medium">
-                          {account.gl_account_code} - {account.gl_account_name}
+                          <EntityLink
+                            type="glAccount"
+                            id={account.gl_account}
+                            label={`${account.gl_account_code} - ${account.gl_account_name}`}
+                          />
                         </dd>
                       </div>
                       <div className="flex justify-between">
                         <dt className="text-gray-600">Manager:</dt>
-                        <dd className="font-medium">{account.account_manager_name}</dd>
+                        <dd className="font-medium">
+                          <EntityLink
+                            type="user"
+                            id={account.account_manager}
+                            label={account.account_manager_name}
+                          />
+                        </dd>
                       </div>
                       {account.date_opened && (
                         <div className="flex justify-between">
