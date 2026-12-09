@@ -1,3 +1,4 @@
+import { EntityLink } from '../../components/entities';
 import React, { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -719,7 +720,7 @@ const SupplierDetailPage: React.FC = () => {
                             color: '#3b82f6',
                           }}
                         >
-                          {po.po_number}
+                          <EntityLink type="purchaseOrder" id={po.id} label={po.po_number} />
                         </td>
                         <td style={{ padding: '0.625rem 0.75rem', fontSize: '0.875rem' }}>
                           {po.order_date ? formatDate(po.order_date) : '—'}
@@ -864,7 +865,7 @@ const SupplierDetailPage: React.FC = () => {
                             fontWeight: 600,
                           }}
                         >
-                          {ap.reference_number}
+                          <EntityLink type="payable" id={ap.id} label={ap.reference_number} />
                         </td>
                         <td style={{ padding: '0.625rem 0.75rem', fontSize: '0.875rem' }}>
                           {ap.invoice_number}

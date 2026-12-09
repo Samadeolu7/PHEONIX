@@ -31,6 +31,7 @@ import {
   CreditCard,
 } from 'lucide-react';
 
+import { EntityLink } from '../../components/entities';
 import { useGRN, usePostGRNToInventoryAndAccounting } from '../../hooks/useProcurement';
 
 import { useToast } from '../../hooks/useToast';
@@ -447,7 +448,8 @@ const GRNDetailPage: React.FC = () => {
                     }}
                   >
                     <Package size={14} />
-                    <strong>Purchase Order:</strong> {grn.po_number}
+                    <strong>Purchase Order:</strong>{' '}
+                    <EntityLink type="purchaseOrder" id={grn.purchase_order} label={grn.po_number} />
                   </p>
                 )}
                 <p
@@ -461,7 +463,8 @@ const GRNDetailPage: React.FC = () => {
                   }}
                 >
                   <Building size={14} />
-                  <strong>Supplier:</strong> {grn.supplier_name}
+                  <strong>Supplier:</strong>{' '}
+                  <EntityLink type="supplier" id={grn.supplier} label={grn.supplier_name} />
                 </p>
                 <p
                   style={{
@@ -528,7 +531,8 @@ const GRNDetailPage: React.FC = () => {
                   }}
                 >
                   <User size={14} />
-                  <strong>Received By:</strong> {grn.received_by_name}
+                  <strong>Received By:</strong>{' '}
+                  <EntityLink type="user" id={grn.received_by} label={grn.received_by_name} />
                 </p>
                 {grn.delivery_note_number && (
                   <p
@@ -729,7 +733,11 @@ const GRNDetailPage: React.FC = () => {
                         color: '#1f2937',
                       }}
                     >
-                      Item #{item.item_id}
+                      <EntityLink
+                        type="inventoryItem"
+                        id={item.item}
+                        label={item.item_name || (item.item != null ? `Item #${item.item}` : '—')}
+                      />
                     </h3>
                     <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>

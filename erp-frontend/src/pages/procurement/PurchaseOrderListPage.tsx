@@ -28,6 +28,7 @@ import {
   useCancelPurchaseOrder,
   useDeletePurchaseOrder,
 } from '../../hooks/useProcurement';
+import { EntityLink } from '../../components/entities';
 import { useToast } from '../../hooks/useToast';
 import { useApprovalGuard } from '../../hooks/useApprovalGuard';
 import { useErrorHandler } from '../../hooks/useErrorHandler';
@@ -425,7 +426,8 @@ const PurchaseOrderListPage: React.FC = () => {
                 marginBottom: spacing.xs,
               }}
             >
-              <h3 style={{ margin: 0, ...typography.h3, color: '#1f2937' }}>{po.po_number}</h3>
+              <h3 style={{ margin: 0, ...typography.h3, color: '#1f2937' }}><EntityLink type="purchaseOrder" id={po.id} label={po.po_number} />
+              </h3>
               <div
                 style={{
                   display: 'flex',
@@ -444,7 +446,8 @@ const PurchaseOrderListPage: React.FC = () => {
               </div>
             </div>
             <p style={{ margin: `0 0 ${spacing.xs} 0`, color: '#6b7280', ...typography.body }}>
-              <strong>Supplier:</strong> {po.supplier_name}
+              <strong>Supplier:</strong>{' '}
+              <EntityLink type="supplier" id={po.supplier} label={po.supplier_name} />
             </p>
             <p style={{ margin: `0 0 ${spacing.xs} 0`, color: '#6b7280', ...typography.body }}>
               <strong>Delivery:</strong> {po.location_name}

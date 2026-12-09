@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { EntityLink, entityTypeForModel } from '../entities';
 import { useNavigate } from 'react-router-dom';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table';
 import { Button } from '@/components/ui/Button';
@@ -211,10 +212,18 @@ export const PayablesList: React.FC<PayablesListProps> = ({
                   className="cursor-pointer hover:bg-muted/50"
                   onClick={() => handleRowClick(payable.id)}
                 >
-                  <TableCell className="font-medium">{payable.invoice_number}</TableCell>
+                  <TableCell className="font-medium">
+                    <EntityLink type="payable" id={payable.id} label={payable.invoice_number} />
+                  </TableCell>
                   <TableCell>
                     <div>
-                      <div className="font-medium">{payable.vendor_name}</div>
+                      <div className="font-medium">
+                        <EntityLink
+                          type={entityTypeForModel(payable.vendor_type) ?? 'supplier'}
+                          id={entityTypeForModel(payable.vendor_type) ? payable.vendor_id : null}
+                          label={payable.vendor_name}
+                        />
+                      </div>
                       <div className="text-xs text-muted-foreground">{payable.vendor_type}</div>
                     </div>
                   </TableCell>

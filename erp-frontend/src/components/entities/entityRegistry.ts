@@ -90,3 +90,22 @@ export type EntityType = keyof typeof ENTITY_ROUTES;
 export function entityPath(type: EntityType, id: EntityId): string {
   return ENTITY_ROUTES[type](encodeURIComponent(String(id)));
 }
+
+/**
+ * Entity type for a Django model name (lower-case, as ContentType.model
+ * returns it), for generic references such as a payable's vendor. Returns
+ * null for models without a detail page, so callers render plain text
+ * instead of linking an id to the wrong kind of page.
+ */
+const MODEL_ENTITY_TYPES: Record<string, EntityType> = {
+  client: 'client',
+  supplier: 'supplier',
+  staff: 'staff',
+  user: 'user',
+  bank: 'bank',
+  bankaccount: 'bankAccount',
+};
+
+export function entityTypeForModel(model: string | null | undefined): EntityType | null {
+  return (model && MODEL_ENTITY_TYPES[model.toLowerCase()]) || null;
+}

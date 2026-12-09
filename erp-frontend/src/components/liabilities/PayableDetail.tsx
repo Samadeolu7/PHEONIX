@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Alert, AlertDescription } from '@/components/ui/Alert';
 
 import { usePayable, useValidateThreeWayMatch } from '../../hooks/usePayables';
+import { EntityLink, entityTypeForModel } from '../entities';
 import { PaymentModal } from './PaymentModal';
 import { ThreeWayMatchResultDisplay } from './ThreeWayMatchResult';
 import { formatCurrency, formatDate, formatDateTime } from '../../utils/formatters';
@@ -150,7 +151,13 @@ export const PayableDetail: React.FC<PayableDetailProps> = ({ payableId }) => {
             <CardContent className="space-y-2">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Vendor:</span>
-                <span className="font-medium">{payable.vendor_name}</span>
+                <span className="font-medium">
+                  <EntityLink
+                  type={entityTypeForModel(payable.vendor_type) ?? 'supplier'}
+                  id={entityTypeForModel(payable.vendor_type) ? payable.vendor_id : null}
+                  label={payable.vendor_name}
+                />
+                </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Type:</span>
@@ -161,7 +168,13 @@ export const PayableDetail: React.FC<PayableDetailProps> = ({ payableId }) => {
                   <Separator />
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Purchase Order:</span>
-                    <span className="font-medium">{payable.purchase_order_details.po_number}</span>
+                    <span className="font-medium">
+                      <EntityLink
+                        type="purchaseOrder"
+                        id={payable.purchase_order_details.id}
+                        label={payable.purchase_order_details.po_number}
+                      />
+                    </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">PO Date:</span>
@@ -233,7 +246,11 @@ export const PayableDetail: React.FC<PayableDetailProps> = ({ payableId }) => {
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Posted By:</span>
                 <span className="font-medium">
-                  {payable.posted_by_name || `User #${payable.posted_by}`}
+                  <EntityLink
+                    type="user"
+                    id={payable.posted_by}
+                    label={payable.posted_by_name || `User #${payable.posted_by}`}
+                  />
                 </span>
               </div>
               <div className="flex justify-between">

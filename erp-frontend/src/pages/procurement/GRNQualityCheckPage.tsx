@@ -1,3 +1,4 @@
+import { EntityLink } from '../../components/entities';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -296,7 +297,8 @@ const GRNQualityCheckPage: React.FC = () => {
             }}
           >
             <div>
-              <strong>Supplier:</strong> {grn.supplier_name}
+              <strong>Supplier:</strong>{' '}
+              <EntityLink type="supplier" id={grn.supplier} label={grn.supplier_name} />
             </div>
             <div>
               <strong>Received Date:</strong> {new Date(grn.received_date).toLocaleDateString()}

@@ -40,6 +40,7 @@ import {
   procurementKeys,
   quotesKeys,
 } from '../../hooks/useProcurement';
+import { EntityLink } from '../../components/entities';
 import { useToast } from '../../hooks/useToast';
 import { useAuth } from '../../contexts/AuthContext';
 import {
@@ -681,7 +682,15 @@ const RequisitionDetailPage: React.FC = () => {
                     REQUESTER
                   </p>
                   <p style={{ margin: 0, fontSize: '14px', color: '#1f2937', fontWeight: 500 }}>
-                    {requisition.requested_by_name || 'Unknown'}
+                    {requisition.requested_by_name ? (
+                      <EntityLink
+                        type="user"
+                        id={requisition.requested_by}
+                        label={requisition.requested_by_name}
+                      />
+                    ) : (
+                      'Unknown'
+                    )}
                   </p>
                   <p style={{ margin: 0, fontSize: '12px', color: '#6b7280' }}>
                     ID: {requisition.requested_by}
@@ -1153,7 +1162,11 @@ const RequisitionDetailPage: React.FC = () => {
                         <h4
                           style={{ margin: 0, fontSize: '16px', fontWeight: 600, color: '#1f2937' }}
                         >
-                          {item.item_name || 'Unknown Item'}
+                          <EntityLink
+                            type="inventoryItem"
+                            id={item.item}
+                            label={item.item_name || 'Unknown Item'}
+                          />
                         </h4>
                         <span
                           style={{

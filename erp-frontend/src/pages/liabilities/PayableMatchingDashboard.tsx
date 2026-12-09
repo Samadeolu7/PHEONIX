@@ -20,6 +20,7 @@ import {
   getFailedValidation,
   validateThreeWayMatch,
 } from '../../services/liabilitiesService';
+import { EntityLink, entityTypeForModel } from '../../components/entities';
 import type { AccountsPayableListItem } from '../../types/liabilities';
 
 type TabId = 'pending' | 'failed';
@@ -246,7 +247,13 @@ const PayableMatchingDashboard: React.FC = () => {
                           {item.reference_number}
                         </Link>
                       </td>
-                      <td className="px-3 py-2 text-gray-900">{item.vendor_name}</td>
+                      <td className="px-3 py-2 text-gray-900">
+                        <EntityLink
+                          type={entityTypeForModel(item.vendor_type) ?? 'supplier'}
+                          id={entityTypeForModel(item.vendor_type) ? item.vendor_id : null}
+                          label={item.vendor_name}
+                        />
+                      </td>
                       <td className="px-3 py-2 text-gray-600">{item.invoice_number}</td>
                       <td className="px-3 py-2 text-right text-gray-900">
                         ₦{parseFloat(item.amount).toLocaleString()}

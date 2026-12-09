@@ -36,6 +36,7 @@ import {
   usePostPurchaseReturn,
   useUpdatePurchaseReturnStatus,
 } from '../../hooks/useProcurement';
+import { EntityLink } from '../../components/entities';
 import { useToast } from '../../hooks/useToast';
 import { procurementService } from '../../services/procurementService';
 import type { GLEntriesResponse } from '../../services/procurementService';
@@ -593,7 +594,11 @@ const ReturnDetailPage: React.FC = () => {
                   }}
                 >
                   <Building size={14} />
-                  {returnData.supplier_name}
+                  <EntityLink
+                    type="supplier"
+                    id={returnData.supplier}
+                    label={returnData.supplier_name}
+                  />
                 </p>
               </div>
 
@@ -1157,7 +1162,7 @@ const ReturnDetailPage: React.FC = () => {
                         {entry.account_code}
                       </td>
                       <td style={{ padding: '10px 12px', color: '#374151' }}>
-                        {entry.account_name}
+                        <EntityLink type="glAccount" id={entry.account_id} label={entry.account_name} />
                       </td>
                       <td
                         style={{
