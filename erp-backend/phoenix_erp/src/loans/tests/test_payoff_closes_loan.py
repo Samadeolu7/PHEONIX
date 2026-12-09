@@ -84,3 +84,30 @@ class PayoffClosesLoanTests(PaymentAllocationFollowsScheduleTestCase):
         call_command("close_paid_off_loans", "--apply")
         loan.refresh_from_db()
         self.assertEqual(loan.status, "active")
+
+    def test_cleanup_page_lists_and_closes(self):
+        from rest_framework.test import APIClient
+        loan = self._loan()
+        loan.record_payment(amount=loan.total_outstanding, payment_account=self.cash_account,
+                            received_by=self.approver)
+        LoanAccount.objects.filter(pk=loan.pk).update(
+            status="active", closed_date=None,
+            outstanding_principal=Decimal("-100.00"), outstanding_interest=Decimal("100.00"))
+        other = self._loan(2)  # genuinely open: not listed
+
+        api = APIClient()
+        api.force_authenticate(user=self.owner)
+        resp = api.get("/api/loans/accounts/cleanup/paid-off-open/")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        rows = resp.json()
+        self.assertEqual([r["loan_number"] for r in rows], [loan.loan_number])
+        self.assertTrue(rows[0]["eligible"])
+
+        resp = api.post(f"/api/loans/accounts/{loan.pk}/close-paid-off/")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self._assert_closed(loan)
+
+        resp = api.post(f"/api/loans/accounts/{other.pk}/close-paid-off/")
+        self.assertEqual(resp.status_code, 400, resp.content)
+        other.refresh_from_db()
+        self.assertEqual(other.status, "active")

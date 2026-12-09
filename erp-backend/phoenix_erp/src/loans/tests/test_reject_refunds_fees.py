@@ -41,6 +41,30 @@ class RejectRefundsFeesTests(ApprovalFeesFromSavingsTests):
             series__code="LFAPR", is_reversed=False, is_reversal=False).exists())
         self.assertFalse(LoanFeeApplication.objects.filter(loan_account=self.loan, posted=True).exists())
 
+    def test_dry_run_changes_nothing(self):
+        acct = self._approve_with_fees()
+        result = refund_loan_fees(self.loan, self.user, dry_run=True)
+        self.assertEqual(result["refunded_total"], Decimal("3500.00"))
+        acct.account.refresh_from_db()
+        self.assertEqual(acct.account.balance, Decimal("6500.00"))
+        self.assertTrue(LoanFeeApplication.objects.filter(loan_account=self.loan, posted=True).exists())
+
+    def test_cleanup_page_refunds_rejected_loan(self):
+        from rest_framework.test import APIClient
+        acct = self._approve_with_fees()
+        LoanAccount.objects.filter(pk=self.loan.pk).update(status="rejected")
+        api = APIClient()
+        api.force_authenticate(user=self.user)
+        resp = api.get("/api/loans/accounts/cleanup/fee-refunds/")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual([(r["loan_number"], r["refund_total"]) for r in resp.json()],
+                         [(self.loan.loan_number, "3500.00")])
+        resp = api.post(f"/api/loans/accounts/{self.loan.pk}/refund-fees/")
+        self.assertEqual(resp.status_code, 200, resp.content)
+        acct.account.refresh_from_db()
+        self.assertEqual(acct.account.balance, Decimal("10000.00"))
+        self.assertEqual(api.get("/api/loans/accounts/cleanup/fee-refunds/").json(), [])
+
     def test_refund_is_not_repeated(self):
         acct = self._approve_with_fees()
         refund_loan_fees(self.loan, self.user)

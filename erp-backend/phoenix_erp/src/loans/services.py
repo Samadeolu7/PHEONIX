@@ -1118,7 +1118,7 @@ def _refundable_lines(loan_account: LoanAccount, journal) -> list:
     return [(name, e.amount, e.account, refundable, fee.pk if fee else None) for e in credits]
 
 
-def refund_loan_fees(loan_account: LoanAccount, user=None, reason: str = '') -> dict:
+def refund_loan_fees(loan_account: LoanAccount, user=None, reason: str = '', dry_run: bool = False) -> dict:
     """
     Give back the refundable fees taken for a loan that will never be
     disbursed (rejected or cancelled before payout).
@@ -1135,6 +1135,8 @@ def refund_loan_fees(loan_account: LoanAccount, user=None, reason: str = '') -> 
     Fees paid in cash at a till are NOT refunded here: a cashier in the
     client's branch has to hand the cash back (cash custody rule), so they are
     returned in ``cash_fees``.
+
+    With ``dry_run`` nothing is posted: the result says what would happen.
 
     Returns {'refunded': [(name, amount)], 'refunded_total': Decimal,
              'cash_fees': [(name, amount)], 'kept': [(name, amount)]}.
@@ -1170,7 +1172,9 @@ def refund_loan_fees(loan_account: LoanAccount, user=None, reason: str = '') -> 
             continue  # its refundable part was already refunded
 
         amount = sum((l[1] for l in to_refund), Decimal('0.00'))
-        if len(to_refund) == len(lines):
+        if dry_run:
+            pass
+        elif len(to_refund) == len(lines):
             journal.reverse(user, reason=reason)
         else:
             series, _ = TransactionSeries.objects.get_or_create(
@@ -1200,7 +1204,7 @@ def refund_loan_fees(loan_account: LoanAccount, user=None, reason: str = '') -> 
         refunded_fee_ids |= {l[4] for l in to_refund if l[4]}
         total += amount
 
-    if refunded_fee_ids:
+    if refunded_fee_ids and not dry_run:
         # Those fees are no longer charged for this loan.
         LoanFeeApplication._base_manager.filter(
             loan_account=loan_account, fee_config_id__in=refunded_fee_ids,

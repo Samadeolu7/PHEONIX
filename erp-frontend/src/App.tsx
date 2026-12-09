@@ -566,6 +566,7 @@ const BudgetVarianceReportPage = lazy(() => import('./pages/budgets/BudgetVarian
 const LoanVerificationPage = lazy(() => import('./pages/loans/LoanVerificationPage'));
 const LoanDisbursementPage = lazy(() => import('./pages/loans/LoanDisbursementPage'));
 const UncollectedLoanFeesPage = lazy(() => import('./pages/loans/UncollectedLoanFeesPage'));
+const LoanCleanupPage = lazy(() => import('./pages/loans/LoanCleanupPage'));
 const LoanSavingsShortfallsPage = lazy(() => import('./pages/loans/LoanSavingsShortfallsPage'));
 
 // Business Day Management page (Feature #3)
@@ -4279,6 +4280,16 @@ function App() {
                                   element={
                                     <ProtectedRoute requiredPermission="loan-accounts-view" module="loans" page="loan-accounts">
                                       <UncollectedLoanFeesPage />
+                                    </ProtectedRoute>
+                                  }
+                                />
+
+                                {/* Fix loans left wrong by older bugs (paid off but open; rejected holding fees) */}
+                                <Route
+                                  path="/loans/cleanup"
+                                  element={
+                                    <ProtectedRoute requiredPermission="loan-accounts-view" module="loans" page="loan-accounts">
+                                      <LoanCleanupPage />
                                     </ProtectedRoute>
                                   }
                                 />

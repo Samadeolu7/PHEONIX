@@ -292,6 +292,105 @@ class LoanAccountViewSet(ScopedModelViewSet):
         from .services import loans_with_uncollected_fees
         return Response(loans_with_uncollected_fees(self.filter_queryset(self.get_queryset())))
 
+    # ── Loan clean-up page (/loans/cleanup) ──────────────────────────────
+    # The same fixes the close_paid_off_loans / refund_rejected_loan_fees
+    # commands make, for staff who can't reach the server. Only loan approvers.
+
+    def _cleanup_forbidden(self, request):
+        from permissions.services import PermissionResolver
+        try:
+            effective = PermissionResolver.resolve(
+                request.user, module='loans', page='loan-accounts', action='approve',
+            )
+        except Exception:
+            return None  # same rollout fail-open as approve/reject
+        if not effective.can_approve:
+            return Response(
+                {'detail': 'Only staff who can approve loans can use the loan clean-up tools.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return None
+
+    @action(detail=False, methods=['get'], url_path='cleanup/paid-off-open')
+    def cleanup_paid_off_open(self, request):
+        """Loans the client paid off in full that were left open."""
+        from . import payoff_cleanup
+        qs = payoff_cleanup.candidates(self.get_queryset()).select_related(
+            'client', 'branch', 'product__product', 'account',
+        ).order_by('loan_number')
+        return Response([payoff_cleanup.describe(loan) for loan in qs])
+
+    @action(detail=True, methods=['post'], url_path='close-paid-off')
+    def close_paid_off(self, request, pk=None):
+        """Close a paid-off loan left open (reverses penalties charged after payoff)."""
+        forbidden = self._cleanup_forbidden(request)
+        if forbidden:
+            return forbidden
+        from . import payoff_cleanup
+        try:
+            result = payoff_cleanup.close(self.get_object(), request.user)
+        except ValidationError as exc:
+            return Response({'detail': ' '.join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(result)
+
+    def _refundable_rejected(self, qs):
+        return qs.filter(
+            status__in=('rejected', 'cancelled'), disbursement_date__isnull=True, is_deleted=False,
+        )
+
+    @staticmethod
+    def _fee_refund_row(loan, result):
+        return {
+            'id': loan.pk,
+            'loan_number': loan.loan_number,
+            'client_id': loan.client_id,
+            'client_name': loan.client.full_name,
+            'branch_name': getattr(loan.branch, 'name', ''),
+            'product_name': loan.product.product.name if loan.product_id else '',
+            'status': loan.status,
+            'refund_total': str(result['refunded_total']),
+            'refunds': [{'description': d, 'amount': str(a)} for d, a in result['refunded']],
+            'cash_fees': [{'description': d, 'amount': str(a)} for d, a in result['cash_fees']],
+            'kept': [{'description': d, 'amount': str(a)} for d, a in result['kept']],
+        }
+
+    @action(detail=False, methods=['get'], url_path='cleanup/fee-refunds')
+    def cleanup_fee_refunds(self, request):
+        """Rejected/cancelled loans still holding refundable fees. Writes nothing."""
+        from .services import refund_loan_fees
+        rows = []
+        qs = self._refundable_rejected(self.get_queryset()).select_related(
+            'client', 'branch', 'product__product',
+        ).order_by('loan_number')
+        for loan in qs:
+            result = refund_loan_fees(loan, request.user, dry_run=True)
+            if result['refunded'] or result['cash_fees']:
+                rows.append(self._fee_refund_row(loan, result))
+        return Response(rows)
+
+    @action(detail=True, methods=['post'], url_path='refund-fees')
+    def refund_fees(self, request, pk=None):
+        """Give back the refundable fees of a rejected/cancelled loan that never paid out."""
+        forbidden = self._cleanup_forbidden(request)
+        if forbidden:
+            return forbidden
+        from .services import refund_loan_fees
+        loan = self.get_object()
+        if not self._refundable_rejected(type(loan).all_objects.filter(pk=loan.pk)).exists():
+            return Response(
+                {'detail': 'Only fees of a rejected or cancelled loan that was never paid out can be refunded.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        from django.db import transaction as _tx
+        try:
+            with _tx.atomic():
+                result = refund_loan_fees(
+                    loan, request.user, reason=f"Loan {loan.loan_number} was {loan.status} — fees refunded",
+                )
+        except ValidationError as exc:
+            return Response({'detail': ' '.join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(self._fee_refund_row(loan, result))
+
     @action(detail=False, methods=['get'], url_path='savings-shortfalls')
     def savings_shortfalls(self, request):
         """
