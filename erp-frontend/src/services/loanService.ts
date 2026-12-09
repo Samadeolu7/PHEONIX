@@ -32,7 +32,9 @@ export interface LoanProduct {
   processing_fee_type: 'fixed' | 'percentage';
   processing_fee_amount: string;
   processing_fee_percentage: string;
+  processing_fee_refundable: boolean;
   insurance_rate: string;
+  insurance_refundable: boolean;
   insurance_income_account: number | null;
   insurance_income_account_name: string | null;
   late_payment_penalty_type: 'fixed' | 'percentage';
@@ -1009,6 +1011,7 @@ export interface LoanProductFee {
   debit_destination: 'cashier' | 'savings' | 'user_choice';
   default_savings_product: number | null;
   default_savings_product_name?: string | null;
+  is_refundable: boolean;
   is_active: boolean;
   order: number;
   created_at: string;

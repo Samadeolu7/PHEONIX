@@ -804,6 +804,9 @@ class LoanAccountViewSet(ScopedModelViewSet):
         data['cash_fees_to_refund_at_till'] = [
             {'description': d, 'amount': str(a)} for d, a in refund['cash_fees']
         ]
+        data['non_refundable_fees_kept'] = [
+            {'description': d, 'amount': str(a)} for d, a in refund['kept']
+        ]
         return Response(data)
 
     @action(detail=True, methods=['post'])

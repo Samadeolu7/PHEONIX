@@ -184,6 +184,11 @@ class LoanProduct(TimeStampedModel, BranchScopedModel, SoftDeleteModel):
         decimal_places=2,
         default=0
     )
+    processing_fee_refundable = models.BooleanField(
+        default=True,
+        help_text="Give the processing fee back to the client if the loan is rejected or "
+                  "cancelled before it is paid out.",
+    )
 
     # Insurance configuration
     insurance_rate = models.DecimalField(
@@ -191,6 +196,11 @@ class LoanProduct(TimeStampedModel, BranchScopedModel, SoftDeleteModel):
         decimal_places=2,
         default=Decimal('0.00'),
         help_text="Insurance premium as percentage of approved loan amount"
+    )
+    insurance_refundable = models.BooleanField(
+        default=True,
+        help_text="Give the insurance back to the client if the loan is rejected or "
+                  "cancelled before it is paid out.",
     )
 
     # Late payment penalties
@@ -3455,6 +3465,11 @@ class LoanProductFee(TimeStampedModel, BranchScopedModel, SoftDeleteModel):
             'when the user picks savings and a specific product is pre-selected. '
             'Leave blank to use the client\'s first active savings account.'
         ),
+    )
+    is_refundable = models.BooleanField(
+        default=True,
+        help_text="Give this fee back to the client if the loan is rejected or cancelled "
+                  "before it is paid out. Untick for non-refundable fees (e.g. a form fee).",
     )
     is_active = models.BooleanField(default=True)
     order = models.PositiveIntegerField(
