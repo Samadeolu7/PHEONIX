@@ -510,7 +510,7 @@ const ServiceItemListPage: React.FC = () => {
                       <span className="text-sm font-mono text-gray-600">{item.code}</span>
                     </td>
                     <td className="px-6 py-4">
-                      <span className="text-sm text-gray-900">{item.category_name}</span>
+                      <span className="text-sm text-gray-900"><EntityLink type="incomeCategory" id={item.category} label={item.category_name} /></span>
                     </td>
                     <td className="px-6 py-4">
                       <div className="flex items-center text-sm text-gray-900">

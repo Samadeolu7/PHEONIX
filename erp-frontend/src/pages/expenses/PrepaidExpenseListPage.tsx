@@ -266,7 +266,7 @@ const PrepaidExpenseListPage: React.FC = () => {
  branchId={expense.branch}
  />
                       </div>
-                      <div className="text-sm text-gray-500">{expense.category_name}</div>
+                      <div className="text-sm text-gray-500"><EntityLink type="expenseCategory" id={expense.category} label={expense.category_name} /></div>
                       {expense.purchase_date && (
                         <div className="text-xs text-gray-400">
                           {new Date(expense.purchase_date).toLocaleDateString()}

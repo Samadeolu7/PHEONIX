@@ -54,11 +54,10 @@ export const cashierAccountService = {
    * Read-only.
    */
   getSummary: async (id: number, date?: string): Promise<Record<string, unknown>> => {
-    const response = await api.get<Record<string, unknown>>(
-      `${BASE_URL}/cashier-accounts/${id}/summary/`,
-      { params: date ? { date } : undefined }
-    );
-    return response;
+    const response = await api.get(`${BASE_URL}/cashier-accounts/${id}/summary/`, {
+      params: date ? { date } : undefined,
+    });
+    return response as Record<string, unknown>;
   },
 
   /**

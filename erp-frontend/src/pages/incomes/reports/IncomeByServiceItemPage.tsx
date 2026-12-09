@@ -4,6 +4,7 @@ import { ArrowLeft, RefreshCw, AlertCircle, Download, Package } from 'lucide-rea
 import { IncomeServiceItemRow } from '../../../services/incomeReportsService';
 import { useIncomeByServiceItem } from '../../../hooks/useIncomeReports';
 import { useAutoRefresh } from '../../../hooks/useAutoRefresh';
+import { EntityLink } from '../../../components/entities';
 
 // Background refresh so income figures posted by other users / cron jobs
 // surface without a manual refresh.
@@ -243,7 +244,13 @@ const IncomeByServiceItemPage: React.FC = () => {
                   <tr key={row.service_item_id} className="hover:bg-gray-50 transition-colors">
                     <td className="px-5 py-3">
                       <div>
-                        <span className="font-medium text-gray-900">{row.service_item_name}</span>
+                        <span className="font-medium text-gray-900">
+                          <EntityLink
+                            type="serviceItem"
+                            id={row.service_item_id}
+                            label={row.service_item_name}
+                          />
+                        </span>
                         <span className="ml-2 font-mono text-xs text-gray-400">
                           {row.service_item_code}
                         </span>

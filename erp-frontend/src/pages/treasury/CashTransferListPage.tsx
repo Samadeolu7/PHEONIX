@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { EntityLink } from '../../components/entities';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -251,7 +252,11 @@ const CashTransferListPage: React.FC = () => {
                         {t.transfer_number}
                       </td>
                       <td className="px-4 py-3 text-gray-600">
-                        {t.cashier_name ?? `Account #${t.cashier_account}`}
+                        <EntityLink
+                          type="cashierAccount"
+                          id={t.cashier_account}
+                          label={t.cashier_name ?? `Account #${t.cashier_account}`}
+                        />
                       </td>
                       <td className="px-4 py-3 text-gray-600">
                         {t.destination_account_name ?? `Account #${t.destination_account}`}

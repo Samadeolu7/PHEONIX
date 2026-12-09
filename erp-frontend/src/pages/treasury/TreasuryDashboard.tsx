@@ -4,6 +4,7 @@
  */
 
 import React, { useState } from 'react';
+import { EntityLink } from '../../components/entities';
 import { format } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -269,7 +270,13 @@ export const TreasuryDashboard: React.FC = () => {
                   <Card key={cashier.cashier_account}>
                     <CardHeader>
                       <CardTitle className="flex items-center justify-between">
-                        <span>{cashier.cashier_name}</span>
+                        <span>
+                          <EntityLink
+                            type="cashierAccount"
+                            id={cashier.cashier_account}
+                            label={cashier.cashier_name}
+                          />
+                        </span>
                         {cashier.needs_reconciliation && (
                           <Badge variant="destructive">Needs Recon</Badge>
                         )}

@@ -429,7 +429,17 @@ const AssetDetailPage: React.FC = () => {
                     </div>
                     <div>
                       <p className="text-sm text-gray-600">Category</p>
-                      <p className="font-medium">{asset.category_details?.name || '-'}</p>
+                      <p className="font-medium">
+                        {asset.category ? (
+                          <EntityLink
+                            type="assetCategory"
+                            id={asset.category}
+                            label={asset.category_details?.name || asset.category_name || '-'}
+                          />
+                        ) : (
+                          '-'
+                        )}
+                      </p>
                     </div>
                     <div>
                       <p className="text-sm text-gray-600">Serial Number</p>
