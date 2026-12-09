@@ -1,4 +1,5 @@
 // src/pages/receivables/AgingReport.tsx
+import { ClientLink } from '../../components/entities';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { receivablesService, CustomerReceivable } from '../../services/receivablesService';
@@ -594,7 +595,7 @@ const AgingReport: React.FC = () => {
                     <tr key={client.client_id} className="hover:bg-gray-50">
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="text-sm font-medium text-gray-900">
-                          {client.client_name}
+                          <ClientLink id={client.client_id} name={client.client_name} />
                         </div>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-right text-sm text-gray-900">

@@ -16,6 +16,7 @@ import Dialog, {
 import { Button } from '@/components/ui/Button';
 import { Label } from '../../components/ui/Label';
 import { UserSelect } from '../../components/ui/UserSelect';
+import { EntityLink } from '../../components/entities';
 
 const ReassignCashierDialog: React.FC<{
   account: CashierAccount | null;
@@ -204,11 +205,17 @@ const CashierAccountListPage: React.FC = () => {
                 {filtered.map(a => (
                   <tr key={a.id} className="hover:bg-gray-50 transition-colors">
                     <td className="px-4 py-3 font-mono text-xs text-gray-600">
-                      {a.account_number}
+                      <EntityLink type="cashierAccount" id={a.id} label={a.account_number} />
                     </td>
-                    <td className="px-4 py-3 font-medium text-gray-900">{a.name}</td>
+                    <td className="px-4 py-3 font-medium text-gray-900">
+                      <EntityLink type="cashierAccount" id={a.id} label={a.name} />
+                    </td>
                     <td className="px-4 py-3 text-gray-600">
-                      {a.cashier_name ?? `User #${a.cashier}`}
+                      <EntityLink
+                        type="user"
+                        id={a.cashier}
+                        label={a.cashier_name ?? `User #${a.cashier}`}
+                      />
                     </td>
                     <td className="px-4 py-3 text-gray-600">
                       {a.account_name ? (
@@ -216,7 +223,7 @@ const CashierAccountListPage: React.FC = () => {
                           {a.account_code && (
                             <span className="text-xs text-gray-400 mr-1">{a.account_code}</span>
                           )}
-                          {a.account_name}
+                          <EntityLink type="glAccount" id={a.account} label={a.account_name} />
                         </span>
                       ) : (
                         <span className="text-gray-400">—</span>

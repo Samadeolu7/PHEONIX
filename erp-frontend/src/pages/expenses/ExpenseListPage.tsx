@@ -17,6 +17,7 @@ import {
 import { useExpenses, useDeleteExpense } from '../../hooks/useExpenses';
 import { useToast } from '../../contexts/ToastContext';
 import { ExpenseFilters, Expense, ExpenseStatus } from '../../types/expense';
+import { EntityLink } from '../../components/entities';
 
 const STATUS_COLORS: Record<ExpenseStatus, string> = {
   draft: 'bg-gray-100 text-gray-700',
@@ -236,9 +237,14 @@ const ExpenseListPage: React.FC = () => {
                 return (
                   <tr key={expense.id} className="hover:bg-gray-50 transition-colors">
                     <td className="px-4 py-3 font-mono text-xs text-blue-600">
-                      {expense.reference_number || `EXP-${expense.id}`}
+                      <EntityLink
+ type="expense"
+ id={expense.id}
+ label={expense.reference_number || `EXP-${expense.id}`}
+ branchId={expense.branch}
+ />
                     </td>
-                    <td className="px-4 py-3 text-gray-700">{expense.category_name}</td>
+                    <td className="px-4 py-3 text-gray-700"><EntityLink type="expenseCategory" id={expense.category} label={expense.category_name} /></td>
                     <td className="px-4 py-3 text-gray-700 max-w-xs truncate">
                       {expense.description}
                     </td>

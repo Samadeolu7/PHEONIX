@@ -19,6 +19,8 @@ import {
   usePostConsumption,
   useDeleteConsumption,
 } from '../../hooks/useResourceConsumption';
+import { EntityLink } from '../../components/entities';
+import { ConsumptionBeneficiaryLink } from '../../components/expenses/ConsumptionBeneficiaryLink';
 
 const ResourceConsumptionDetailPage: React.FC = () => {
   const { id } = useParams();
@@ -188,7 +190,7 @@ const ResourceConsumptionDetailPage: React.FC = () => {
             <div className="space-y-4">
               <div>
                 <p className="text-sm text-gray-500">Resource</p>
-                <p className="font-medium text-lg">{consumption.resource_name}</p>
+                <p className="font-medium text-lg"><EntityLink type="resource" id={consumption.resource} label={consumption.resource_name} /></p>
                 <p className="text-sm text-gray-600">{consumption.resource_type}</p>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -221,7 +223,7 @@ const ResourceConsumptionDetailPage: React.FC = () => {
               <div className="space-y-4">
                 <div>
                   <p className="text-sm text-gray-500">Voucher Number</p>
-                  <p className="font-medium">{consumption.prepaid_voucher_number}</p>
+                  <p className="font-medium"><EntityLink type="expenseVoucher" id={consumption.prepaid_voucher} label={consumption.prepaid_voucher_number} /></p>
                 </div>
                 {consumption.remaining_voucher_balance && (
                   <div className="bg-blue-50 border border-blue-200 rounded p-3">
@@ -237,7 +239,7 @@ const ResourceConsumptionDetailPage: React.FC = () => {
               <div className="space-y-4">
                 <div>
                   <p className="text-sm text-gray-500">Supplier</p>
-                  <p className="font-medium">{consumption.supplier_name}</p>
+                  <p className="font-medium"><EntityLink type="supplier" id={consumption.supplier} label={consumption.supplier_name} /></p>
                 </div>
                 {consumption.invoice_number && (
                   <div>
@@ -249,7 +251,12 @@ const ResourceConsumptionDetailPage: React.FC = () => {
                   <div className="bg-purple-50 border border-purple-200 rounded p-3">
                     <p className="text-sm font-medium text-purple-900">Accounts Payable Created</p>
                     <p className="text-sm text-purple-700">
-                      Payable ID: {consumption.accounts_payable}
+                      Payable ID:{' '}
+ <EntityLink
+ type="payable"
+ id={consumption.accounts_payable}
+ label={consumption.accounts_payable}
+ />
                     </p>
                   </div>
                 )}
@@ -271,7 +278,12 @@ const ResourceConsumptionDetailPage: React.FC = () => {
               </div>
               <div className="md:col-span-2">
                 <p className="text-sm text-gray-500">Name</p>
-                <p className="font-medium">{consumption.beneficiary_name}</p>
+                <p className="font-medium"><ConsumptionBeneficiaryLink
+ beneficiaryType={consumption.beneficiary_type}
+ beneficiaryName={consumption.beneficiary_name}
+ assetId={consumption.asset}
+ employeeId={consumption.employee}
+ /></p>
               </div>
             </div>
           </div>
@@ -320,7 +332,7 @@ const ResourceConsumptionDetailPage: React.FC = () => {
                   <User className="h-5 w-5 text-gray-400" />
                   <div>
                     <p className="text-sm text-gray-500">Operator</p>
-                    <p className="font-medium">{consumption.operator_name}</p>
+                    <p className="font-medium"><EntityLink type="staff" id={consumption.operator} label={consumption.operator_name} /></p>
                   </div>
                 </div>
               )}
@@ -413,7 +425,7 @@ const ResourceConsumptionDetailPage: React.FC = () => {
                       {new Date(consumption.approved_at).toLocaleString()}
                     </p>
                     {consumption.approved_by_name && (
-                      <p className="text-gray-500">by {consumption.approved_by_name}</p>
+                      <p className="text-gray-500">by <EntityLink type="user" id={consumption.approved_by} label={consumption.approved_by_name} /></p>
                     )}
                   </div>
                 </div>
@@ -428,7 +440,7 @@ const ResourceConsumptionDetailPage: React.FC = () => {
                       {new Date(consumption.posted_at).toLocaleString()}
                     </p>
                     {consumption.posted_by_name && (
-                      <p className="text-gray-500">by {consumption.posted_by_name}</p>
+                      <p className="text-gray-500">by <EntityLink type="user" id={consumption.posted_by} label={consumption.posted_by_name} /></p>
                     )}
                   </div>
                 </div>
@@ -443,7 +455,7 @@ const ResourceConsumptionDetailPage: React.FC = () => {
               <div className="space-y-3">
                 <div>
                   <p className="text-sm text-gray-500">Asset Number</p>
-                  <p className="font-medium">{consumption.asset_detail.asset_number}</p>
+                  <p className="font-medium"><EntityLink type="asset" id={consumption.asset} label={consumption.asset_detail.asset_number} /></p>
                 </div>
                 <div>
                   <p className="text-sm text-gray-500">Current Reading</p>

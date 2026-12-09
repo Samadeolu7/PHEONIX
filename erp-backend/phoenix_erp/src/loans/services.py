@@ -828,6 +828,7 @@ def loans_with_uncollected_fees(queryset) -> list[dict]:
         out.append({
             'id': loan.pk,
             'loan_number': loan.loan_number,
+            'client_id': loan.client_id,
             'client_name': loan.client.full_name,
             'branch_name': loan.branch.name if loan.branch_id else '',
             'product_name': loan.product.product.name,

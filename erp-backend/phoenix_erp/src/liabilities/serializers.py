@@ -179,6 +179,8 @@ class AccountsPayableSerializer(serializers.ModelSerializer):
 class AccountsPayableListSerializer(serializers.ModelSerializer):
     """Lightweight serializer for list view"""
     vendor_name = serializers.SerializerMethodField()
+    vendor_type = serializers.SerializerMethodField()
+    vendor_id = serializers.IntegerField(source='object_id', read_only=True)
     account_name = serializers.CharField(source='account.name', read_only=True)
     outstanding_amount = serializers.SerializerMethodField()
     is_overdue = serializers.SerializerMethodField()
@@ -188,11 +190,14 @@ class AccountsPayableListSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'reference_number', 'invoice_number', 'invoice_date', 'due_date',
             'amount', 'amount_paid', 'outstanding_amount',
-            'vendor_name', 'account_name',
+            'vendor_name', 'vendor_type', 'vendor_id', 'account_name',
             'status', 'three_way_match_status',
             'is_overdue', 'purchase_order'
         ]
     
+    def get_vendor_type(self, obj):
+        return obj.content_type.model if obj.content_type else None
+
     def get_vendor_name(self, obj):
         vendor = obj.vendor  # GenericForeignKey
         if vendor:

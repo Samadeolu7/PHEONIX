@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { EntityLink, ClientLink } from '../../components/entities';
 import { useNavigate } from 'react-router-dom';
 import {
   Search,
@@ -351,8 +352,7 @@ const AppliedDiscountsList: React.FC = () => {
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div>
                         <div className="text-sm font-medium text-gray-900">
-                          {discount.application_detail?.application_number ||
-                            `App #${discount.application}`}
+                          <EntityLink type="discountApplication" id={discount.application} label={discount.application_detail?.application_number || `App #${discount.application}`} />
                         </div>
                         <div className="text-xs text-gray-500">
                           {discount.application_detail?.program_detail?.name || 'Program details'}
@@ -362,8 +362,7 @@ const AppliedDiscountsList: React.FC = () => {
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div>
                         <div className="text-sm font-medium text-gray-900">
-                          {discount.receivable_details?.client_name ||
-                            `Receivable #${discount.receivable}`}
+                          <EntityLink type="receivable" id={discount.receivable} label={discount.receivable_details?.client_name || `Receivable #${discount.receivable}`} />
                         </div>
                         <div className="text-xs text-gray-500">
                           Balance:{' '}

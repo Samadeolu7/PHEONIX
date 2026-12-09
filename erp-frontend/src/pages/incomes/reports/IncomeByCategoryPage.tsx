@@ -4,6 +4,7 @@ import { ArrowLeft, RefreshCw, AlertCircle, Download, Tag } from 'lucide-react';
 import { IncomeCategoryRow } from '../../../services/incomeReportsService';
 import { useIncomeByCategory } from '../../../hooks/useIncomeReports';
 import { useAutoRefresh } from '../../../hooks/useAutoRefresh';
+import { EntityLink } from '../../../components/entities';
 
 // Background refresh so income figures posted by other users / cron jobs
 // surface without a manual refresh.
@@ -217,7 +218,13 @@ const IncomeByCategoryPage: React.FC = () => {
                     <td className="px-5 py-3">
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-xs text-gray-400">{row.category_code}</span>
-                        <span className="text-gray-900 font-medium">{row.category_name}</span>
+                        <span className="text-gray-900 font-medium">
+                          <EntityLink
+                            type="incomeCategory"
+                            id={row.category_id}
+                            label={row.category_name}
+                          />
+                        </span>
                       </div>
                     </td>
                     <td className="px-5 py-3 text-right tabular-nums text-gray-900 font-medium">

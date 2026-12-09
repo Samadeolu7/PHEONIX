@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import { resourceConsumptionService } from '../../services/resourceConsumptionService';
 import { useToast } from '../../contexts/ToastContext';
+import { EntityLink } from '../../components/entities';
+import { ConsumptionBeneficiaryLink } from '../../components/expenses/ConsumptionBeneficiaryLink';
 
 const PostingQueuePage: React.FC = () => {
   const navigate = useNavigate();
@@ -289,7 +291,7 @@ const PostingQueuePage: React.FC = () => {
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div>
                         <div className="text-sm font-medium text-gray-900">
-                          {consumption.consumption_number}
+                          <EntityLink type="resourceConsumption" id={consumption.id} label={consumption.consumption_number} branchId={consumption.branch} />
                         </div>
                         <div className="text-sm text-gray-500">
                           Approved:{' '}
@@ -300,13 +302,18 @@ const PostingQueuePage: React.FC = () => {
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="text-sm text-gray-900">{consumption.resource_name}</div>
+                      <div className="text-sm text-gray-900"><EntityLink type="resource" id={consumption.resource} label={consumption.resource_name} /></div>
                       <div className="text-sm text-gray-500">
                         {consumption.quantity_consumed} {consumption.unit_of_measure}
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="text-sm text-gray-900">{consumption.beneficiary_name}</div>
+                      <div className="text-sm text-gray-900"><ConsumptionBeneficiaryLink
+ beneficiaryType={consumption.beneficiary_type}
+ beneficiaryName={consumption.beneficiary_name}
+ assetId={consumption.asset}
+ employeeId={consumption.employee}
+ /></div>
                       <div className="text-sm text-gray-500">
                         {consumption.beneficiary_reference}
                       </div>

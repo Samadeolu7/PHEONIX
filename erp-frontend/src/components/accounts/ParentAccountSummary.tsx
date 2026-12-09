@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { EntityLink } from '../entities';
 import { AccountsService } from '@/services/api/accountsService';
 import { AccountChildSummary } from '@/types/accounts';
 
@@ -164,7 +165,9 @@ export const ParentAccountSummary: React.FC<ParentAccountSummaryProps> = ({ acco
                         {child.code}
                       </span>
                     </td>
-                    <td style={tableCellStyle}>{child.name}</td>
+                    <td style={tableCellStyle}>
+                      <EntityLink type="glAccount" id={child.id} label={child.name} />
+                    </td>
                     <td style={{ ...tableCellStyle, textAlign: 'right', fontWeight: '600' }}>
                       ₦{child.balance.toLocaleString()}
                     </td>

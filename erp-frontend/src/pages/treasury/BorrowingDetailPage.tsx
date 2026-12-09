@@ -20,6 +20,7 @@ import {
   naira,
   todayIso,
 } from './treasuryFormat';
+import { EntityLink } from '../../components/entities';
 
 const Badge: React.FC<{ status: string }> = ({ status }) => (
   <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATUS_STYLES[status] ?? 'bg-gray-100 text-gray-700'}`}>
@@ -152,10 +153,10 @@ const BorrowingDetailPage: React.FC = () => {
           <tbody>
             {b.allocations.map((a) => (
               <tr key={a.id} className="border-t">
-                <td className="px-3 py-2 font-medium">{a.branch_name}{a.branch === b.debit_branch ? ' (pays the bank)' : ''}</td>
+                <td className="px-3 py-2 font-medium"><EntityLink type="branch" id={a.branch} label={a.branch_name} />{a.branch === b.debit_branch ? ' (pays the bank)' : ''}</td>
                 <td className="px-3 py-2 text-right">{naira(a.amount)}</td>
                 <td className="px-3 py-2 text-right">{(a.share * 100).toFixed(1)}%</td>
-                <td className="px-3 py-2">{a.bank_account_name}</td>
+                <td className="px-3 py-2"><EntityLink type="bankAccount" id={a.bank_account} label={a.bank_account_name} /></td>
               </tr>
             ))}
           </tbody>
@@ -224,7 +225,7 @@ Note: ${unsent.map((c) => c.branch_name).join(', ')} ha${unsent.length === 1 ? '
                         const late = c.status === 'pending' && isPast(c.due_date);
                         return (
                           <tr key={c.id} className="border-t border-gray-100">
-                            <td className="py-1.5 pr-3">{c.branch_name}</td>
+                            <td className="py-1.5 pr-3"><EntityLink type="branch" id={c.branch} label={c.branch_name} /></td>
                             <td className="py-1.5 pr-3 text-right">{naira(c.amount)}</td>
                             <td className={`py-1.5 pr-3 ${late ? 'text-red-700 font-medium' : ''}`}>{formatDay(c.due_date)}{late ? ' (late)' : ''}</td>
                             <td className="py-1.5 pr-3"><Badge status={c.status} /></td>

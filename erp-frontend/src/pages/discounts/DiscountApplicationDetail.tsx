@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { EntityLink, ClientLink } from '../../components/entities';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -315,7 +316,7 @@ const DiscountApplicationDetail: React.FC = () => {
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Program Name</label>
                 <p className="text-gray-900 font-medium">
-                  {application.program_detail?.name || `Program #${application.program}`}
+                  <EntityLink type="discountProgram" id={application.program} label={application.program_detail?.name || `Program #${application.program}`} />
                 </p>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -361,7 +362,7 @@ const DiscountApplicationDetail: React.FC = () => {
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Name</label>
                 <p className="text-gray-900">
-                  {application.client_detail?.name || `Client #${application.client}`}
+                  <ClientLink id={application.client} name={application.client_detail?.name || `Client #${application.client}`} />
                 </p>
               </div>
               <div>

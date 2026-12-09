@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Download, FileText, Mail, Search } from 'lucide-react';
 import { hrService } from '../../services/hrService';
+import { EntityLink, StaffLink } from '../../components/entities';
 
 const PAGE_SIZE = 25;
 
@@ -140,13 +141,17 @@ const PayslipListPage: React.FC = () => {
                 {payslips.map(p => (
                   <tr key={p.id} className="hover:bg-gray-50 transition-colors">
                     <td className="px-4 py-3 font-mono text-xs text-blue-600">
-                      {p.payslip_number}
+                      <EntityLink type="payslip" id={p.id} label={p.payslip_number} />
                     </td>
                     <td className="px-4 py-3">
-                      <p className="font-medium text-gray-900">{p.staff_name}</p>
+                      <p className="font-medium text-gray-900">
+                        <StaffLink id={p.staff} name={p.staff_name} />
+                      </p>
                       <p className="text-xs text-gray-400">{p.staff_id}</p>
                     </td>
-                    <td className="px-4 py-3 text-gray-600 text-xs">{p.payroll_reference}</td>
+                    <td className="px-4 py-3 text-gray-600 text-xs">
+                      <EntityLink type="payrollRun" id={p.payroll} label={p.payroll_reference} />
+                    </td>
                     <td className="px-4 py-3 text-right text-gray-700">{fmt(p.basic_salary)}</td>
                     <td className="px-4 py-3 text-right text-gray-700">{fmt(p.gross_pay)}</td>
                     <td className="px-4 py-3 text-right font-semibold text-green-700">

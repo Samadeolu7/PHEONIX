@@ -52,6 +52,23 @@ def calculate_distance(lat1, lon1, lat2, lon2):
 MAX_GPS_ACCURACY_ALLOWANCE_M = 300
 
 
+def classify_office_location(distance_meters, accuracy_meters, radius_meters):
+    """Classify a map reading against the office geofence, accounting for GPS uncertainty.
+
+    True means inside the saved building radius, False means clearly outside,
+    and None means the reported accuracy overlaps the boundary.
+    """
+    distance = _to_float(distance_meters)
+    radius = _to_float(radius_meters) or 50
+    if distance is None:
+        return None
+    if distance <= radius:
+        return True
+    accuracy = _to_float(accuracy_meters) or 0
+    accuracy = min(max(accuracy, 0), MAX_GPS_ACCURACY_ALLOWANCE_M)
+    return None if distance <= radius + accuracy else False
+
+
 def _to_float(value):
     if value is None or value == '':
         return None
@@ -72,7 +89,7 @@ def validate_attendance_location(branch, user_latitude, user_longitude,
         user_longitude: User's current longitude
         max_distance_km: Maximum allowed distance in kilometers. Defaults to the
             branch's own configurable attendance_radius_meters (falls back to
-            1.5 km for branches predating that field, e.g. in older migrations
+            50 m for branches without a configured radius
             or tests that construct a bare Branch() without it).
         accuracy_m: The device's reported GPS accuracy in meters. Added to
             the allowed distance (capped at MAX_GPS_ACCURACY_ALLOWANCE_M) so
@@ -102,7 +119,7 @@ def validate_attendance_location(branch, user_latitude, user_longitude,
         )
 
     if max_distance_km is None:
-        max_distance_km = (getattr(branch, 'attendance_radius_meters', None) or 1500) / 1000
+        max_distance_km = (getattr(branch, 'attendance_radius_meters', None) or 50) / 1000
 
     accuracy = _to_float(accuracy_m)
     allowance_km = 0.0

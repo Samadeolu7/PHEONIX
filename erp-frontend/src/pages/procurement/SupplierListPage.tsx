@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Plus, Search, Edit, Eye, Trash2, Building, Phone, Mail, MapPin } from 'lucide-react';
 import { useSuppliers, useDeleteSupplier } from '../../hooks/useSuppliers';
 import { useToast } from '../../hooks/useToast';
+import { EntityLink } from '../../components/entities';
 
 const SupplierListPage: React.FC = () => {
   const navigate = useNavigate();
@@ -342,7 +343,9 @@ const SupplierListPage: React.FC = () => {
                   <tr key={supplier.id} style={{ borderBottom: '1px solid #f3f4f6' }}>
                     <td style={{ padding: '0.75rem' }}>
                       <div>
-                        <div style={{ fontWeight: 500, marginBottom: '2px' }}>{supplier.name}</div>
+                        <div style={{ fontWeight: 500, marginBottom: '2px' }}>
+                          <EntityLink type="supplier" id={supplier.id} label={supplier.name} />
+                        </div>
                         <div style={{ fontSize: '0.875rem', color: '#6b7280' }}>
                           Code: {supplier.supplier_code}
                         </div>

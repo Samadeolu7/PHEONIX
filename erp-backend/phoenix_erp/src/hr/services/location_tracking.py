@@ -2,9 +2,9 @@
 Office-hours location log: while a staff member has Phoenix open during
 office hours (settings.OFFICE_HOURS_START–END, attendance time zone), the
 web app sends their location every few minutes. Each reading is stored
-with its distance from the acting branch's office point and whether that
-is inside the clock-in radius (same rule as clock-in, GPS allowance
-included).
+with its distance from the acting branch's office point and whether it is
+inside the configured office radius. Readings outside that radius but within
+the phone's GPS uncertainty are marked unclear rather than in-office.
 """
 from datetime import datetime, time, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
@@ -13,7 +13,7 @@ from django.conf import settings
 
 from hr.models import StaffLocationPing, StaffTrackingEvent
 from hr.services.attendance_clock import attendance_now
-from hr.utils import validate_attendance_location
+from hr.utils import classify_office_location, validate_attendance_location
 
 # Readings closer together than this are dropped (several open tabs, focus events).
 MIN_PING_GAP = timedelta(seconds=120)
@@ -119,9 +119,14 @@ def record_ping(*, staff, branch, latitude, longitude, accuracy=None, taken_at=N
 
     distance_m = in_office = None
     if branch is not None and branch.latitude is not None and branch.longitude is not None:
-        ok, distance_km, _ = validate_attendance_location(branch, lat, lng, accuracy_m=acc)
+        # The map's "in office" status uses the configured boundary exactly.
+        # Clock-in validation separately adds GPS uncertainty so a poor fix
+        # does not block staff who are actually inside the building.
+        _, distance_km, _ = validate_attendance_location(branch, lat, lng)
         distance_m = round(distance_km * 1000)
-        in_office = ok
+        in_office = classify_office_location(
+            distance_km * 1000, acc, getattr(branch, 'attendance_radius_meters', None)
+        )
 
     ping = StaffLocationPing.objects.create(
         staff=staff, branch=branch, recorded_at=when, date=when.date(),
@@ -188,3 +193,114 @@ def gaps(readings, events, horizon, fmt):
             'intentional': bool(reason and reason.event in INTENTIONAL),
         })
     return out
+
+
+# ---------------------------------------------------------------------------
+# Retention: keep detail for LOCATION_LOG_RETENTION_DAYS, then one summary
+# row per staff member per day.
+# ---------------------------------------------------------------------------
+
+def retention_days():
+    return max(1, int(getattr(settings, 'LOCATION_LOG_RETENTION_DAYS', 183) or 183))
+
+
+def retention_cutoff(today=None):
+    """Days before this date have been (or are due to be) condensed into summaries."""
+    today = today or attendance_now().date()
+    return today - timedelta(days=retention_days())
+
+
+def summarise_day(staff_id, day, readings, events, clock_out=None):
+    """
+    Condense one staff member's day. `readings` / `events` are that day's
+    StaffLocationPing / StaffTrackingEvent rows in time order; `clock_out`
+    (a time) ends the day early, like the live view.
+    """
+    from collections import Counter
+    from hr.services.attendance_clock import attendance_tz
+
+    tz = attendance_tz()
+    _, end = office_hours()
+    horizon = datetime.combine(day, end, tzinfo=tz)
+    if clock_out is not None:
+        horizon = min(horizon, datetime.combine(day, clock_out, tzinfo=tz))
+
+    in_min = away_min = 0.0
+    for cur, nxt in zip(readings, readings[1:]):
+        span = nxt.recorded_at - cur.recorded_at
+        if span > GAP_THRESHOLD:
+            continue  # counted as a gap
+        minutes = span.total_seconds() / 60
+        if cur.in_office:
+            in_min += minutes
+        elif cur.in_office is False:
+            away_min += minutes
+
+    day_gaps = gaps(readings, events, horizon, lambda dt: dt.astimezone(tz).strftime('%H:%M'))
+    branch_counts = Counter(r.branch_id for r in readings if r.branch_id)
+    local = lambda dt: dt.astimezone(tz).time().replace(second=0, microsecond=0)  # noqa: E731
+    return dict(
+        staff_id=staff_id,
+        date=day,
+        branch_id=branch_counts.most_common(1)[0][0] if branch_counts else None,
+        first_seen=local(readings[0].recorded_at) if readings else None,
+        last_seen=local(readings[-1].recorded_at) if readings else None,
+        readings_count=len(readings),
+        in_office_count=sum(1 for r in readings if r.in_office),
+        away_count=sum(1 for r in readings if r.in_office is False),
+        offline_count=sum(1 for r in readings if r.sent_late),
+        in_office_minutes=round(in_min),
+        away_minutes=round(away_min),
+        gaps_count=len(day_gaps),
+        gap_minutes=sum(g['minutes'] for g in day_gaps),
+        intentional_gaps_count=sum(1 for g in day_gaps if g['intentional']),
+        events_count=len(events),
+    )
+
+
+def purge_old_location_log(*, today=None, dry_run=False):
+    """
+    For every day older than the retention period: write one summary per
+    staff member (if not already there), then delete that day's readings and
+    app events. Works a day at a time. Returns counts.
+    """
+    from django.db import transaction
+    from hr.models import Attendance, StaffLocationDaySummary
+
+    cutoff = retention_cutoff(today)
+    days = sorted(
+        set(StaffLocationPing.objects.filter(date__lt=cutoff).values_list('date', flat=True).distinct())
+        | set(StaffTrackingEvent.objects.filter(date__lt=cutoff).values_list('date', flat=True).distinct())
+    )
+    stats = {'cutoff': cutoff.isoformat(), 'days': len(days), 'summaries': 0, 'readings': 0, 'events': 0}
+    for day in days:
+        readings_qs = StaffLocationPing.objects.filter(date=day).order_by('recorded_at')
+        events_qs = StaffTrackingEvent.objects.filter(date=day).order_by('recorded_at')
+        by_staff_r, by_staff_e = {}, {}
+        for r in readings_qs:
+            by_staff_r.setdefault(r.staff_id, []).append(r)
+        for e in events_qs:
+            by_staff_e.setdefault(e.staff_id, []).append(e)
+        staff_ids = set(by_staff_r) | set(by_staff_e)
+        clock_outs = dict(
+            Attendance.objects.filter(date=day, staff_id__in=staff_ids, clock_out__isnull=False)
+            .values_list('staff_id', 'clock_out')
+        )
+        done = set(
+            StaffLocationDaySummary.objects.filter(date=day, staff_id__in=staff_ids)
+            .values_list('staff_id', flat=True)
+        )
+        new = []
+        for sid in staff_ids - done:
+            data = summarise_day(sid, day, by_staff_r.get(sid, []), by_staff_e.get(sid, []), clock_outs.get(sid))
+            new.append(StaffLocationDaySummary(**data))
+        stats['summaries'] += len(new)
+        stats['readings'] += len(readings_qs)
+        stats['events'] += len(events_qs)
+        if dry_run:
+            continue
+        with transaction.atomic():
+            StaffLocationDaySummary.objects.bulk_create(new, ignore_conflicts=True)
+            StaffLocationPing.objects.filter(date=day).delete()
+            StaffTrackingEvent.objects.filter(date=day).delete()
+    return stats

@@ -1,4 +1,5 @@
 ﻿import React, { useState, useEffect } from 'react';
+import { ClientLink } from '../entities';
 import { useNavigate } from 'react-router-dom';
 import {
   ChevronLeft,
@@ -724,7 +725,7 @@ const BulkInvoiceWizard: React.FC<BulkInvoiceWizardProps> = ({ isOpen, onClose, 
                         )}
                         <div>
                           <div className="text-sm font-medium text-gray-900">
-                            {preview.client_name}
+                            <ClientLink id={preview.client_id} name={preview.client_name} />
                           </div>
                           {preview.error_message && (
                             <div className="text-xs text-red-600">{preview.error_message}</div>

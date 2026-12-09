@@ -11,6 +11,7 @@ import {
 import { useToast } from '../../contexts/ToastContext';
 import { useApprovalGuard } from '../../hooks/useApprovalGuard';
 import { ExpenseStatus } from '../../types/expense';
+import { EntityLink } from '../../components/entities';
 
 const STATUS_COLORS: Record<ExpenseStatus, string> = {
   draft: 'bg-gray-100 text-gray-700 border-gray-200',
@@ -213,7 +214,7 @@ const ExpenseDetailPage: React.FC = () => {
         <div className="grid grid-cols-2 gap-x-6 gap-y-4 p-5">
           <div>
             <p className="text-xs text-gray-400 uppercase tracking-wide">Category</p>
-            <p className="text-sm font-medium text-gray-900 mt-0.5">{expense.category_name}</p>
+            <p className="text-sm font-medium text-gray-900 mt-0.5"><EntityLink type="expenseCategory" id={expense.category} label={expense.category_name} /></p>
           </div>
           <div>
             <p className="text-xs text-gray-400 uppercase tracking-wide">Expense Type</p>
@@ -252,7 +253,11 @@ const ExpenseDetailPage: React.FC = () => {
             <div>
               <p className="text-xs text-gray-400 uppercase tracking-wide">Bank Account</p>
               <p className="text-sm font-medium text-gray-900 mt-0.5">
-                {expense.bank_name} — {expense.bank_account_number}
+                <EntityLink
+                  type="bankAccount"
+                  id={expense.bank_account}
+                  label={`${expense.bank_name} — ${expense.bank_account_number}`}
+                />
               </p>
               {expense.bank_account_name && (
                 <p className="text-xs text-gray-500">{expense.bank_account_name}</p>
@@ -292,7 +297,9 @@ const ExpenseDetailPage: React.FC = () => {
             <span className="text-sm font-semibold">Approved</span>
           </div>
           <p className="text-xs text-green-700">
-            Approved by <strong>{expense.approved_by_name}</strong> on{' '}
+            Approved by <strong>
+              <EntityLink type="user" id={expense.approved_by} label={expense.approved_by_name} />
+            </strong> on{' '}
             {formatDate(expense.approved_at)}
           </p>
         </div>

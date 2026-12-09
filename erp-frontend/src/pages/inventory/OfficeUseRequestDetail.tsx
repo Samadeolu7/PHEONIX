@@ -16,6 +16,7 @@ import {
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
+import { EntityLink } from '../../components/entities';
 import { useToast } from '../../hooks/useToast';
 import { useApprovalGuard } from '../../hooks/useApprovalGuard';
 import {
@@ -338,7 +339,7 @@ const OfficeUseRequestDetail: React.FC = () => {
                 <dt className="flex items-center gap-1.5 text-gray-500 font-medium mb-0.5">
                   <User className="w-4 h-4" /> Requested By
                 </dt>
-                <dd className="text-gray-900 font-semibold">{request.requested_by_name}</dd>
+                <dd className="text-gray-900 font-semibold"><EntityLink type="user" id={request.requested_by} label={request.requested_by_name} /></dd>
               </div>
               {request.department && (
                 <div>
@@ -352,7 +353,7 @@ const OfficeUseRequestDetail: React.FC = () => {
                 <dt className="flex items-center gap-1.5 text-gray-500 font-medium mb-0.5">
                   <Package className="w-4 h-4" /> Issue Location
                 </dt>
-                <dd className="text-gray-900">{request.delivery_location_name}</dd>
+                <dd className="text-gray-900"><EntityLink type="stockLocation" id={request.delivery_location} label={request.delivery_location_name} /></dd>
               </div>
               <div className="sm:col-span-2">
                 <dt className="flex items-center gap-1.5 text-gray-500 font-medium mb-0.5">
@@ -401,7 +402,7 @@ const OfficeUseRequestDetail: React.FC = () => {
                       (stockCheck as any).items.find((s: any) => s.item_id === item.item);
                     return (
                       <tr key={item.id} className="hover:bg-gray-50">
-                        <td className="px-4 py-3 font-medium text-gray-900">{item.item_name}</td>
+                        <td className="px-4 py-3 font-medium text-gray-900"><EntityLink type="inventoryItem" id={item.item} label={item.item_name} /></td>
                         <td className="px-4 py-3 font-mono text-xs text-gray-600">
                           {item.item_sku}
                         </td>
@@ -567,7 +568,7 @@ const OfficeUseRequestDetail: React.FC = () => {
                   {new Date(request.created_at).toLocaleString()}
                 </p>
                 <p className="text-sm font-medium text-gray-800">Created (Draft)</p>
-                <p className="text-xs text-gray-500">by {request.requested_by_name}</p>
+                <p className="text-xs text-gray-500">by <EntityLink type="user" id={request.requested_by} label={request.requested_by_name} /></p>
               </li>
 
               {/* Submitted */}
@@ -590,7 +591,7 @@ const OfficeUseRequestDetail: React.FC = () => {
                   </p>
                   <p className="text-sm font-medium text-gray-800">Approved</p>
                   {request.approved_by_name && (
-                    <p className="text-xs text-gray-500">by {request.approved_by_name}</p>
+                    <p className="text-xs text-gray-500">by <EntityLink type="user" id={request.approved_by} label={request.approved_by_name} /></p>
                   )}
                   {request.approval_notes && (
                     <p className="text-xs text-gray-600 italic mt-0.5">
@@ -609,7 +610,7 @@ const OfficeUseRequestDetail: React.FC = () => {
                   </p>
                   <p className="text-sm font-medium text-gray-800">Rejected</p>
                   {request.rejected_by_name && (
-                    <p className="text-xs text-gray-500">by {request.rejected_by_name}</p>
+                    <p className="text-xs text-gray-500">by <EntityLink type="user" id={request.rejected_by} label={request.rejected_by_name} /></p>
                   )}
                   {request.rejection_reason && (
                     <p className="text-xs text-red-600 italic mt-0.5">
@@ -628,7 +629,7 @@ const OfficeUseRequestDetail: React.FC = () => {
                   </p>
                   <p className="text-sm font-medium text-gray-800">Fulfilled</p>
                   {request.fulfilled_by_name && (
-                    <p className="text-xs text-gray-500">by {request.fulfilled_by_name}</p>
+                    <p className="text-xs text-gray-500">by <EntityLink type="user" id={request.fulfilled_by} label={request.fulfilled_by_name} /></p>
                   )}
                 </li>
               )}
@@ -642,7 +643,7 @@ const OfficeUseRequestDetail: React.FC = () => {
                   </p>
                   <p className="text-sm font-medium text-gray-800">Cancelled</p>
                   {request.cancelled_by_name && (
-                    <p className="text-xs text-gray-500">by {request.cancelled_by_name}</p>
+                    <p className="text-xs text-gray-500">by <EntityLink type="user" id={request.cancelled_by} label={request.cancelled_by_name} /></p>
                   )}
                   {request.cancellation_reason && (
                     <p className="text-xs text-gray-600 italic mt-0.5">

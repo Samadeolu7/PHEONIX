@@ -2,6 +2,7 @@
 // Dedicated page for finding a GL transaction by reference number or
 // description (e.g. "SVWDR-20260911-0125") — replaces the navbar's inline
 // expanding search popover, which crowded out the rest of the nav.
+import { TransactionLink } from '../../components/entities';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -171,7 +172,7 @@ const TransactionSearchPage: React.FC = () => {
                     }`}
                   >
                     <td className="px-4 py-3 font-mono text-xs text-blue-600 font-medium">
-                      {txn.reference_number}
+                      <TransactionLink id={txn.id} label={txn.reference_number} />
                     </td>
                     <td className="px-4 py-3 text-gray-700 whitespace-nowrap">
                       <span className="flex items-center gap-1">

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { EntityLink, ClientLink } from '../../components/entities';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Search,
@@ -288,7 +289,7 @@ const DiscountApplicationsList: React.FC = () => {
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div>
                         <div className="text-sm font-medium text-gray-900">
-                          {application.application_number}
+                          <EntityLink type="discountApplication" id={application.id} label={application.application_number} />
                         </div>
                         <div className="text-xs text-gray-500 max-w-xs truncate">
                           {application.reason}
@@ -298,7 +299,7 @@ const DiscountApplicationsList: React.FC = () => {
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div>
                         <div className="text-sm font-medium text-gray-900">
-                          {application.program_detail?.name || `Program #${application.program}`}
+                          <EntityLink type="discountProgram" id={application.program} label={application.program_detail?.name || `Program #${application.program}`} />
                         </div>
                         <div className="text-xs text-gray-500">
                           {getProgramTypeLabel(
@@ -312,7 +313,7 @@ const DiscountApplicationsList: React.FC = () => {
                         <User className="h-4 w-4 text-gray-400" />
                         <div>
                           <div className="text-sm font-medium text-gray-900">
-                            {application.client_detail?.name || `Client #${application.client}`}
+                            <ClientLink id={application.client} name={application.client_detail?.name || `Client #${application.client}`} />
                           </div>
                           <div className="text-xs text-gray-500">
                             {application.client_detail?.email || 'No email'}

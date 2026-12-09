@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ChevronDown, ChevronRight, ExternalLink, Loader2 } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronRight, ExternalLink, Loader2, MapPin } from 'lucide-react';
 import { clockService, StaffLocationGap, StaffLocationRow } from '../../services/clockService';
 import { localDateString } from '../../utils/geolocation';
 
@@ -33,7 +33,11 @@ const distance = (m: number | null) =>
  */
 const StaffLocationsPage: React.FC = () => {
   const navigate = useNavigate();
-  const [date, setDate] = useState(localDateString());
+  const [searchParams] = useSearchParams();
+  const [date, setDate] = useState(() => {
+    const raw = searchParams.get('date');
+    return raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : localDateString();
+  });
   const [open, setOpen] = useState<number | null>(null);
 
   const { data, isLoading, error } = useQuery({
@@ -43,6 +47,11 @@ const StaffLocationsPage: React.FC = () => {
   });
 
   const rows: StaffLocationRow[] = data?.staff || [];
+  const archived = Boolean(data?.archived);
+  const canExpand = (r: StaffLocationRow) =>
+    !archived && Boolean(r.readings_count || (r.events || []).length);
+  const hm = (mins: number) =>
+    mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
   const errText = (error as { message?: string } | null)?.message;
 
   return (
@@ -66,15 +75,30 @@ const StaffLocationsPage: React.FC = () => {
               attendance.
             </p>
           </div>
-          <input
-            type="date"
-            value={date}
-            max={localDateString()}
-            onChange={e => setDate(e.target.value || localDateString())}
-            className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
-            aria-label="Date"
-          />
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <input
+              type="date"
+              value={date}
+              max={localDateString()}
+              onChange={e => setDate(e.target.value || localDateString())}
+              className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              aria-label="Date"
+            />
+            <Link
+              to={`/hr/attendance/locations/map?date=${date}`}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            >
+              <MapPin className="h-4 w-4" /> Map view
+            </Link>
+          </div>
         </div>
+
+        {archived && (
+          <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            Detailed readings are kept for {data?.retention_days ?? 183} days (about 6 months). This
+            day is older, so each person&apos;s daily summary is shown instead.
+          </p>
+        )}
 
         {isLoading ? (
           <div className="flex justify-center py-12">
@@ -107,15 +131,12 @@ const StaffLocationsPage: React.FC = () => {
                   return (
                     <React.Fragment key={r.staff_id}>
                       <tr
-                        className={`border-t ${r.readings_count ? 'cursor-pointer hover:bg-gray-50' : 'text-gray-400'}`}
-                        onClick={() =>
-                          (r.readings_count || (r.events || []).length) &&
-                          setOpen(expanded ? null : r.staff_id)
-                        }
+                        className={`border-t ${canExpand(r) ? 'cursor-pointer hover:bg-gray-50' : r.readings_count ? '' : 'text-gray-400'}`}
+                        onClick={() => canExpand(r) && setOpen(expanded ? null : r.staff_id)}
                       >
                         <td className="px-3 py-2">
                           <div className="flex items-center gap-1">
-                            {r.readings_count ? (
+                            {canExpand(r) ? (
                               expanded ? (
                                 <ChevronDown className="h-4 w-4 text-gray-400" />
                               ) : (
@@ -141,13 +162,21 @@ const StaffLocationsPage: React.FC = () => {
                               <span className="text-xs text-gray-500">
                                 ({r.in_office_count} in · {r.away_count} away)
                               </span>
+                              {r.summary && (
+                                <span className="block text-xs text-gray-500">
+                                  {hm(r.summary.in_office_minutes)} in office ·{' '}
+                                  {hm(r.summary.away_minutes)} away
+                                  {r.summary.offline_count > 0 &&
+                                    ` · ${r.summary.offline_count} offline`}
+                                </span>
+                              )}
                             </>
                           ) : (
                             '0'
                           )}
                         </td>
                         <td className="whitespace-nowrap px-3 py-2">
-                          {r.readings_count ? (
+                          {r.readings_count && !archived ? (
                             <span className="inline-flex items-center gap-2">
                               <InOffice value={r.last_in_office} />
                               <span className="text-xs text-gray-500">
@@ -159,7 +188,20 @@ const StaffLocationsPage: React.FC = () => {
                           )}
                         </td>
                         <td className="px-3 py-2 text-xs">
-                          {(r.gaps || []).length === 0 ? (
+                          {r.summary && (r.gaps || []).length === 0 ? (
+                            r.summary.gaps_count === 0 ? (
+                              <span className="text-gray-400">—</span>
+                            ) : (
+                              <span>
+                                {r.summary.gaps_count} · {r.summary.gap_minutes} min
+                                {r.summary.intentional_gaps_count > 0 && (
+                                  <span className="ml-1 rounded bg-red-100 px-1.5 py-0.5 font-medium text-red-800">
+                                    {r.summary.intentional_gaps_count} by them
+                                  </span>
+                                )}
+                              </span>
+                            )
+                          ) : (r.gaps || []).length === 0 ? (
                             <span className="text-gray-400">—</span>
                           ) : (
                             <span>

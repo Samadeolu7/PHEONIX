@@ -7,6 +7,7 @@ import {
   ReceivablesFilters,
 } from '../../services/receivablesService';
 import { useReceivablesError, RECEIVABLES_ERROR_CONTEXTS } from '../../hooks/useReceivablesError';
+import { EntityLink, ClientLink } from '../../components/entities';
 import { useAuth } from '../../contexts/AuthContext';
 import PaymentRecordingModal from '../../components/modals/PaymentRecordingModal';
 import UnifiedPaymentModal from '../../components/modals/UnifiedPaymentModal';
@@ -986,11 +987,11 @@ const ReceivablesList: React.FC = () => {
                         />
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                        {receivable.reference_number}
+                        <EntityLink type="receivable" id={receivable.id} label={receivable.reference_number} branchId={receivable.branch} />
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="text-sm font-medium text-gray-900">
-                          {receivable.client_name}
+                          <ClientLink id={receivable.client} name={receivable.client_name} branchId={receivable.branch} />
                         </div>
                         <div className="text-sm text-gray-500">ID: {receivable.client}</div>
                       </td>
@@ -1063,7 +1064,7 @@ const ReceivablesList: React.FC = () => {
                             {getTypeIcon(receivable.receivable_type).icon}
                           </span>
                           <p className="text-sm font-medium text-gray-900 truncate">
-                            {receivable.client_name}
+                            <ClientLink id={receivable.client} name={receivable.client_name} branchId={receivable.branch} />
                           </p>
                         </div>
                         <p className="text-xs text-gray-500">{receivable.reference_number}</p>

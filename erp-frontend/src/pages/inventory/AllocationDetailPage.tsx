@@ -13,6 +13,7 @@ import {
   CheckCircle,
   Clock,
 } from 'lucide-react';
+import { EntityLink } from '../../components/entities';
 import { inventoryService } from '../../services/inventoryService';
 
 const STATUS_BADGES: Record<string, { label: string; cls: string }> = {
@@ -176,7 +177,7 @@ const AllocationDetailPage: React.FC = () => {
             </div>
             <div>
               <span className="text-gray-500">Client:</span>
-              <p className="font-medium text-gray-900">{allocation.client_name}</p>
+              <p className="font-medium text-gray-900"><EntityLink type="client" id={allocation.client} label={allocation.client_name} /></p>
             </div>
             <div>
               <span className="text-gray-500">Created:</span>

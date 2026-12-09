@@ -76,6 +76,7 @@ export const DASHBOARD_SIDEBAR_CONFIG: SidebarConfig = {
         leaf('My Clock In / Out', '/hr/attendance/clock'),
         leaf('Clock Staff In / Out', '/hr/clock'),
         leaf('Staff Locations', '/hr/attendance/locations'),
+        leaf('Staff Location Map', '/hr/attendance/locations/map'),
         leaf('Leave Requests', '/hr/leave-requests'),
         leaf('New Leave Request', '/hr/leave-requests/create'),
         leaf('Leave Balances', '/hr/leave-balances'),
@@ -377,6 +378,7 @@ export const DASHBOARD_SIDEBAR_CONFIG: SidebarConfig = {
         leaf('Clock In / Out', '/hr/attendance/clock'),
         leaf('Office Locations', '/admin/office-locations'),
         leaf('Staff Locations', '/hr/attendance/locations'),
+        leaf('Staff Location Map', '/hr/attendance/locations/map'),
       ]),
       grp('btn-admin-ops', 'OPERATIONS', 'file-text', [
         leaf('Transaction Reversal', '/admin/transaction-reversal'),

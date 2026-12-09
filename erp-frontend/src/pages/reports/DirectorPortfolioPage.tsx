@@ -51,6 +51,7 @@ import {
 } from '../../services/dashboardStatsService';
 import { portfolioPerformanceService } from '../../services/portfolioPerformanceService';
 import { useAutoRefresh } from '../../hooks/useAutoRefresh';
+import { ClientLink, LoanLink } from '../../components/entities';
 
 // Background refresh so cron-driven loan status changes (arrears/risk/
 // disbursements) surface without a manual refresh.
@@ -474,8 +475,8 @@ export default function DirectorPortfolioPage() {
                   <tbody className="divide-y divide-gray-100">
                     {defaulters.map((loan: any) => (
                       <tr key={loan.id} className="bg-red-50/50">
-                        <td className="px-3 py-2 font-medium text-gray-800">{loan.loan_number}</td>
-                        <td className="px-3 py-2 text-gray-700">{loan.client_name}</td>
+                        <td className="px-3 py-2 font-medium text-gray-800"><LoanLink id={loan.id} number={loan.loan_number} branchId={loan.branch} /></td>
+                        <td className="px-3 py-2 text-gray-700"><ClientLink id={loan.client} name={loan.client_name} branchId={loan.branch} /></td>
                         <td className="px-3 py-2 text-gray-500">{loan.assigned_officer_name ?? '—'}</td>
                         <td className="px-3 py-2 text-right font-semibold text-red-600">{loan.days_in_arrears}</td>
                         <td className="px-3 py-2 text-right font-medium text-gray-900">{formatNaira(loan.arrears_amount)}</td>

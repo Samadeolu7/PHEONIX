@@ -16,6 +16,7 @@ import {
 import { useToast } from '../hooks/useToast';
 import { useApprovalGuard } from '../hooks/useApprovalGuard';
 import { FeeStructure } from '../services/incomeFeeStructureService';
+import { EntityLink } from '../components/entities';
 import {
   useIncomeFeeStructures,
   useApproveFeeStructure,
@@ -232,7 +233,12 @@ const FeeStructureApprovalPage: React.FC = () => {
                       {getStatusBadge(structure.approval_status)}
                     </div>
                     <p className="text-sm text-gray-600">
-                      Code: {structure.code} • Category: {structure.category_name}
+                      Code: {structure.code} • Category:{' '}
+                      <EntityLink
+                        type="incomeCategory"
+                        id={structure.category}
+                        label={structure.category_name}
+                      />
                     </p>
                   </div>
                   <div className="text-right">

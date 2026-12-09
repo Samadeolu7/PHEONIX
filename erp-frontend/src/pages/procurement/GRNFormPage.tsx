@@ -1,3 +1,4 @@
+import { EntityLink } from '../../components/entities';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
@@ -832,7 +833,12 @@ const GRNFormPage: React.FC = () => {
                   Purchase Order: {selectedPO.po_number}
                 </h3>
                 <p style={{ margin: '0 0 4px 0', color: '#0369a1', fontSize: '14px' }}>
-                  <strong>Supplier:</strong> {selectedPO.supplier_name}
+                  <strong>Supplier:</strong>{' '}
+                  <EntityLink
+                    type="supplier"
+                    id={selectedPO.supplier}
+                    label={selectedPO.supplier_name}
+                  />
                 </p>
                 <p style={{ margin: '0 0 4px 0', color: '#0369a1', fontSize: '14px' }}>
                   <strong>Order Date:</strong>{' '}

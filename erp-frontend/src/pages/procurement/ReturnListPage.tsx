@@ -26,6 +26,7 @@ import {
   useUpdatePurchaseReturnStatus,
   useAllProcurementSuppliers,
 } from '../../hooks/useProcurement';
+import { EntityLink } from '../../components/entities';
 import { useToast } from '../../hooks/useToast';
 import { useApprovalGuard } from '../../hooks/useApprovalGuard';
 import { PurchaseReturn } from '../../services/procurementService';
@@ -559,7 +560,7 @@ const ReturnListPage: React.FC = () => {
                     }}
                   >
                     <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600, color: '#1f2937' }}>
-                      {returnItem.return_number}
+                      <EntityLink type="purchaseReturn" id={returnItem.id} label={returnItem.return_number} />
                     </h3>
                     <div
                       style={{
@@ -609,7 +610,8 @@ const ReturnListPage: React.FC = () => {
                       }}
                     >
                       <Building size={14} />
-                      <strong>Supplier:</strong> {returnItem.supplier_name}
+                      <strong>Supplier:</strong>{' '}
+                      <EntityLink type="supplier" id={returnItem.supplier} label={returnItem.supplier_name} />
                     </p>
                     <p
                       style={{
@@ -622,7 +624,8 @@ const ReturnListPage: React.FC = () => {
                       }}
                     >
                       <FileText size={14} />
-                      <strong>GRN:</strong> {returnItem.grn_number}
+                      <strong>GRN:</strong>{' '}
+                      <EntityLink type="grn" id={returnItem.grn} label={returnItem.grn_number} />
                     </p>
                     <p
                       style={{

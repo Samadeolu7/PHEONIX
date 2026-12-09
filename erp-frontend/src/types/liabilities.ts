@@ -100,6 +100,7 @@ export interface AccountsPayableListItem {
   outstanding_amount: string;
   vendor_name: string;
   vendor_type?: string;
+  vendor_id?: number | null;
   account_name?: string;
   status: string;
   three_way_match_status: string;

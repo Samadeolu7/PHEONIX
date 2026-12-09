@@ -5,6 +5,7 @@ import { useBranches, useDeleteBranch } from '../../hooks/useBranches';
 import { useToast } from '../../hooks/useToast';
 import { Trash2, Edit, Plus, Building, Copy } from 'lucide-react';
 import CloneBranchConfigModal from '../../components/admin/CloneBranchConfigModal';
+import { EntityLink } from '../../components/entities';
 
 const BranchListPage: React.FC = () => {
   const navigate = useNavigate();
@@ -218,7 +219,7 @@ const BranchListPage: React.FC = () => {
                             </div>
                           </div>
                           <div className="ml-4">
-                            <div className="text-sm font-medium text-gray-900">{branch.name}</div>
+                            <div className="text-sm font-medium text-gray-900"><EntityLink type="branch" id={branch.id} label={branch.name} /></div>
                             <div className="text-sm text-gray-500">ID: {branch.id}</div>
                           </div>
                         </div>

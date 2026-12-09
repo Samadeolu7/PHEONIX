@@ -14,7 +14,9 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react';
+import { EntityLink } from '../../components/entities';
 import { inventoryService, WriteOffRequest, WriteOffStatus } from '../../services/inventoryService';
+import { usePermission } from '../../hooks/usePermissions';
 
 // ─── Status config ────────────────────────────────────────────────────────────
 
@@ -47,6 +49,9 @@ const PAGE_SIZE = 20;
 
 const WriteOffListPage: React.FC = () => {
   const qc = useQueryClient();
+  const { hasPageAccess } = usePermission();
+  const canCreate = hasPageAccess('inventory', 'write-offs', 'create');
+  const canApprove = hasPageAccess('inventory', 'write-offs', 'approve');
   const [statusFilter, setStatusFilter] = useState<WriteOffStatus | 'all'>('all');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -138,12 +143,14 @@ const WriteOffListPage: React.FC = () => {
               Request and approve write-offs for damaged, expired or obsolete stock
             </p>
           </div>
+          {canCreate && (
           <Link
             to="/inventory/write-offs/new"
             className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors"
           >
             <Plus size={16} /> New Write-Off
           </Link>
+          )}
         </div>
       </div>
 
@@ -212,10 +219,10 @@ const WriteOffListPage: React.FC = () => {
                     return (
                       <tr key={r.id} className="hover:bg-gray-50 transition-colors">
                         <td className="px-4 py-3 font-mono text-xs text-gray-700">
-                          {r.request_number}
+                          <EntityLink type="writeOff" id={r.id} label={r.request_number} />
                         </td>
                         <td className="px-4 py-3">
-                          <div className="font-medium text-gray-900">{r.item_name}</div>
+                          <div className="font-medium text-gray-900"><EntityLink type="inventoryItem" id={r.item} label={r.item_name} /></div>
                           <div className="text-xs text-gray-400">{r.item_sku}</div>
                         </td>
                         <td className="px-4 py-3 text-gray-600">{r.location_name}</td>
@@ -236,10 +243,10 @@ const WriteOffListPage: React.FC = () => {
                             {sc.label}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-gray-600">{r.requested_by_name}</td>
+                        <td className="px-4 py-3 text-gray-600"><EntityLink type="user" id={r.requested_by} label={r.requested_by_name} /></td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-1 justify-end">
-                            {r.status === 'pending' && (
+                            {r.status === 'pending' && canApprove && (
                               <>
                                 <button
                                   title="Approve write-off"
@@ -257,7 +264,7 @@ const WriteOffListPage: React.FC = () => {
                                 </button>
                               </>
                             )}
-                            {r.status === 'approved' && (
+                            {r.status === 'approved' && canCreate && (
                               <button
                                 title="Execute write-off (deduct stock)"
                                 onClick={() => openModal('execute', r)}

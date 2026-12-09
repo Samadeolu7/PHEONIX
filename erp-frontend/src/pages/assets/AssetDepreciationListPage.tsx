@@ -16,6 +16,7 @@ import {
   useRunDepreciationBatch,
 } from '../../hooks/useAssets';
 import type { AssetDepreciation } from '../../types/assets';
+import { EntityLink } from '../../components/entities';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -52,7 +53,11 @@ const DepreciationRow: React.FC<{
       )}
     </td>
     <td className="px-4 py-3 text-sm font-medium text-blue-600">
-      {entry.asset_number || `Asset #${entry.asset}`}
+      <EntityLink
+ type="asset"
+ id={entry.asset}
+ label={entry.asset_number || `Asset #${entry.asset}`}
+ />
     </td>
     <td className="px-4 py-3 text-sm text-gray-700">{entry.asset_name || '—'}</td>
     <td className="px-4 py-3 text-sm text-gray-600">{formatDate(entry.period_start)}</td>

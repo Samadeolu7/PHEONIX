@@ -1,3 +1,4 @@
+import { EntityLink } from '../entities';
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -389,7 +390,7 @@ const OptimizedProcurementList: React.FC<OptimizedProcurementListProps> = ({
                   color: '#1f2937',
                 }}
               >
-                {po.po_number}
+                <EntityLink type="purchaseOrder" id={po.id} label={po.po_number} />
               </h3>
               <div
                 style={{
@@ -409,10 +410,11 @@ const OptimizedProcurementList: React.FC<OptimizedProcurementListProps> = ({
               </div>
             </div>
             <p style={{ margin: '0 0 4px 0', color: '#6b7280', fontSize: '14px' }}>
-              <strong>Supplier:</strong> {po.supplier_name}
+              <strong>Supplier:</strong>{' '}
+              <EntityLink type="supplier" id={po.supplier} label={po.supplier_name} />
             </p>
             <p style={{ margin: '0 0 4px 0', color: '#6b7280', fontSize: '14px' }}>
-              <strong>Delivery:</strong> {po.location_name}
+              <strong>Delivery:</strong> <EntityLink type="stockLocation" id={po.delivery_location} label={po.location_name} />
             </p>
             {po.expected_delivery_date && (
               <p style={{ margin: '0 0 4px 0', color: '#6b7280', fontSize: '14px' }}>

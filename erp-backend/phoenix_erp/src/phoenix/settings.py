@@ -501,8 +501,33 @@ WEB_PUSH_CONTACT = os.environ.get('WEB_PUSH_CONTACT', '')
 
 # Office hours (attendance time zone, HH:MM) during which the web app
 # records where logged-in staff are (hr.StaffLocationPing).
+# Detailed office-hours location readings and app events are kept this
+# many days (about 6 months); older days are condensed into one summary
+# per staff member per day by the nightly hr.tasks.purge_old_location_log.
+LOCATION_LOG_RETENTION_DAYS = int(os.environ.get('LOCATION_LOG_RETENTION_DAYS', '183'))
 OFFICE_HOURS_START = os.environ.get('OFFICE_HOURS_START', '08:30')
 OFFICE_HOURS_END = os.environ.get('OFFICE_HOURS_END', '17:30')
+
+# Street routing sends staff coordinates to the configured OSRM server.
+# Keep it off unless the organisation has chosen and approved a routing
+# server; use a self-hosted OSRM instance to keep coordinates in-house.
+LOCATION_ROUTING_ENABLED = os.environ.get(
+    'LOCATION_ROUTING_ENABLED', '0'
+).strip().lower() not in ('0', 'false', 'no', 'off')
+LOCATION_ROUTING_BASE_URL = os.environ.get(
+    'LOCATION_ROUTING_BASE_URL', ''
+)
+# OSRM profile. The public demo only has 'driving'; a self-hosted server can
+# offer 'foot' / 'walking' or a custom profile.
+LOCATION_ROUTING_PROFILE = os.environ.get('LOCATION_ROUTING_PROFILE', 'driving')
+LOCATION_ROUTING_TIMEOUT = float(os.environ.get('LOCATION_ROUTING_TIMEOUT', '6'))
+# Total time the map endpoint may spend routing one request. Anything not
+# done by then falls back to the fitted curve (and is cached for the next
+# visit), so a slow or unreachable routing server never blocks the page.
+LOCATION_ROUTING_REQUEST_BUDGET = float(
+    os.environ.get('LOCATION_ROUTING_REQUEST_BUDGET', '10')
+)
+LOCATION_ROUTING_LABEL = os.environ.get('LOCATION_ROUTING_LABEL', 'OpenStreetMap routing')
 
 # ==================================================
 # STATIC FILES CONFIGURATION
@@ -667,6 +692,12 @@ CELERY_TASK_REJECT_ON_WORKER_LOST = True
 from celery.schedules import crontab
 
 CELERY_BEAT_SCHEDULE = {
+    # Staff location log: summarise and delete days older than
+    # LOCATION_LOG_RETENTION_DAYS (02:40 UTC = 03:40 Lagos).
+    'purge-old-location-log': {
+        'task': 'hr.tasks.purge_old_location_log',
+        'schedule': crontab(minute=40, hour=2),
+    },
     'check-approval-timeouts': {
         'task': 'automations.tasks.check_approval_timeouts',
         'schedule': crontab(minute=0),  # Every hour at :00

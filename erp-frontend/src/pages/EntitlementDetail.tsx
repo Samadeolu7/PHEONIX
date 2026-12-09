@@ -1,4 +1,5 @@
 ﻿import React, { useState, useEffect } from 'react';
+import { EntityLink, ClientLink } from '../components/entities';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -434,7 +435,7 @@ const EntitlementDetail: React.FC = () => {
               <div className="space-y-3">
                 <div>
                   <p className="text-sm font-medium text-gray-500">Name</p>
-                  <p className="text-sm text-gray-900">{entitlement.client_name}</p>
+                  <p className="text-sm text-gray-900"><ClientLink id={entitlement.client} name={entitlement.client_name} /></p>
                 </div>
                 <div>
                   <p className="text-sm font-medium text-gray-500">Client ID</p>
@@ -452,7 +453,7 @@ const EntitlementDetail: React.FC = () => {
               <div className="space-y-3">
                 <div>
                   <p className="text-sm font-medium text-gray-500">Name</p>
-                  <p className="text-sm text-gray-900">{entitlement.fee_structure_name}</p>
+                  <p className="text-sm text-gray-900"><EntityLink type="feeStructure" id={entitlement.fee_structure} label={entitlement.fee_structure_name} /></p>
                 </div>
                 <div>
                   <p className="text-sm font-medium text-gray-500">Structure ID</p>
@@ -470,7 +471,7 @@ const EntitlementDetail: React.FC = () => {
               <div className="space-y-3">
                 <div>
                   <p className="text-sm font-medium text-gray-500">Invoice Number</p>
-                  <p className="text-sm text-gray-900">{entitlement.invoice_number || 'N/A'}</p>
+                  <p className="text-sm text-gray-900">{entitlement.invoice ? <EntityLink type="invoice" id={entitlement.invoice} label={entitlement.invoice_number || 'N/A'} /> : 'N/A'}</p>
                 </div>
                 <div>
                   <p className="text-sm font-medium text-gray-500">Invoice ID</p>

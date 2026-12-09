@@ -622,6 +622,7 @@ export interface PersonnelChange {
 
 export interface LeaveChange {
   id: number;
+  staff__id: number;
   staff__first_name: string;
   staff__last_name: string;
   leave_type__name: string;

@@ -20,6 +20,7 @@ import {
 import { ErrorDisplay } from '../../components/error/ErrorDisplay';
 import { LoadingOverlay } from '../../components/ui/LoadingOverlay';
 import { useToast } from '../../hooks/useToast';
+import { EntityLink } from '../../components/entities';
 
 export default function InventoryItemDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -234,7 +235,7 @@ export default function InventoryItemDetailPage() {
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700">Category</label>
-                    <p className="mt-1 text-sm text-gray-900">{item.category_name || '-'}</p>
+                    <p className="mt-1 text-sm text-gray-900">{item.category_name ? <EntityLink type="inventoryCategory" id={item.category} label={item.category_name} /> : '-'}</p>
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700">
@@ -360,7 +361,7 @@ export default function InventoryItemDetailPage() {
                               <MapPin className="w-4 h-4 text-gray-400 mr-2" />
                               <div>
                                 <div className="text-sm font-medium text-gray-900">
-                                  {stock.location_name}
+                                  <EntityLink type="stockLocation" id={stock.location} label={stock.location_name} />
                                 </div>
                                 <div className="text-sm text-gray-500">{stock.location_code}</div>
                               </div>

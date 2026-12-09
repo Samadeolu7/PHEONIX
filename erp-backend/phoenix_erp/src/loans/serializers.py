@@ -501,13 +501,14 @@ class LoanAccountCreateSerializer(TenantModelSerializer):
 
 class LoanVerificationRequestSerializer(TenantModelSerializer):
     loan_number = serializers.CharField(source='loan.loan_number', read_only=True)
+    client = serializers.IntegerField(source='loan.client_id', read_only=True)
     client_name = serializers.CharField(source='loan.client.full_name', read_only=True)
     client_image = serializers.ImageField(source='loan.client.image', read_only=True, use_url=True)
 
     class Meta:
         model = LoanVerificationRequest
         fields = [
-            'id', 'loan', 'loan_number', 'client_name', 'client_image', 'nin_used',
+            'id', 'loan', 'loan_number', 'client', 'client_name', 'client_image', 'nin_used',
             'active_loans_elsewhere', 'total_active_exposure',
             'default_rate_pct', 'flags',
             'recommended_amount', 'verdict', 'notes',
@@ -515,7 +516,7 @@ class LoanVerificationRequestSerializer(TenantModelSerializer):
             'owner', 'branch', 'created_at', 'updated_at',
         ]
         read_only_fields = [
-            'id', 'loan', 'loan_number', 'client_name', 'client_image', 'nin_used',
+            'id', 'loan', 'loan_number', 'client', 'client_name', 'client_image', 'nin_used',
             'active_loans_elsewhere', 'total_active_exposure',
             'default_rate_pct', 'flags',
             'owner', 'branch', 'created_at', 'updated_at',
@@ -524,6 +525,7 @@ class LoanVerificationRequestSerializer(TenantModelSerializer):
 
 class LoanDisbursementSerializer(TenantModelSerializer):
     loan_number = serializers.CharField(source='loan.loan_number', read_only=True)
+    client = serializers.IntegerField(source='loan.client_id', read_only=True)
     client_name = serializers.CharField(source='loan.client.full_name', read_only=True)
     client_image = serializers.ImageField(source='loan.client.image', read_only=True, use_url=True)
     client_phone = serializers.CharField(source='loan.client.phone_primary', read_only=True)
@@ -581,7 +583,7 @@ class LoanDisbursementSerializer(TenantModelSerializer):
         model = LoanDisbursement
         fields = [
             'id', 'loan', 'loan_number',
-            'client_name', 'client_image', 'client_phone', 'loan_amount',
+            'client', 'client_name', 'client_image', 'client_phone', 'loan_amount',
             'client_bank_name', 'client_bank_account_name',
             'client_bank_account_number', 'client_bvn',
             'requested_by', 'requested_by_name',
@@ -674,6 +676,7 @@ class FeePreviewer(serializers.Serializer):
 
 class LoanRepaymentRequestSerializer(TenantModelSerializer):
     loan_number = serializers.CharField(source='loan.loan_number', read_only=True)
+    client = serializers.IntegerField(source='loan.client_id', read_only=True)
     client_name = serializers.CharField(source='loan.client.full_name', read_only=True)
     client_image = serializers.ImageField(source='loan.client.image', read_only=True, use_url=True)
     savings_account_number = serializers.CharField(source='savings_account.account_number', read_only=True)
@@ -692,7 +695,7 @@ class LoanRepaymentRequestSerializer(TenantModelSerializer):
     class Meta:
         model = LoanRepaymentRequest
         fields = [
-            'id', 'loan', 'loan_number', 'client_name', 'client_image',
+            'id', 'loan', 'loan_number', 'client', 'client_name', 'client_image',
             'savings_account', 'savings_account_number',
             'amount', 'payment_date', 'notes',
             'requested_by', 'requested_by_name',
@@ -702,7 +705,7 @@ class LoanRepaymentRequestSerializer(TenantModelSerializer):
             'owner', 'branch', 'created_at', 'updated_at',
         ]
         read_only_fields = [
-            'id', 'loan_number', 'client_name', 'client_image', 'savings_account_number',
+            'id', 'loan_number', 'client', 'client_name', 'client_image', 'savings_account_number',
             'requested_by', 'requested_by_name',
             'status', 'reviewed_by', 'reviewed_by_name',
             'reviewed_at', 'rejection_reason', 'journal_entry',
@@ -713,6 +716,7 @@ class LoanRepaymentRequestSerializer(TenantModelSerializer):
 
 class LoanRestructureRequestSerializer(TenantModelSerializer):
     loan_number = serializers.CharField(source='loan.loan_number', read_only=True)
+    client = serializers.IntegerField(source='loan.client_id', read_only=True)
     client_name = serializers.CharField(source='loan.client.full_name', read_only=True)
     client_image = serializers.ImageField(source='loan.client.image', read_only=True, use_url=True)
     current_term = serializers.IntegerField(source='loan.term_months', read_only=True)
@@ -777,7 +781,7 @@ class LoanRestructureRequestSerializer(TenantModelSerializer):
     class Meta:
         model = LoanRestructureRequest
         fields = [
-            'id', 'loan', 'loan_number', 'client_name', 'client_image',
+            'id', 'loan', 'loan_number', 'client', 'client_name', 'client_image',
             'current_term', 'current_term_unit', 'current_interest_rate', 'outstanding_principal',
             'new_term', 'new_interest_rate', 'is_correction', 'effective_date', 'reason', 'notes', 'preview',
             'requested_by', 'requested_by_name',
@@ -786,7 +790,7 @@ class LoanRestructureRequestSerializer(TenantModelSerializer):
             'owner', 'branch', 'created_at', 'updated_at',
         ]
         read_only_fields = [
-            'id', 'loan_number', 'client_name', 'client_image',
+            'id', 'loan_number', 'client', 'client_name', 'client_image',
             'current_term', 'current_term_unit', 'current_interest_rate', 'outstanding_principal', 'preview',
             'requested_by', 'requested_by_name',
             'status', 'reviewed_by', 'reviewed_by_name',
@@ -827,6 +831,7 @@ class OfflinePaymentRecordSerializer(TenantModelSerializer):
 
 class LoanDisbursementCorrectionSerializer(TenantModelSerializer):
     original_loan_number = serializers.CharField(source='original_loan.loan_number', read_only=True)
+    wrong_client = serializers.IntegerField(source='original_loan.client_id', read_only=True)
     wrong_client_name = serializers.CharField(source='original_loan.client.full_name', read_only=True)
     wrong_client_image = serializers.ImageField(source='original_loan.client.image', read_only=True, use_url=True)
     disbursed_amount = serializers.DecimalField(
@@ -857,7 +862,7 @@ class LoanDisbursementCorrectionSerializer(TenantModelSerializer):
         fields = [
             'id', 'reference_number',
             'original_loan', 'original_loan_number',
-            'wrong_client_name', 'wrong_client_image', 'disbursed_amount',
+            'wrong_client', 'wrong_client_name', 'wrong_client_image', 'disbursed_amount',
             'correct_client', 'correct_client_name', 'correct_client_image',
             'reason', 'status',
             'requested_by', 'requested_by_name', 'requested_at',
@@ -871,7 +876,7 @@ class LoanDisbursementCorrectionSerializer(TenantModelSerializer):
         read_only_fields = [
             'id', 'reference_number',
             'original_loan_number',
-            'wrong_client_name', 'wrong_client_image', 'disbursed_amount',
+            'wrong_client', 'wrong_client_name', 'wrong_client_image', 'disbursed_amount',
             'correct_client_name', 'correct_client_image',
             'status',
             'requested_by', 'requested_by_name', 'requested_at',
@@ -894,6 +899,7 @@ class LoanDisbursementCorrectionSerializer(TenantModelSerializer):
 
 class LoanRepaymentReversalSerializer(TenantModelSerializer):
     loan_number = serializers.CharField(source='loan.loan_number', read_only=True)
+    client = serializers.IntegerField(source='loan.client_id', read_only=True)
     client_name = serializers.CharField(source='loan.client.full_name', read_only=True)
     journal_entry_reference = serializers.CharField(source='journal_entry.reference_number', read_only=True)
     journal_entry_date = serializers.DateField(source='journal_entry.date', read_only=True)
@@ -918,7 +924,7 @@ class LoanRepaymentReversalSerializer(TenantModelSerializer):
         model = LoanRepaymentReversal
         fields = [
             'id', 'reference_number',
-            'loan', 'loan_number', 'client_name',
+            'loan', 'loan_number', 'client', 'client_name',
             'journal_entry', 'journal_entry_reference', 'journal_entry_date',
             'amount', 'reason', 'status',
             'requested_by', 'requested_by_name', 'requested_at',
@@ -931,7 +937,7 @@ class LoanRepaymentReversalSerializer(TenantModelSerializer):
         ]
         read_only_fields = [
             'id', 'reference_number',
-            'loan_number', 'client_name',
+            'loan_number', 'client', 'client_name',
             'journal_entry_reference', 'journal_entry_date',
             'amount', 'status',
             'requested_by', 'requested_by_name', 'requested_at',

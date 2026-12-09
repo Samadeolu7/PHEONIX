@@ -1201,7 +1201,7 @@ class PrepaidVoucherListSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'voucher_number', 'prepaid_expense', 'prepaid_expense_name',
             'issue_date', 'expiry_date', 'beneficiary_type', 'beneficiary_name',
-            'beneficiary_reference', 'odometer_reading',
+            'beneficiary_reference', 'beneficiary_staff', 'odometer_reading',
             'allocated_units', 'allocated_amount',
             'consumed_units', 'consumed_amount',
             'remaining_units', 'remaining_amount',

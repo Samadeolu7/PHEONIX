@@ -33,6 +33,7 @@ import {
   type ReconciliationBankTransaction,
   type ReconciliationException,
 } from '../../types/banks';
+import { EntityLink } from '../../components/entities';
 
 const STATUS_STYLES: Record<DailyReconciliation['status'], string> = {
   processing: 'bg-amber-100 text-amber-800',
@@ -254,10 +255,23 @@ const ReconciliationDetailPage: React.FC = () => {
             {recon.reconciliation_date}
           </h1>
           <p className="text-gray-600 mt-1">
-            {recon.bank_account_info
-              ? `${recon.bank_account_info.bank_name} · ${recon.bank_account_info.account_number}`
-              : ''}
-            {recon.branch_name ? ` · ${recon.branch_name}` : ''}
+            {recon.bank_account_info ? (
+              <EntityLink
+                type="bankAccount"
+                id={recon.bank_account}
+                label={`${recon.bank_account_info.bank_name} · ${recon.bank_account_info.account_number}`}
+              />
+            ) : (
+              ''
+            )}
+            {recon.branch_name ? (
+              <>
+                {' · '}
+                <EntityLink type="branch" id={recon.branch} label={recon.branch_name} />
+              </>
+            ) : (
+              ''
+            )}
             {recon.rerun_count > 0 ? ` · Re-run ×${recon.rerun_count}` : ''}
           </p>
         </div>
@@ -415,8 +429,23 @@ const ReconciliationDetailPage: React.FC = () => {
                             )}
                             {exception.officer_name && (
                               <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-gray-100 text-gray-700">
-                                {exception.officer_name}
-                                {exception.erp_branch_name ? ` · ${exception.erp_branch_name}` : ''}
+                                <EntityLink
+                                  type="user"
+                                  id={exception.officer}
+                                  label={exception.officer_name}
+                                />
+                                {exception.erp_branch_name ? (
+                                  <>
+                                    {' · '}
+                                    <EntityLink
+                                      type="branch"
+                                      id={exception.erp_branch}
+                                      label={exception.erp_branch_name}
+                                    />
+                                  </>
+                                ) : (
+                                  ''
+                                )}
                               </span>
                             )}
                             {exception.exception_type !== 'bank_only' && (

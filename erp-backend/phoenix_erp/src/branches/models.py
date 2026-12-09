@@ -40,9 +40,9 @@ class Branch(TimeStampedModel, SoftDeleteModel):
         help_text="Branch longitude for GPS-based attendance validation"
     )
     attendance_radius_meters = models.PositiveIntegerField(
-        default=1500,
+        default=50,
         validators=[MinValueValidator(10), MaxValueValidator(50000)],
-        help_text="How far (in meters) from latitude/longitude staff may clock in/out. Ignored if latitude/longitude aren't set."
+        help_text="Office building geofence radius in meters. Clock-in may allow additional room for reported GPS accuracy. Ignored if latitude/longitude aren't set."
     )
 
     # Office-location capture. A director/admin "asks the branch" to record

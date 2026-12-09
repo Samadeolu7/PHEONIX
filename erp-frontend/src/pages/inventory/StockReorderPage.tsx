@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, Package, Search, ShoppingCart } from 'lucide-react';
+import { EntityLink } from '../../components/entities';
 import { inventoryService } from '../../services/inventoryService';
 
 const fmt = (v: string | undefined) =>
@@ -109,7 +110,7 @@ const StockReorderPage: React.FC = () => {
                   return (
                     <tr key={item.id} className="hover:bg-amber-50/40 transition-colors">
                       <td className="px-4 py-3">
-                        <p className="font-medium text-gray-900">{item.name}</p>
+                        <p className="font-medium text-gray-900"><EntityLink type="inventoryItem" id={item.id} label={item.name} /></p>
                         {item.description && (
                           <p className="text-xs text-gray-400 truncate max-w-[200px]">
                             {item.description}
@@ -117,7 +118,7 @@ const StockReorderPage: React.FC = () => {
                         )}
                       </td>
                       <td className="px-4 py-3 font-mono text-xs text-gray-600">{item.sku}</td>
-                      <td className="px-4 py-3 text-gray-600">{item.category_name}</td>
+                      <td className="px-4 py-3 text-gray-600"><EntityLink type="inventoryCategory" id={item.category} label={item.category_name} /></td>
                       <td className="px-4 py-3 text-right">
                         <span className="font-semibold text-red-600">{fmt(item.total_stock)}</span>
                       </td>

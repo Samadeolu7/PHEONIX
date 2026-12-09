@@ -27,6 +27,7 @@ import {
   useAllProcurementSuppliers,
   useDeleteGRN,
 } from '../../hooks/useProcurement';
+import { EntityLink } from '../../components/entities';
 import { useToast } from '../../hooks/useToast';
 import { GoodsReceivedNote } from '../../services/procurementService';
 
@@ -441,7 +442,7 @@ const GRNListPage: React.FC = () => {
                     }}
                   >
                     <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600, color: '#1f2937' }}>
-                      {grn.grn_number}
+                      <EntityLink type="grn" id={grn.id} label={grn.grn_number} />
                     </h3>
                     <div
                       style={{
@@ -493,7 +494,8 @@ const GRNListPage: React.FC = () => {
                       }}
                     >
                       <Building size={14} />
-                      <strong>Supplier:</strong> {grn.supplier_name}
+                      <strong>Supplier:</strong>{' '}
+                      <EntityLink type="supplier" id={grn.supplier} label={grn.supplier_name} />
                     </p>
                     {grn.po_number && (
                       <p
@@ -507,7 +509,8 @@ const GRNListPage: React.FC = () => {
                         }}
                       >
                         <Package size={14} />
-                        <strong>PO:</strong> {grn.po_number}
+                        <strong>PO:</strong>{' '}
+                        <EntityLink type="purchaseOrder" id={grn.purchase_order} label={grn.po_number} />
                       </p>
                     )}
                     <p

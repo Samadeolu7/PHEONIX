@@ -79,6 +79,15 @@ services:
       - EMAIL_HOST_USER=${EMAIL_HOST_USER}
       - EMAIL_HOST_PASSWORD=${EMAIL_HOST_PASSWORD}
       - DEFAULT_FROM_EMAIL=${DEFAULT_FROM_EMAIL}
+      # Staff location coordinates are sent to this OSRM service only when
+      # explicitly enabled. Keep the feature off unless a routing endpoint
+      # has been selected for the organisation.
+      - LOCATION_ROUTING_ENABLED=${LOCATION_ROUTING_ENABLED:-0}
+      - LOCATION_ROUTING_BASE_URL=${LOCATION_ROUTING_BASE_URL:-}
+      - LOCATION_ROUTING_PROFILE=${LOCATION_ROUTING_PROFILE:-driving}
+      - LOCATION_ROUTING_TIMEOUT=${LOCATION_ROUTING_TIMEOUT:-6}
+      - LOCATION_ROUTING_REQUEST_BUDGET=${LOCATION_ROUTING_REQUEST_BUDGET:-10}
+      - LOCATION_ROUTING_LABEL=${LOCATION_ROUTING_LABEL:-OpenStreetMap routing}
       - PYTHONPATH=/app/src
     volumes:
       - kti_static_files:/app/src/staticfiles
@@ -320,6 +329,94 @@ services:
       - "traefik.http.routers.phoenix-kti-frontend-http.entrypoints=web"
       - "traefik.http.routers.phoenix-kti-frontend-http.middlewares=kti-redirect-to-https"
       - "traefik.http.middlewares.kti-redirect-to-https.redirectscheme.scheme=https"
+  # ---------------------------------------------------------------------
+  # Street routing for the Staff Location Map (private OSRM server).
+  #
+  # Staff GPS traces stay on this server: OSRM is only on the internal
+  # network, with no Traefik labels. Everything below is behind Compose
+  # profiles, so a normal deploy (`docker compose up -d`) does not start
+  # it until it has been set up:
+  #
+  #   1. Build the map data once (and every few months for new streets):
+  #        bash osrm/setup-osrm.sh
+  #   2. In /opt/phoenix-kti/.env:
+  #        COMPOSE_PROFILES=routing
+  #        LOCATION_ROUTING_ENABLED=1
+  #        LOCATION_ROUTING_BASE_URL=http://osrm:5000
+  #        LOCATION_ROUTING_PROFILE=foot
+  #   3. docker compose up -d osrm backend
+  # ---------------------------------------------------------------------
+  osrm:
+    image: ${OSRM_IMAGE:-ghcr.io/project-osrm/osrm-backend:v5.27.1}
+    container_name: phoenix_kti_osrm
+    restart: unless-stopped
+    profiles: ["routing"]
+    # 100 is OSRM's default match limit; the backend sends at most 60
+    # readings per request (hr/services/road_matching.py MAX_WAYPOINTS).
+    command: >
+      osrm-routed --algorithm mld --max-matching-size 100 /data/region.osrm
+    volumes:
+      - kti_osrm_data:/data:ro
+    networks:
+      - phoenix_kti_backend
+    healthcheck:
+      # The image has no curl; bash's /dev/tcp is enough to see it listening.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/5000"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+  # One-off: download the Nigeria OpenStreetMap extract and cut it down to
+  # the area the branches are in (Lagos + Ogun by default), so preparing and
+  # serving it needs far less memory. Run by osrm/setup-osrm.sh.
+  osrm_download:
+    image: debian:bookworm-slim
+    profiles: ["routing-setup"]
+    environment:
+      - OSRM_PBF_URL=${OSRM_PBF_URL:-https://download.geofabrik.de/africa/nigeria-latest.osm.pbf}
+      # min_lon,min_lat,max_lon,max_lat. Widen it if a branch opens outside.
+      - OSRM_BBOX=${OSRM_BBOX:-2.60,6.30,4.70,8.10}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        apt-get update -qq
+        apt-get install -y -qq --no-install-recommends osmium-tool curl ca-certificates >/dev/null
+        echo "==> Downloading $$OSRM_PBF_URL"
+        curl -fL --retry 3 -o /data/source.osm.pbf "$$OSRM_PBF_URL"
+        echo "==> Cutting to bbox $$OSRM_BBOX"
+        osmium extract --overwrite -b "$$OSRM_BBOX" -o /data/region.osm.pbf /data/source.osm.pbf
+        rm -f /data/source.osm.pbf
+        ls -lh /data/region.osm.pbf
+    volumes:
+      - kti_osrm_data:/data
+    networks:
+      - phoenix_kti_backend
+
+  # One-off: turn the map extract into OSRM's routing files with the walking
+  # profile (officers walk or ride okadas, use footpaths and ignore one-way
+  # streets, which the car profile would route around). Run by
+  # osrm/setup-osrm.sh while `osrm` is stopped.
+  osrm_build:
+    image: ${OSRM_IMAGE:-ghcr.io/project-osrm/osrm-backend:v5.27.1}
+    profiles: ["routing-setup"]
+    environment:
+      - OSRM_PROFILE=${OSRM_PROFILE:-/opt/foot.lua}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        rm -f /data/region.osrm*
+        osrm-extract -p "$$OSRM_PROFILE" /data/region.osm.pbf
+        osrm-partition /data/region.osrm
+        osrm-customize /data/region.osrm
+        ls -lh /data
+    volumes:
+      - kti_osrm_data:/data
+    networks:
+      - phoenix_kti_backend
+
 networks:
   phoenix_kti_backend:
     driver: bridge
@@ -337,3 +434,4 @@ volumes:
   kti_redis_data:
   kti_static_files:
   kti_media_files:
+  kti_osrm_data:

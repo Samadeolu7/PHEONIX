@@ -12,6 +12,9 @@ from django.utils import timezone
 from django.http import FileResponse, HttpResponse
 from decimal import Decimal, ROUND_HALF_UP
 import logging
+import time
+
+from django.conf import settings
 
 from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiExample
 from drf_spectacular.types import OpenApiTypes
@@ -1246,6 +1249,9 @@ class AttendanceViewSet(ScopedModelViewSet):
             # Location must stay on while using Phoenix during office hours
             # (directors / admins excepted).
             'location_required': office_hours_info(now)['now_within'] and not self._tracking_exempt(request.user),
+            # Directors / admins don't have to install Phoenix on their phone
+            # or keep location on; everyone else does.
+            'tracking_exempt': self._tracking_exempt(request.user),
             'branch': {
                 'id': branch.pk,
                 'name': branch.name,
@@ -1320,6 +1326,7 @@ class AttendanceViewSet(ScopedModelViewSet):
         from datetime import datetime
         from hr.models import StaffTrackingEvent
         from hr.services.location_tracking import gaps as _gaps, office_hours, office_hours_info
+        from hr.utils import calculate_distance, classify_office_location
 
         try:
             day = date_cls.fromisoformat(request.query_params.get('date') or '')
@@ -1338,6 +1345,10 @@ class AttendanceViewSet(ScopedModelViewSet):
             branch = resolve_effective_branch(request) or getattr(user, 'branch', None)
             if branch is None:
                 return Response({'error': 'No branch.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        from hr.services.location_tracking import retention_cutoff, retention_days
+        if day < retention_cutoff():
+            return self._archived_location_log(request, day, branch)
 
         pings = StaffLocationPing.objects.filter(date=day, staff__tenant=user.tenant)
         staff_qs = Staff.objects.filter(tenant=user.tenant, is_deleted=False)
@@ -1379,6 +1390,30 @@ class AttendanceViewSet(ScopedModelViewSet):
             readings = by_staff.get(sid, [])
             att = attendance.get(sid)
             last = readings[-1] if readings else None
+            # Re-measure against the branch's current office point. Saved
+            # distances were measured when each ping arrived and can be stale
+            # after an admin moves the blue office marker.
+            office_readings = {}
+            for r in readings:
+                branch_point = r.branch
+                if (
+                    branch_point is not None
+                    and branch_point.latitude is not None
+                    and branch_point.longitude is not None
+                ):
+                    distance_m = round(calculate_distance(
+                        branch_point.latitude, branch_point.longitude,
+                        r.latitude, r.longitude,
+                    ) * 1000)
+                    office_readings[r.pk] = (
+                        classify_office_location(
+                            distance_m, r.accuracy_meters,
+                            branch_point.attendance_radius_meters,
+                        ),
+                        distance_m,
+                    )
+                else:
+                    office_readings[r.pk] = (None, None)
             rows.append({
                 'staff_id': sid,
                 'staff_code': s.staff_id,
@@ -1387,12 +1422,12 @@ class AttendanceViewSet(ScopedModelViewSet):
                 'clock_in': att.clock_in.strftime('%H:%M') if att and att.clock_in else None,
                 'clock_out': att.clock_out.strftime('%H:%M') if att and att.clock_out else None,
                 'readings_count': len(readings),
-                'in_office_count': sum(1 for r in readings if r.in_office),
-                'away_count': sum(1 for r in readings if r.in_office is False),
+                'in_office_count': sum(1 for r in readings if office_readings[r.pk][0] is True),
+                'away_count': sum(1 for r in readings if office_readings[r.pk][0] is False),
                 'first_seen': fmt(readings[0].recorded_at) if readings else None,
                 'last_seen': fmt(last.recorded_at) if last else None,
-                'last_in_office': last.in_office if last else None,
-                'last_distance_meters': last.distance_meters if last else None,
+                'last_in_office': office_readings[last.pk][0] if last else None,
+                'last_distance_meters': office_readings[last.pk][1] if last else None,
                 'events': [
                     {'time': fmt(e.recorded_at), 'event': e.event, 'label': event_labels.get(e.event, e.event)}
                     for e in events_by_staff.get(sid, [])
@@ -1411,8 +1446,8 @@ class AttendanceViewSet(ScopedModelViewSet):
                         'latitude': str(r.latitude),
                         'longitude': str(r.longitude),
                         'accuracy_meters': r.accuracy_meters,
-                        'distance_meters': r.distance_meters,
-                        'in_office': r.in_office,
+                        'distance_meters': office_readings[r.pk][1],
+                        'in_office': office_readings[r.pk][0],
                         'sent_late': r.sent_late,
                     }
                     for r in readings
@@ -1423,6 +1458,170 @@ class AttendanceViewSet(ScopedModelViewSet):
             'date': day.isoformat(),
             'branch': {'id': branch.pk, 'name': branch.name} if branch else None,
             'office_hours': office_hours_info(),
+            'archived': False,
+            'retention_days': retention_days(),
+            'branches': self._branch_map_points(user, branch),
+            'staff': rows,
+        })
+
+    @staticmethod
+    def _branch_map_points(user, branch):
+        """
+        Office points (latitude/longitude/radius) the location map can draw.
+        Only branches with a location set, since a branch without one has no
+        point to plot.
+        """
+        from branches.models import Branch
+
+        qs = Branch.objects.filter(
+            tenant=user.tenant, latitude__isnull=False, longitude__isnull=False,
+        )
+        if branch is not None:
+            qs = qs.filter(pk=branch.pk)
+        return [
+            {
+                'id': b.pk,
+                'name': b.name,
+                'latitude': str(b.latitude),
+                'longitude': str(b.longitude),
+                'attendance_radius_meters': getattr(b, 'attendance_radius_meters', None),
+            }
+            for b in qs.order_by('name')
+        ]
+
+    @action(detail=False, methods=['get'], url_path='location-roads')
+    def location_roads(self, request):
+        """
+        Ordered street routes for one day's location log.
+
+        OSRM snaps every reading to a routable street and returns the shortest
+        path between each consecutive pair in timestamp order. Failures are
+        soft and leave the map's local line as a fallback.
+
+        Same scope and permission as the location log: directors see every
+        branch (or the one picked), other staff only the branch they act in.
+        """
+        from datetime import date as date_cls
+
+        from branches.models import Branch
+        from hr.models import StaffLocationPing
+        from hr.services import road_matching
+        from hr.services.attendance_clock import attendance_now, attendance_tz
+
+        try:
+            day = date_cls.fromisoformat(request.query_params.get('date') or '')
+        except ValueError:
+            day = attendance_now().date()
+
+        user = request.user
+        if self._is_elevated_user(user):
+            branch_param = request.query_params.get('branch')
+            if branch_param and str(branch_param).isdigit():
+                branch = Branch.objects.filter(
+                    pk=int(branch_param), tenant=user.tenant
+                ).first()
+            else:
+                branch = resolve_effective_branch(request)
+        else:
+            branch = resolve_effective_branch(request) or getattr(user, 'branch', None)
+            if branch is None:
+                return Response(
+                    {'error': 'No branch.'}, status=status.HTTP_400_BAD_REQUEST
+                )
+
+        pings = StaffLocationPing.objects.filter(date=day, staff__tenant=user.tenant)
+        if branch is not None:
+            pings = pings.filter(branch=branch)
+        pings = pings.order_by('staff_id', 'recorded_at')
+
+        tz = attendance_tz()
+        by_staff = {}
+        for ping in pings:
+            by_staff.setdefault(ping.staff_id, []).append({
+                'lat': float(ping.latitude),
+                'lng': float(ping.longitude),
+                'time': ping.recorded_at.astimezone(tz).strftime('%H:%M'),
+                'timestamp': int(ping.recorded_at.timestamp()),
+                'accuracy': ping.accuracy_meters,
+            })
+
+        staff = []
+        if road_matching.enabled():
+            # Keep the whole request bounded. Failed routes keep the map's
+            # local line, and successful chunks are cached for later visits.
+            budget = float(getattr(settings, 'LOCATION_ROUTING_REQUEST_BUDGET', 10))
+            deadline = time.monotonic() + budget
+            for staff_id, readings in by_staff.items():
+                if time.monotonic() >= deadline:
+                    break
+                runs = road_matching.road_paths_for_staff(readings, deadline=deadline)
+                if runs:
+                    staff.append({'staff_id': staff_id, 'runs': runs})
+
+        return Response({
+            'date': day.isoformat(),
+            'enabled': road_matching.enabled(),
+            'provider': road_matching.provider_name(),
+            'staff': staff,
+        })
+
+    def _archived_location_log(self, request, day, branch):
+        """A day past the retention period: one summary row per staff member, no readings."""
+        from hr.models import StaffLocationDaySummary
+        from hr.services.location_tracking import office_hours_info, retention_days
+
+        user = request.user
+        summaries = StaffLocationDaySummary.objects.filter(date=day, staff__tenant=user.tenant)
+        staff_qs = Staff.objects.filter(tenant=user.tenant, is_deleted=False)
+        if branch is not None:
+            summaries = summaries.filter(branch=branch)
+            staff_qs = staff_qs.filter(branch=branch)
+        by_staff = {s.staff_id: s for s in summaries}
+        staff_map = {s.pk: s for s in staff_qs.select_related('branch', 'user')}
+        for s in Staff.objects.filter(pk__in=set(by_staff) - set(staff_map)).select_related('branch', 'user'):
+            staff_map[s.pk] = s
+        attendance = {
+            a.staff_id: a for a in Attendance.objects.filter(date=day, staff_id__in=list(staff_map))
+        }
+        hhmm = lambda t: t.strftime('%H:%M') if t else None  # noqa: E731
+        rows = []
+        for sid, s in staff_map.items():
+            sm = by_staff.get(sid)
+            att = attendance.get(sid)
+            rows.append({
+                'staff_id': sid,
+                'staff_code': s.staff_id,
+                'name': (s.user.get_full_name() if s.user else '') or f'{s.first_name} {s.last_name}'.strip() or (s.user.username if s.user else str(sid)),
+                'branch_name': s.branch.name if s.branch else None,
+                'clock_in': hhmm(att.clock_in) if att else None,
+                'clock_out': hhmm(att.clock_out) if att else None,
+                'readings_count': sm.readings_count if sm else 0,
+                'in_office_count': sm.in_office_count if sm else 0,
+                'away_count': sm.away_count if sm else 0,
+                'first_seen': hhmm(sm.first_seen) if sm else None,
+                'last_seen': hhmm(sm.last_seen) if sm else None,
+                'last_in_office': None,
+                'last_distance_meters': None,
+                'readings': [],
+                'events': [],
+                'gaps': [],
+                'summary': {
+                    'in_office_minutes': sm.in_office_minutes,
+                    'away_minutes': sm.away_minutes,
+                    'offline_count': sm.offline_count,
+                    'gaps_count': sm.gaps_count,
+                    'gap_minutes': sm.gap_minutes,
+                    'intentional_gaps_count': sm.intentional_gaps_count,
+                } if sm else None,
+            })
+        rows.sort(key=lambda r: (r['readings_count'] == 0, r['name'].lower()))
+        return Response({
+            'date': day.isoformat(),
+            'branch': {'id': branch.pk, 'name': branch.name} if branch else None,
+            'office_hours': office_hours_info(),
+            'archived': True,
+            'retention_days': retention_days(),
+            'branches': self._branch_map_points(user, branch),
             'staff': rows,
         })
 
@@ -2112,7 +2311,7 @@ class PayrollViewSet(ScopedModelViewSet):
         if branch:
             leave_requests = leave_requests.filter(branch=branch)
         leave_requests = leave_requests.select_related('staff', 'leave_type').values(
-            'id', 'staff__first_name', 'staff__last_name',
+            'id', 'staff__id', 'staff__first_name', 'staff__last_name',
             'leave_type__name', 'start_date', 'end_date', 'num_days'
         )
 

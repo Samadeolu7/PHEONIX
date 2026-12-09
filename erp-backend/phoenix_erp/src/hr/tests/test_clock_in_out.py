@@ -489,6 +489,11 @@ class OfficeHoursLocationLogTests(TestCase):
         with patch('hr.services.attendance_clock.timezone.now', return_value=when):
             return c.get('/api/hr/attendance/location-log/', params)
 
+    def _roads(self, user, **params):
+        c = APIClient()
+        c.force_authenticate(user)
+        return c.get('/api/hr/attendance/location-roads/', params)
+
     def test_readings_recorded_only_during_office_hours(self):
         from hr.models import StaffLocationPing
         self.assertEqual(self._ping(at(2026, 12, 7, 8, 0), INSIDE)['reason'], 'outside_office_hours')
@@ -529,6 +534,47 @@ class OfficeHoursLocationLogTests(TestCase):
         self.assertEqual((row['first_seen'], row['last_seen']), ('09:00', '11:00'))
         self.assertFalse(row['last_in_office'])
         self.assertEqual(r.data['office_hours']['start'], '08:30')
+        # The map view needs each office point and its clock-in radius.
+        points = {b['id']: b for b in r.data['branches']}
+        self.assertIn(self.branch.pk, points)
+        self.assertEqual(points[self.branch.pk]['name'], 'Head Office')
+        self.assertAlmostEqual(float(points[self.branch.pk]['latitude']), float(OFFICE[0]), places=6)
+        self.assertEqual(points[self.branch.pk]['attendance_radius_meters'], 200)
+
+    @override_settings(
+        LOCATION_ROUTING_ENABLED=True,
+        LOCATION_ROUTING_BASE_URL='https://osrm.test',
+    )
+    def test_roads_endpoint_returns_street_paths_for_the_day(self):
+        self._ping(at(2026, 12, 7, 9, 0), INSIDE)
+        self._ping(at(2026, 12, 7, 9, 2), INSIDE)
+        run = {
+            'start': '09:00',
+            'end': '09:02',
+            'points': [[6.5244, 3.3792], [6.5250, 3.3800]],
+        }
+        with patch(
+            'hr.services.road_matching.road_paths_for_staff', return_value=[run]
+        ) as routed:
+            r = self._roads(self.director, date='2026-12-07')
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertTrue(r.data['enabled'])
+        self.assertEqual(r.data['provider'], 'OpenStreetMap routing')
+        entry = next(s for s in r.data['staff'] if s['staff_id'] == self.staff.pk)
+        self.assertEqual(entry['runs'], [run])
+        routed.assert_called_once()
+
+    def test_roads_endpoint_needs_the_same_permission_as_the_log(self):
+        self._ping(at(2026, 12, 7, 9, 0), INSIDE)
+        self.assertEqual(self._roads(self.user, date='2026-12-07').status_code, 403)
+
+    @override_settings(LOCATION_ROUTING_ENABLED=False)
+    def test_roads_endpoint_reports_when_routing_is_off(self):
+        self._ping(at(2026, 12, 7, 9, 0), INSIDE)
+        r = self._roads(self.director, date='2026-12-07')
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertFalse(r.data['enabled'])
+        self.assertEqual(r.data['staff'], [])
 
     def test_my_status_reports_office_hours(self):
         with patch('hr.services.attendance_clock.timezone.now', return_value=at(2026, 12, 7, 10, 0)):
@@ -609,3 +655,62 @@ class OfficeHoursLocationLogTests(TestCase):
         c.force_authenticate(self.director)
         with patch('hr.services.attendance_clock.timezone.now', return_value=at(2026, 12, 7, 10, 0)):
             self.assertFalse(c.get(reverse('hr:attendance-my-status')).data['location_required'])
+            self.assertTrue(c.get(reverse('hr:attendance-my-status')).data['tracking_exempt'])
+        self.assertFalse(self.client.get(reverse('hr:attendance-my-status')).data['tracking_exempt'])
+
+    # --- retention: detail for LOCATION_LOG_RETENTION_DAYS, then a summary per day ---
+
+    def _old_day(self):
+        self._ping(at(2026, 1, 5, 9, 0), INSIDE)
+        self._ping(at(2026, 1, 5, 9, 3), INSIDE)
+        self._ping(at(2026, 1, 5, 9, 6), FAR)
+        self._event(at(2026, 1, 5, 9, 7), 'closed')
+        self._ping(at(2026, 1, 5, 10, 0), INSIDE)
+        self._ping(at(2026, 12, 7, 9, 0), INSIDE)   # recent: kept
+
+    @override_settings(LOCATION_LOG_RETENTION_DAYS=183)
+    def test_old_days_are_summarised_then_deleted(self):
+        from datetime import date
+        from hr.models import StaffLocationDaySummary, StaffLocationPing, StaffTrackingEvent
+        from hr.services.location_tracking import purge_old_location_log
+        self._old_day()
+
+        stats = purge_old_location_log(today=date(2026, 12, 7), dry_run=True)
+        self.assertEqual((stats['days'], stats['summaries'], stats['readings'], stats['events']), (1, 1, 4, 1))
+        self.assertEqual(StaffLocationPing.objects.count(), 5)   # dry run deletes nothing
+
+        purge_old_location_log(today=date(2026, 12, 7))
+        self.assertEqual(list(StaffLocationPing.objects.values_list('date', flat=True)), [date(2026, 12, 7)])
+        self.assertFalse(StaffTrackingEvent.objects.exists())
+        s = StaffLocationDaySummary.objects.get(staff=self.staff, date=date(2026, 1, 5))
+        self.assertEqual((s.readings_count, s.in_office_count, s.away_count), (4, 3, 1))
+        self.assertEqual((str(s.first_seen), str(s.last_seen)), ('09:00:00', '10:00:00'))
+        self.assertEqual(s.in_office_minutes, 6)
+        # 09:06-10:00 after closing Phoenix (theirs), 10:00-17:30 no signal.
+        self.assertEqual((s.gaps_count, s.gap_minutes, s.intentional_gaps_count), (2, 504, 1))
+        self.assertEqual(s.events_count, 1)
+        self.assertEqual(s.branch_id, self.branch.pk)
+
+        # Running again changes nothing.
+        purge_old_location_log(today=date(2026, 12, 7))
+        self.assertEqual(StaffLocationDaySummary.objects.count(), 1)
+
+    @override_settings(LOCATION_LOG_RETENTION_DAYS=183)
+    def test_archived_day_shows_the_summary(self):
+        from datetime import date
+        from hr.services.location_tracking import purge_old_location_log
+        self._old_day()
+        purge_old_location_log(today=date(2026, 12, 7))
+        r = self._log(self.director, at(2026, 12, 7, 12, 0), date='2026-01-05')
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertTrue(r.data['archived'])
+        self.assertEqual(r.data['retention_days'], 183)
+        row = next(s for s in r.data['staff'] if s['staff_id'] == self.staff.pk)
+        self.assertEqual((row['readings_count'], row['first_seen'], row['last_seen']), (4, '09:00', '10:00'))
+        self.assertEqual(row['readings'], [])
+        self.assertEqual(row['summary']['intentional_gaps_count'], 1)
+        # A recent day is still in full detail.
+        r = self._log(self.director, at(2026, 12, 7, 12, 0), date='2026-12-07')
+        self.assertFalse(r.data['archived'])
+        row = next(s for s in r.data['staff'] if s['staff_id'] == self.staff.pk)
+        self.assertEqual(len(row['readings']), 1)

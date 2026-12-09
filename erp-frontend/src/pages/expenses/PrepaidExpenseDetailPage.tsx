@@ -21,6 +21,7 @@ import {
   useDeletePrepaidExpense,
   usePostPrepaidExpenseToAccounts,
 } from '../../hooks/usePrepaidExpenses';
+import { EntityLink } from '../../components/entities';
 
 const PrepaidExpenseDetailPage: React.FC = () => {
   const navigate = useNavigate();
@@ -141,7 +142,7 @@ const PrepaidExpenseDetailPage: React.FC = () => {
           </button>
           <div>
             <h1 className="text-3xl font-bold text-gray-900">{prepaidExpense.reference_number}</h1>
-            <p className="text-gray-600">{prepaidExpense.category_name}</p>
+            <p className="text-gray-600"><EntityLink type="expenseCategory" id={prepaidExpense.category} label={prepaidExpense.category_name} /></p>
           </div>
         </div>
 
@@ -304,7 +305,11 @@ const PrepaidExpenseDetailPage: React.FC = () => {
                   <div>
                     <span className="text-sm font-medium text-gray-700">Supplier Name</span>
                     <p className="text-gray-900">
-                      {prepaidExpense.supplier_name_display || prepaidExpense.supplier_name}
+                      <EntityLink
+                        type="supplier"
+                        id={prepaidExpense.supplier}
+                        label={prepaidExpense.supplier_name_display || prepaidExpense.supplier_name}
+                      />
                     </p>
                   </div>
                 )}
@@ -323,7 +328,11 @@ const PrepaidExpenseDetailPage: React.FC = () => {
                           Accounts Payable Created
                         </span>
                         <p className="text-sm text-purple-700">
-                          AP #{prepaidExpense.accounts_payable_id}
+                          <EntityLink
+ type="payable"
+ id={prepaidExpense.accounts_payable_id}
+ label={`AP #${prepaidExpense.accounts_payable_id}`}
+ />
                         </p>
                       </div>
                     </div>
@@ -386,7 +395,11 @@ const PrepaidExpenseDetailPage: React.FC = () => {
                   <div>
                     <span className="text-sm text-gray-600">AP Payable</span>
                     <p className="text-sm font-medium text-purple-700">
-                      AP #{prepaidExpense.accounts_payable_id}
+                      <EntityLink
+ type="payable"
+ id={prepaidExpense.accounts_payable_id}
+ label={`AP #${prepaidExpense.accounts_payable_id}`}
+ />
                     </p>
                   </div>
                 </div>

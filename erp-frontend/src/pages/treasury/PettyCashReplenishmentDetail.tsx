@@ -27,6 +27,7 @@ import {
   usePostReplenishment,
 } from '../../hooks/usePettyCash';
 import { useApprovalGuard } from '../../hooks/useApprovalGuard';
+import { EntityLink } from '../../components/entities';
 
 const STATUS_INFO = {
   draft: { color: 'bg-gray-100 text-gray-800', icon: ClockIcon, label: 'Draft' },
@@ -273,7 +274,17 @@ export const PettyCashReplenishmentDetail: React.FC = () => {
               </div>
               <div>
                 <p className="text-sm text-gray-600">Source Bank Account</p>
-                <p className="font-medium">{replenishment.bank_account_name_display ?? '—'}</p>
+                <p className="font-medium">
+                  {replenishment.bank_account ? (
+                    <EntityLink
+                      type="bankAccount"
+                      id={replenishment.bank_account}
+                      label={replenishment.bank_account_name_display ?? '—'}
+                    />
+                  ) : (
+                    '—'
+                  )}
+                </p>
               </div>
               {replenishment.journal_entry && (
                 <div>
@@ -342,7 +353,7 @@ export const PettyCashReplenishmentDetail: React.FC = () => {
                   <div className="w-0.5 h-full bg-gray-200 mt-2"></div>
                 </div>
                 <div className="flex-1 pb-4">
-                  <p className="font-medium">Submitted by {replenishment.submitted_by_name}</p>
+                  <p className="font-medium">Submitted by <EntityLink type="user" id={replenishment.submitted_by} label={replenishment.submitted_by_name} /></p>
                   <p className="text-sm text-gray-600">
                     On{' '}
                     {format(
@@ -365,7 +376,7 @@ export const PettyCashReplenishmentDetail: React.FC = () => {
                     )}
                   </div>
                   <div className="flex-1 pb-4">
-                    <p className="font-medium">Verified by {replenishment.verified_by_name}</p>
+                    <p className="font-medium">Verified by <EntityLink type="user" id={replenishment.verified_by} label={replenishment.verified_by_name} /></p>
                     <p className="text-sm text-gray-600">
                       On {format(new Date(replenishment.verified_at), 'MMM dd, yyyy HH:mm')}
                     </p>
@@ -387,7 +398,7 @@ export const PettyCashReplenishmentDetail: React.FC = () => {
                     </div>
                   </div>
                   <div className="flex-1">
-                    <p className="font-medium">Rejected by {replenishment.rejected_by_name}</p>
+                    <p className="font-medium">Rejected by <EntityLink type="user" id={replenishment.rejected_by} label={replenishment.rejected_by_name} /></p>
                     <p className="text-sm text-gray-600">
                       On {format(new Date(replenishment.rejected_at), 'MMM dd, yyyy HH:mm')}
                     </p>
@@ -413,7 +424,7 @@ export const PettyCashReplenishmentDetail: React.FC = () => {
                       )}
                     </div>
                     <div className="flex-1 pb-4">
-                      <p className="font-medium">Approved by {replenishment.approved_by_name}</p>
+                      <p className="font-medium">Approved by <EntityLink type="user" id={replenishment.approved_by} label={replenishment.approved_by_name} /></p>
                       <p className="text-sm text-gray-600">
                         On {format(new Date(replenishment.approved_at), 'MMM dd, yyyy HH:mm')}
                       </p>
@@ -443,7 +454,7 @@ export const PettyCashReplenishmentDetail: React.FC = () => {
                     </div>
                   </div>
                   <div className="flex-1">
-                    <p className="font-medium">Posted to GL by {replenishment.posted_by_name}</p>
+                    <p className="font-medium">Posted to GL by <EntityLink type="user" id={replenishment.posted_by} label={replenishment.posted_by_name} /></p>
                     <p className="text-sm text-gray-600">
                       On {format(new Date(replenishment.posted_at), 'MMM dd, yyyy HH:mm')}
                     </p>

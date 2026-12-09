@@ -1,4 +1,5 @@
 // src/pages/receivables/CollectionsDashboard.tsx
+import { EntityLink, ClientLink } from '../../components/entities';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { receivablesService, CustomerReceivable } from '../../services/receivablesService';
@@ -742,8 +743,8 @@ const CollectionsDashboard: React.FC = () => {
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div>
-                      <p className="text-sm font-medium text-gray-900">{receivable.client_name}</p>
-                      <p className="text-sm text-gray-500">{receivable.reference_number}</p>
+                      <p className="text-sm font-medium text-gray-900"><ClientLink id={receivable.client} name={receivable.client_name} branchId={receivable.branch} /></p>
+                      <p className="text-sm text-gray-500"><EntityLink type="receivable" id={receivable.id} label={receivable.reference_number} branchId={receivable.branch} /></p>
                     </div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">

@@ -15,6 +15,7 @@ import { usePermission } from '../../hooks/usePermissions';
 import { useAuth } from '../../contexts/AuthContext';
 import ReportFilters from '../../components/financialReports/ReportFilters';
 import ExportControls from '../../components/financialReports/ExportControls';
+import { EntityLink } from '../../components/entities';
 import {
   AccountBalance,
   TrialBalanceParams,
@@ -236,7 +237,7 @@ const TrialBalancePage: React.FC = () => {
           <div
             className={`flex-1 text-sm min-w-0 pr-4 ${isParent ? 'font-semibold text-gray-900' : 'text-gray-700'}`}
           >
-            {acc.name}
+            <EntityLink type="glAccount" id={acc.id} label={acc.name} />
           </div>
           <div className="w-36 flex-shrink-0 text-right font-mono text-sm text-blue-700 tabular-nums">
             {drAmt > 0 ? fmtAmt(drAmt) : ''}
@@ -608,7 +609,9 @@ const ConsolidatedTrialBalanceView: React.FC<{
                   return (
                     <tr key={`${acc.branch_id ?? ''}-${acc.code}`} className="hover:bg-gray-50">
                       <td className="px-4 py-2.5 font-mono text-xs text-gray-500">{acc.code}</td>
-                      <td className="px-4 py-2.5 text-gray-800">{acc.name}</td>
+                      <td className="px-4 py-2.5 text-gray-800">
+                        <EntityLink type="glAccount" id={acc.id} label={acc.name} branchId={acc.branch_id} />
+                      </td>
                       <td className="px-4 py-2.5 text-gray-500 text-xs">
                         {acc.branch_name ?? '—'}
                       </td>
@@ -658,7 +661,9 @@ const ConsolidatedTrialBalanceView: React.FC<{
                     return (
                       <tr key={`${acc.branch_id ?? ''}-${acc.code}`} className="text-gray-400">
                         <td className="px-4 py-2 font-mono text-xs">{acc.code}</td>
-                        <td className="px-4 py-2">{acc.name}</td>
+                        <td className="px-4 py-2">
+                          <EntityLink type="glAccount" id={acc.id} label={acc.name} branchId={acc.branch_id} />
+                        </td>
                         <td className="px-4 py-2 text-xs">{acc.branch_name ?? '—'}</td>
                         <td className="px-4 py-2 text-right font-mono tabular-nums">
                           {drAmt > 0 ? fmtAmt(drAmt) : ''}

@@ -16,6 +16,7 @@ import RoleBasedLayout from './components/layout/RoleBasedLayout';
 import LocationCaptureGate from './components/hr/LocationCaptureGate';
 import AutoClockIn from './components/hr/AutoClockIn';
 import InstallAppPrompt from './components/common/InstallAppPrompt';
+import InstallRequiredGate from './components/common/InstallRequiredGate';
 import PushNotificationsPrompt from './components/common/PushNotificationsPrompt';
 
 import { DashboardThemeProvider } from './contexts/DashboardThemeContext';
@@ -153,6 +154,8 @@ const ProductManagementPage = lazy(() => import('./pages/ProductManagementPage')
 
 // Admin pages
 const UserManagementPage = lazy(() => import('./pages/admin/UserManagementPage'));
+const UserDetailPage = lazy(() => import('./pages/admin/UserDetailPage'));
+const ProductDetailPage = lazy(() => import('./pages/products/ProductDetailPage'));
 const PageDiscussionsPage = lazy(() => import('./pages/admin/PageDiscussionsPage'));
 const DiscussionsWorkspacePage = lazy(() => import('./pages/DiscussionsWorkspacePage'));
 const AccessControlPage = lazy(() => import('./pages/admin/AccessControlPage'));
@@ -373,6 +376,16 @@ const HRConfigPage = lazy(() => import('./pages/hr/HRConfigPage'));
 const StaffListPage = lazy(() => import('./pages/hr/StaffListPage'));
 const StaffFormPage = lazy(() => import('./pages/hr/StaffFormPage'));
 const StaffDetailPage = lazy(() => import('./pages/hr/StaffDetailPage'));
+const ExpenseCategoryDetailPage = lazy(() => import('./pages/expenses/ExpenseCategoryDetailPage'));
+const AssetCategoryDetailPage = lazy(() => import('./pages/assets/AssetCategoryDetailPage'));
+const StockLocationDetailPage = lazy(() => import('./pages/inventory/StockLocationDetailPage'));
+const WriteOffDetailPage = lazy(() => import('./pages/inventory/WriteOffDetailPage'));
+const CashierAccountDetailPage = lazy(() => import('./pages/treasury/CashierAccountDetailPage'));
+const InterbranchTransferDetailPage = lazy(() => import('./pages/accounting/InterbranchTransferDetailPage'));
+const IncomeCategoryDetailPage = lazy(() => import('./pages/incomes/IncomeCategoryDetailPage'));
+const ServiceItemDetailPage = lazy(() => import('./pages/incomes/ServiceItemDetailPage'));
+const CategoriesPage = lazy(() => import('./pages/inventory/CategoriesPage'));
+const InventoryCategoryDetailPage = lazy(() => import('./pages/inventory/InventoryCategoryDetailPage'));
 const SalaryComponentsListPage = lazy(() => import('./pages/hr/SalaryComponentsListPage'));
 const SalaryComponentFormPage = lazy(() => import('./pages/hr/SalaryComponentFormPage'));
 const StaffPayComponentsPage = lazy(() => import('./pages/hr/StaffPayComponentsPage'));
@@ -389,6 +402,7 @@ const ClockInOutPage = lazy(() => import('./pages/hr/ClockInOutPage'));
 const MyClockPage = lazy(() => import('./pages/hr/MyClockPage'));
 const OfficeLocationsPage = lazy(() => import('./pages/admin/OfficeLocationsPage'));
 const StaffLocationsPage = lazy(() => import('./pages/hr/StaffLocationsPage'));
+const StaffLocationMapPage = lazy(() => import('./pages/hr/StaffLocationMapPage'));
 const PayslipDetailPage = lazy(() => import('./pages/hr/PayslipDetailPage'));
 const PayslipListPage = lazy(() => import('./pages/hr/PayslipListPage'));
 const LeaveTypesListPage = lazy(() => import('./pages/hr/LeaveTypesListPage'));
@@ -711,6 +725,7 @@ function App() {
                         <LocationCaptureGate />
                         <AutoClockIn />
                         {/* "Install the Phoenix app" bar for staff on phones (dismissible). */}
+                        <InstallRequiredGate />
                         <InstallAppPrompt variant="banner" />
                         {/* Once installed: "Turn on notifications" bar; keeps this device
                             registered to whoever is logged in. */}
@@ -1131,6 +1146,30 @@ function App() {
                                     </ProtectedRoute>
                                   }
                                 />
+                                <Route
+                                  path="/inventory/categories"
+                                  element={
+                                    <ProtectedRoute requiredPermission="item-list" module="inventory" page="inventory-categories">
+                                      <CategoriesPage />
+                                    </ProtectedRoute>
+                                  }
+                                />
+                                <Route
+                                  path="/inventory/categories/:id/view"
+                                  element={
+                                    <ProtectedRoute requiredPermission="item-list" module="inventory" page="inventory-categories">
+                                      <InventoryCategoryDetailPage />
+                                    </ProtectedRoute>
+                                  }
+                                />
+                                <Route
+                                  path="/inventory/locations/:id/view"
+                                  element={
+                                    <ProtectedRoute requiredPermission="location-list" module="inventory" page="locations">
+                                      <StockLocationDetailPage />
+                                    </ProtectedRoute>
+                                  }
+                                />
 
                                 <Route
                                   path="/inventory/adjustments"
@@ -1304,6 +1343,14 @@ function App() {
                                   element={
                                     <ProtectedRoute requiredPermission="write-off-list" module="inventory" page="write-offs">
                                       <WriteOffListPage />
+                                    </ProtectedRoute>
+                                  }
+                                />
+                                <Route
+                                  path="/inventory/write-offs/:id"
+                                  element={
+                                    <ProtectedRoute requiredPermission="write-off-list" module="inventory" page="write-offs">
+                                      <WriteOffDetailPage />
                                     </ProtectedRoute>
                                   }
                                 />
@@ -1636,6 +1683,14 @@ function App() {
                                   element={
                                     <ProtectedRoute module="interbranch" page="transfers">
                                       <InterbranchTransferListPage />
+                                    </ProtectedRoute>
+                                  }
+                                />
+                                <Route
+                                  path="/accounting/interbranch-transfers/:id"
+                                  element={
+                                    <ProtectedRoute module="interbranch" page="transfers">
+                                      <InterbranchTransferDetailPage />
                                     </ProtectedRoute>
                                   }
                                 />
@@ -2345,6 +2400,14 @@ function App() {
                                   }
                                 />
                                 <Route
+                                  path="/hr/attendance/locations/map"
+                                  element={
+                                    <ProtectedRoute module="hr" page="attendance">
+                                      <StaffLocationMapPage />
+                                    </ProtectedRoute>
+                                  }
+                                />
+                                <Route
                                   path="/hr/clock"
                                   element={
                                     <ProtectedRoute requiredPermission="attendance-clock" module="hr" page="attendance" action="create">
@@ -2575,6 +2638,15 @@ function App() {
                                   element={
                                     <ProtectedRoute requiredPermission="user-list" module="users" page="staff-users">
                                       <UserManagementPage />
+                                    </ProtectedRoute>
+                                  }
+                                />
+
+                                <Route
+                                  path="/admin/users/:id"
+                                  element={
+                                    <ProtectedRoute requiredPermission="user-list" module="users" page="staff-users" action="view">
+                                      <UserDetailPage />
                                     </ProtectedRoute>
                                   }
                                 />
@@ -2970,6 +3042,14 @@ function App() {
                                   }
                                 />
                                 <Route
+                                  path="/incomes/service-items/:id"
+                                  element={
+                                    <ProtectedRoute requiredPermission="service-item-list" module="incomes" page="service-items">
+                                      <ServiceItemDetailPage />
+                                    </ProtectedRoute>
+                                  }
+                                />
+                                <Route
                                   path="/incomes/fee-structures"
                                   element={
                                     <ProtectedRoute requiredPermission="fee-structure-list" module="incomes" page="fee-structures">
@@ -3040,6 +3120,14 @@ function App() {
                                   element={
                                     <ProtectedRoute requiredPermission="income-list" module="incomes" page="income-categories">
                                       <IncomeCategoryListPage />
+                                    </ProtectedRoute>
+                                  }
+                                />
+                                <Route
+                                  path="/incomes/categories/:id"
+                                  element={
+                                    <ProtectedRoute requiredPermission="income-list" module="incomes" page="income-categories">
+                                      <IncomeCategoryDetailPage />
                                     </ProtectedRoute>
                                   }
                                 />
@@ -3321,6 +3409,14 @@ function App() {
                                   }
                                 />
                                 <Route
+                                  path="/expenses/categories/:id/view"
+                                  element={
+                                    <ProtectedRoute requiredPermission="expense-category-list" module="expenses" page="expense-categories">
+                                      <ExpenseCategoryDetailPage />
+                                    </ProtectedRoute>
+                                  }
+                                />
+                                <Route
                                   path="/expenses/categories/create"
                                   element={
                                     <ProtectedRoute requiredPermission="expense-category-create" module="expenses" page="expense-categories" action="create">
@@ -3517,6 +3613,14 @@ function App() {
                                   element={
                                     <ProtectedRoute requiredPermission="asset-list" module="assets" page="asset-categories">
                                       <AssetCategoryListPage />
+                                    </ProtectedRoute>
+                                  }
+                                />
+                                <Route
+                                  path="/assets/categories/:id/view"
+                                  element={
+                                    <ProtectedRoute requiredPermission="asset-list" module="assets" page="asset-categories">
+                                      <AssetCategoryDetailPage />
                                     </ProtectedRoute>
                                   }
                                 />
@@ -3898,6 +4002,14 @@ function App() {
                                   element={
                                     <ProtectedRoute requiredPermission="treasury-list" module="cash-management" page="cashier-accounts">
                                       <CashierAccountListPage />
+                                    </ProtectedRoute>
+                                  }
+                                />
+                                <Route
+                                  path="/treasury/cashier-accounts/:id"
+                                  element={
+                                    <ProtectedRoute requiredPermission="treasury-list" module="cash-management" page="cashier-accounts">
+                                      <CashierAccountDetailPage />
                                     </ProtectedRoute>
                                   }
                                 />
@@ -4318,6 +4430,16 @@ function App() {
                                   }
                                 />
 
+                                {/* Savings — Product detail */}
+                                <Route
+                                  path="/savings/products/:id"
+                                  element={
+                                    <ProtectedRoute requiredPermission="product-list" module="products" page="products" action="view">
+                                      <ProductDetailPage kind="savings" />
+                                    </ProtectedRoute>
+                                  }
+                                />
+
                                 {/* Savings — Bulk client contribution amounts for a product */}
                                 <Route
                                   path="/savings/products/:id/contributions"
@@ -4474,6 +4596,16 @@ function App() {
                                   element={
                                     <ProtectedRoute requiredPermission="loan-accounts-view" module="loans" page="loan-products" action="edit">
                                       <LoanProductConfigPage />
+                                    </ProtectedRoute>
+                                  }
+                                />
+
+                                {/* Loans — Product detail (after static /loans/products/* routes) */}
+                                <Route
+                                  path="/loans/products/:id"
+                                  element={
+                                    <ProtectedRoute requiredPermission="loan-accounts-view" module="loans" page="loan-products" action="view">
+                                      <ProductDetailPage kind="loan" />
                                     </ProtectedRoute>
                                   }
                                 />

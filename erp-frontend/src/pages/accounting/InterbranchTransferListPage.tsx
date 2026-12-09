@@ -8,6 +8,7 @@
  */
 
 import React, { useState } from 'react';
+import { EntityLink } from '../../components/entities';
 import { Link } from 'react-router-dom';
 import { Plus, ArrowRightLeft, RotateCcw, Search, RefreshCw } from 'lucide-react';
 import { useInterbranchTransfers, useReverseInterbranchTransfer } from '../../hooks/useInterbranch';
@@ -226,15 +227,27 @@ const InterbranchTransferListPage: React.FC = () => {
                 {transfers.map(transfer => (
                   <tr key={transfer.id} className="hover:bg-gray-50">
                     <td className="px-4 py-3 font-medium text-gray-900">
-                      {transfer.transfer_number}
+                      <EntityLink
+                        type="interbranchTransfer"
+                        id={transfer.id}
+                        label={transfer.transfer_number}
+                      />
                     </td>
                     <td className="px-4 py-3 text-gray-600">{formatDate(transfer.date)}</td>
                     <td className="px-4 py-3 text-gray-700 max-w-[180px] truncate">
-                      {transfer.from_branch_name}
+                      <EntityLink
+                        type="branch"
+                        id={transfer.from_branch}
+                        label={transfer.from_branch_name}
+                      />
                       <div className="text-xs text-gray-400">{transfer.from_account_name}</div>
                     </td>
                     <td className="px-4 py-3 text-gray-700 max-w-[180px] truncate">
-                      {transfer.to_branch_name}
+                      <EntityLink
+                        type="branch"
+                        id={transfer.to_branch}
+                        label={transfer.to_branch_name}
+                      />
                       <div className="text-xs text-gray-400">{transfer.to_account_name}</div>
                     </td>
                     <td className="px-4 py-3 text-right font-semibold text-gray-900">

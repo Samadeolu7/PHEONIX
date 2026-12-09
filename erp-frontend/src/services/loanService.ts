@@ -124,6 +124,7 @@ export interface ChargesSummary {
 export interface UncollectedFeesRow {
   id: number;
   loan_number: string;
+  client_id: number;
   client_name: string;
   branch_name: string;
   product_name: string;
@@ -278,6 +279,7 @@ export interface LoanVerificationRequest {
   id: number;
   loan: number;
   loan_number: string;
+  client: number;
   client_name: string;
   client_image: string | null;
   branch: number;
@@ -304,6 +306,7 @@ export interface LoanDisbursement {
   /** Loan's branch — the disbursement account must belong to it. */
   branch?: number | null;
   loan_number: string;
+  client: number;
   client_name: string;
   client_image: string | null;
   client_phone: string;
@@ -1045,6 +1048,7 @@ export interface LoanRepaymentRequest {
   id: number;
   loan: number;
   loan_number: string;
+  client: number;
   client_name: string;
   client_image: string | null;
   savings_account: number;
@@ -1121,6 +1125,7 @@ export interface LoanRestructureRequest {
   id: number;
   loan: number;
   loan_number: string;
+  client: number;
   client_name: string;
   client_image: string | null;
   current_term: number;
@@ -1163,6 +1168,7 @@ export interface LoanDisbursementCorrection {
   reference_number: string;
   original_loan: number;
   original_loan_number: string;
+  wrong_client: number;
   wrong_client_name: string;
   wrong_client_image: string | null;
   disbursed_amount: string;
@@ -1211,6 +1217,7 @@ export interface LoanRepaymentReversal {
   reference_number: string;
   loan: number;
   loan_number: string;
+  client: number;
   client_name: string;
   journal_entry: number;
   journal_entry_reference: string;

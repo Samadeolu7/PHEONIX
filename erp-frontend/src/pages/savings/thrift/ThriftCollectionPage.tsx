@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Calendar, CheckCircle, Loader2, AlertCircle, RefreshCw } from 'lucide-react';
+import { ClientLink, SavingsAccountLink } from '../../../components/entities';
 import { api } from '../../../services/api';
 import {
   useSavingsCollections,
@@ -159,8 +160,10 @@ export default function ThriftCollectionPage() {
                     {items.map((item, idx) => (
                       <tr key={item.id} className={item.status === 'paid' ? 'bg-green-50' : 'hover:bg-gray-50'}>
                         <td className="px-4 py-3 text-gray-500">{idx + 1}</td>
-                        <td className="px-4 py-3 font-medium text-gray-900">{item.client_name}</td>
-                        <td className="px-4 py-3 text-gray-600 font-mono text-xs">{item.account_number}</td>
+                        <td className="px-4 py-3 font-medium text-gray-900"><ClientLink id={item.client} name={item.client_name} /></td>
+                        <td className="px-4 py-3 text-gray-600 font-mono text-xs">
+                          <SavingsAccountLink id={item.savings_account} number={item.account_number} />
+                        </td>
                         <td className="px-4 py-3 text-right font-mono">₦{fmt(item.expected_amount)}</td>
                         <td className="px-4 py-3">
                           <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${

@@ -13,6 +13,7 @@ import {
   Filter,
 } from 'lucide-react';
 import { useExpiringVouchers, useCancelVoucher } from '../../hooks/usePrepaidVouchers';
+import { EntityLink } from '../../components/entities';
 
 const ExpiringVouchersDashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -276,10 +277,14 @@ const ExpiringVouchersDashboard: React.FC = () => {
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div>
                           <div className="text-sm font-medium text-gray-900">
-                            {voucher.voucher_number}
+                            <EntityLink type="expenseVoucher" id={voucher.id} label={voucher.voucher_number} />
                           </div>
                           <div className="text-sm text-gray-500">
-                            {voucher.prepaid_expense_name}
+                            <EntityLink
+                              type="prepaidExpense"
+                              id={voucher.prepaid_expense}
+                              label={voucher.prepaid_expense_name}
+                            />
                           </div>
                         </div>
                       </td>
@@ -290,7 +295,15 @@ const ExpiringVouchersDashboard: React.FC = () => {
                           </span>
                           <div>
                             <div className="text-sm font-medium text-gray-900">
-                              {voucher.beneficiary_name}
+                              {voucher.beneficiary_type === 'employee' && voucher.beneficiary_staff ? (
+                                <EntityLink
+                                  type="staff"
+                                  id={voucher.beneficiary_staff}
+                                  label={voucher.beneficiary_name}
+                                />
+                              ) : (
+                                voucher.beneficiary_name
+                              )}
                             </div>
                             <div className="text-sm text-gray-500">
                               {voucher.beneficiary_reference}
@@ -386,10 +399,14 @@ const ExpiringVouchersDashboard: React.FC = () => {
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div>
                           <div className="text-sm font-medium text-gray-900">
-                            {voucher.voucher_number}
+                            <EntityLink type="expenseVoucher" id={voucher.id} label={voucher.voucher_number} />
                           </div>
                           <div className="text-sm text-gray-500">
-                            {voucher.prepaid_expense_name}
+                            <EntityLink
+                              type="prepaidExpense"
+                              id={voucher.prepaid_expense}
+                              label={voucher.prepaid_expense_name}
+                            />
                           </div>
                         </div>
                       </td>
@@ -400,7 +417,15 @@ const ExpiringVouchersDashboard: React.FC = () => {
                           </span>
                           <div>
                             <div className="text-sm font-medium text-gray-900">
-                              {voucher.beneficiary_name}
+                              {voucher.beneficiary_type === 'employee' && voucher.beneficiary_staff ? (
+                                <EntityLink
+                                  type="staff"
+                                  id={voucher.beneficiary_staff}
+                                  label={voucher.beneficiary_name}
+                                />
+                              ) : (
+                                voucher.beneficiary_name
+                              )}
                             </div>
                             <div className="text-sm text-gray-500">
                               {voucher.beneficiary_reference}
@@ -497,10 +522,14 @@ const ExpiringVouchersDashboard: React.FC = () => {
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div>
                           <div className="text-sm font-medium text-gray-900">
-                            {voucher.voucher_number}
+                            <EntityLink type="expenseVoucher" id={voucher.id} label={voucher.voucher_number} />
                           </div>
                           <div className="text-sm text-gray-500">
-                            {voucher.prepaid_expense_name}
+                            <EntityLink
+                              type="prepaidExpense"
+                              id={voucher.prepaid_expense}
+                              label={voucher.prepaid_expense_name}
+                            />
                           </div>
                         </div>
                       </td>
@@ -511,7 +540,15 @@ const ExpiringVouchersDashboard: React.FC = () => {
                           </span>
                           <div>
                             <div className="text-sm font-medium text-gray-900">
-                              {voucher.beneficiary_name}
+                              {voucher.beneficiary_type === 'employee' && voucher.beneficiary_staff ? (
+                                <EntityLink
+                                  type="staff"
+                                  id={voucher.beneficiary_staff}
+                                  label={voucher.beneficiary_name}
+                                />
+                              ) : (
+                                voucher.beneficiary_name
+                              )}
                             </div>
                             <div className="text-sm text-gray-500">
                               {voucher.beneficiary_reference}
@@ -604,10 +641,14 @@ const ExpiringVouchersDashboard: React.FC = () => {
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div>
                           <div className="text-sm font-medium text-gray-900">
-                            {voucher.voucher_number}
+                            <EntityLink type="expenseVoucher" id={voucher.id} label={voucher.voucher_number} />
                           </div>
                           <div className="text-sm text-gray-500">
-                            {voucher.prepaid_expense_name}
+                            <EntityLink
+                              type="prepaidExpense"
+                              id={voucher.prepaid_expense}
+                              label={voucher.prepaid_expense_name}
+                            />
                           </div>
                         </div>
                       </td>
@@ -618,7 +659,15 @@ const ExpiringVouchersDashboard: React.FC = () => {
                           </span>
                           <div>
                             <div className="text-sm font-medium text-gray-900">
-                              {voucher.beneficiary_name}
+                              {voucher.beneficiary_type === 'employee' && voucher.beneficiary_staff ? (
+                                <EntityLink
+                                  type="staff"
+                                  id={voucher.beneficiary_staff}
+                                  label={voucher.beneficiary_name}
+                                />
+                              ) : (
+                                voucher.beneficiary_name
+                              )}
                             </div>
                             <div className="text-sm text-gray-500">
                               {voucher.beneficiary_reference}

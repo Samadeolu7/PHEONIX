@@ -41,6 +41,7 @@ import {
   Gauge,
   ShoppingCart,
 } from 'lucide-react';
+import { EntityLink } from '../../components/entities';
 
 const AssetListPage: React.FC = () => {
   const [filters, setFilters] = useState<AssetFilters>({
@@ -437,7 +438,12 @@ const AssetListPage: React.FC = () => {
                     <tr key={asset.id} className="hover:bg-gray-50">
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="text-sm font-medium text-gray-900 flex items-center gap-1.5 flex-wrap">
-                          {asset.asset_number}
+                          <EntityLink
+                            type="asset"
+                            id={asset.id}
+                            label={asset.asset_number}
+                            branchId={asset.branch_id}
+                          />
                           {asset.status === 'draft' && (
                             <span className="inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-600">
                               📋 Not yet acquired
@@ -470,7 +476,15 @@ const AssetListPage: React.FC = () => {
                         )}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                        {asset.category_name || asset.category_details?.name || '-'}
+                        {asset.category ? (
+                          <EntityLink
+                            type="assetCategory"
+                            id={asset.category}
+                            label={asset.category_name || asset.category_details?.name || '-'}
+                          />
+                        ) : (
+                          '-'
+                        )}
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex items-center text-sm text-gray-900">
@@ -479,7 +493,12 @@ const AssetListPage: React.FC = () => {
                         </div>
                         {asset.assigned_to && (
                           <div className="text-xs text-gray-500 ml-5">
-                            Assigned: {asset.assigned_to}
+                            Assigned:{' '}
+                            <EntityLink
+                              type="staff"
+                              id={asset.assigned_to_staff}
+                              label={asset.assigned_to}
+                            />
                           </div>
                         )}
                       </td>

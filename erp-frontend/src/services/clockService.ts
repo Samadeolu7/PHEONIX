@@ -62,6 +62,20 @@ export const clockService = {
     return api.get(`/hr/attendance/location-log/${qs ? `?${qs}` : ''}`);
   },
 
+  /**
+   * HR / directors: the day's trails snapped to the street network.
+   * Best effort — an empty result means the map should keep its own curve.
+   */
+  async getLocationRoads(
+    params: { date?: string; branch?: number } = {}
+  ): Promise<StaffLocationRoads> {
+    const q = new URLSearchParams();
+    if (params.date) q.set('date', params.date);
+    if (params.branch) q.set('branch', String(params.branch));
+    const qs = q.toString();
+    return api.get(`/hr/attendance/location-roads/${qs ? `?${qs}` : ''}`);
+  },
+
   // Bulk attendance
   async bulkCreateAttendance(data: BulkAttendanceRequest): Promise<BulkAttendanceResponse> {
     const response = await api.post('/hr/attendance/bulk_create/', data);
@@ -132,6 +146,26 @@ export interface StaffLocationRow {
   readings: StaffLocationReading[];
   events?: StaffTrackingEventRow[];
   gaps?: StaffLocationGap[];
+  /** Only on days older than the retention period, when the detail is gone. */
+  summary?: StaffLocationDaySummary | null;
+}
+
+export interface StaffLocationDaySummary {
+  in_office_minutes: number;
+  away_minutes: number;
+  offline_count: number;
+  gaps_count: number;
+  gap_minutes: number;
+  intentional_gaps_count: number;
+}
+
+/** A branch office point, used to draw the office and clock-in radius on the map. */
+export interface BranchMapPoint {
+  id: number;
+  name: string;
+  latitude: string;
+  longitude: string;
+  attendance_radius_meters: number | null;
 }
 
 export interface StaffLocationLog {
@@ -139,4 +173,33 @@ export interface StaffLocationLog {
   branch: { id: number; name: string } | null;
   office_hours: { start: string; end: string; now_within: boolean };
   staff: StaffLocationRow[];
+  /** Branch office points in scope, for the map view. */
+  branches?: BranchMapPoint[];
+  /** True when the day is past the retention period and only summaries remain. */
+  archived?: boolean;
+  retention_days?: number;
+}
+
+/** A street path for one run of readings, with the run's time window. */
+export interface StaffLocationRoadRun {
+  /** Time of the first reading in the routed run, e.g. "09:42". */
+  start: string;
+  /** Time of the last reading in the routed run. */
+  end: string;
+  /** [lat, lng] points along the roads. */
+  points: [number, number][];
+}
+
+/** Street-following trails for the map (OSRM), keyed by staff member. */
+export interface StaffLocationRoads {
+  date: string;
+  /** False when street routing is switched off on the server. */
+  enabled: boolean;
+  /** Where the routes came from, e.g. "OpenStreetMap routing". */
+  provider: string;
+  staff: {
+    staff_id: number;
+    /** Only the runs the service could match to a road. */
+    runs: StaffLocationRoadRun[];
+  }[];
 }

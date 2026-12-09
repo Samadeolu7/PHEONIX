@@ -14,6 +14,7 @@ import Card, { CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Plus, Edit, Trash2, Tag, BookOpen, AlertCircle, CheckCircle } from 'lucide-react';
+import { EntityLink } from '../../components/entities';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -204,7 +205,9 @@ const AssetCategoryListPage: React.FC = () => {
                       <tr key={cat.id} className="hover:bg-gray-50">
                         {/* Name + Code */}
                         <td className="py-3 pr-4">
-                          <div className="font-medium text-gray-900">{cat.name}</div>
+                          <div className="font-medium text-gray-900">
+                            <EntityLink type="assetCategory" id={cat.id} label={cat.name} />
+                          </div>
                           <div className="text-xs text-gray-400">{cat.code}</div>
                           {cat.description && (
                             <div className="text-xs text-gray-400 truncate max-w-[160px]">
@@ -235,7 +238,7 @@ const AssetCategoryListPage: React.FC = () => {
                         {/* Asset Account */}
                         <td className="py-3 pr-4">
                           {cat.asset_account_name ? (
-                            <span className="text-gray-800">{cat.asset_account_name}</span>
+                            <span className="text-gray-800"><EntityLink type="glAccount" id={cat.asset_account} label={cat.asset_account_name} /></span>
                           ) : (
                             <span className="text-red-400 text-xs italic">Not set</span>
                           )}
@@ -245,7 +248,7 @@ const AssetCategoryListPage: React.FC = () => {
                         <td className="py-3 pr-4">
                           {cat.accumulated_depreciation_account_name ? (
                             <span className="text-gray-800">
-                              {cat.accumulated_depreciation_account_name}
+                              <EntityLink type="glAccount" id={cat.accumulated_depreciation_account} label={cat.accumulated_depreciation_account_name} />
                             </span>
                           ) : (
                             <span className="text-red-400 text-xs italic">Not set</span>
@@ -255,7 +258,7 @@ const AssetCategoryListPage: React.FC = () => {
                         {/* Depreciation Expense Account */}
                         <td className="py-3 pr-4">
                           {cat.depreciation_account_name ? (
-                            <span className="text-gray-800">{cat.depreciation_account_name}</span>
+                            <span className="text-gray-800"><EntityLink type="glAccount" id={cat.depreciation_account} label={cat.depreciation_account_name} /></span>
                           ) : (
                             <span className="text-red-400 text-xs italic">Not set</span>
                           )}
@@ -265,7 +268,7 @@ const AssetCategoryListPage: React.FC = () => {
                         <td className="py-3 pr-4">
                           {cat.maintenance_expense_account_name ? (
                             <span className="text-gray-800">
-                              {cat.maintenance_expense_account_name}
+                              <EntityLink type="glAccount" id={cat.maintenance_expense_account} label={cat.maintenance_expense_account_name} />
                             </span>
                           ) : (
                             <span className="text-gray-300 text-xs italic">—</span>

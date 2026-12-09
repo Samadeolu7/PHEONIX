@@ -44,6 +44,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Separator } from '../../components/ui/Separator';
 
 import { cn } from '../../lib/utils';
+import { EntityLink } from '../../components/entities';
 
 const bankReconciliationSchema = z.object({
   bank_account: z.number({
@@ -556,7 +557,13 @@ export const BankReconciliationPage: React.FC = () => {
                       {format(new Date(recon.reconciliation_period_start), 'MMM d')} -{' '}
                       {format(new Date(recon.reconciliation_period_end), 'MMM d, yyyy')}
                     </TableCell>
-                    <TableCell>{recon.bank_account_name}</TableCell>
+                    <TableCell>
+                      <EntityLink
+                        type="glAccount"
+                        id={recon.bank_account}
+                        label={recon.bank_account_name}
+                      />
+                    </TableCell>
                     <TableCell className="text-right">
                       {parseFloat(recon.bank_closing_balance).toFixed(2)}
                     </TableCell>

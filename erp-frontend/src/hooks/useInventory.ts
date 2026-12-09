@@ -308,7 +308,7 @@ export const useInventoryCategories = (params?: {
   ordering?: string;
 }) => {
   return useQuery({
-    queryKey: inventoryKeys.categories(),
+    queryKey: [...inventoryKeys.categories(), params ?? {}],
     queryFn: () => inventoryService.getCategories(params),
     staleTime: 10 * 60 * 1000, // 10 minutes
   });
@@ -319,6 +319,29 @@ export const useCreateInventoryCategory = () => {
 
   return useMutation({
     mutationFn: (data: CreateInventoryCategory) => inventoryService.createCategory(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: inventoryKeys.categories() });
+    },
+  });
+};
+
+export const useUpdateInventoryCategory = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, data }: { id: number; data: Partial<CreateInventoryCategory> }) =>
+      inventoryService.updateCategory(id, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: inventoryKeys.categories() });
+    },
+  });
+};
+
+export const useDeleteInventoryCategory = () => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: number) => inventoryService.deleteCategory(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: inventoryKeys.categories() });
     },

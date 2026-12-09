@@ -14,6 +14,7 @@ import {
   Download,
   Eye,
 } from 'lucide-react';
+import { EntityLink } from '../../components/entities';
 import { useStockMovements } from '../../hooks/useInventory';
 import { StockMovement } from '../../services/inventoryService';
 
@@ -297,7 +298,7 @@ const MovementsPage: React.FC = () => {
                           </div>
                           <div className="ml-3">
                             <div className="text-sm font-medium text-gray-900">
-                              {movement.item_name}
+                              {<EntityLink type="inventoryItem" id={movement.item} label={movement.item_name} />}
                             </div>
                             <div className="text-sm text-gray-500">SKU: {movement.item_sku}</div>
                           </div>
@@ -318,19 +319,19 @@ const MovementsPage: React.FC = () => {
                           {movement.from_location_name && movement.to_location_name ? (
                             <div>
                               <div className="flex items-center text-red-600">
-                                <span>From: {movement.from_location_name}</span>
+                                <span>From: <EntityLink type="stockLocation" id={movement.from_location!} label={movement.from_location_name} /></span>
                               </div>
                               <div className="flex items-center text-green-600">
-                                <span>To: {movement.to_location_name}</span>
+                                <span>To: <EntityLink type="stockLocation" id={movement.to_location!} label={movement.to_location_name} /></span>
                               </div>
                             </div>
                           ) : movement.from_location_name ? (
                             <div className="flex items-center text-red-600">
-                              <span>From: {movement.from_location_name}</span>
+                              <span>From: <EntityLink type="stockLocation" id={movement.from_location!} label={movement.from_location_name} /></span>
                             </div>
                           ) : movement.to_location_name ? (
                             <div className="flex items-center text-green-600">
-                              <span>To: {movement.to_location_name}</span>
+                              <span>To: <EntityLink type="stockLocation" id={movement.to_location!} label={movement.to_location_name} /></span>
                             </div>
                           ) : (
                             <span className="text-gray-500">N/A</span>

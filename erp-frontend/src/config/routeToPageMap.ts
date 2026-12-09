@@ -15,6 +15,7 @@
  *
  * Do not hand-edit path ordering; regenerate from App.tsx if routes change.
  */
+import { matchPath } from 'react-router-dom';
 import { PAGE_REGISTRY_MAP } from './permissionRegistry';
 
 export interface RouteMapping {
@@ -32,9 +33,11 @@ export const ROUTE_TO_PAGE: Record<string, RouteMapping> = {
   '/savings/online-withdrawals': { module: 'savings', page: 'savings-withdrawals', action: 'view' },
   '/accounting/journal-vouchers': { module: 'accounts', page: 'chart-of-accounts', action: 'view' },
   '/accounting/journal-vouchers/:id': { module: 'accounts', page: 'chart-of-accounts', action: 'view' },
+  '/transactions/:id': { module: 'accounts', page: 'chart-of-accounts', action: 'view' },
   '/accounting/journal-vouchers/create': { module: 'accounts', page: 'chart-of-accounts', action: 'create' },
   '/accounting/periods': { module: 'accounts', page: 'chart-of-accounts', action: 'view' },
   '/accounting/interbranch-transfers': { module: 'interbranch', page: 'transfers', action: 'view' },
+  '/accounting/interbranch-transfers/:id': { module: 'interbranch', page: 'transfers', action: 'view' },
   '/accounting/interbranch-transfers/new': { module: 'interbranch', page: 'transfers', action: 'create' },
   '/treasury/borrowings': { module: 'bank-borrowings', page: 'borrowings', action: 'view' },
   '/treasury/borrowings/new': { module: 'bank-borrowings', page: 'borrowings', action: 'view' },
@@ -77,6 +80,7 @@ export const ROUTE_TO_PAGE: Record<string, RouteMapping> = {
   '/admin/transaction-reversal': { module: 'common', page: 'business-day', action: 'edit' },
   '/admin/user-overrides': { module: 'permissions', page: 'user-permission-overrides', action: 'edit' },
   '/admin/users': { module: 'users', page: 'staff-users', action: 'view' },
+  '/admin/users/:id': { module: 'users', page: 'staff-users', action: 'view' },
   '/admin/workflows': { module: 'automations', page: 'workflow-templates', action: 'view' },
   '/admin/workflows/:workflowId': { module: 'automations', page: 'workflow-templates', action: 'edit' },
   '/admin/workflows/new': { module: 'automations', page: 'workflow-templates', action: 'create' },
@@ -93,6 +97,7 @@ export const ROUTE_TO_PAGE: Record<string, RouteMapping> = {
   '/assets/acquisitions/:id': { module: 'assets', page: 'fixed-assets', action: 'view' },
   '/assets/acquisitions/new': { module: 'assets', page: 'fixed-assets', action: 'create' },
   '/assets/categories': { module: 'assets', page: 'asset-categories', action: 'view' },
+  '/assets/categories/:id/view': { module: 'assets', page: 'asset-categories', action: 'view' },
   '/assets/categories/:id/edit': { module: 'assets', page: 'asset-categories', action: 'edit' },
   '/assets/categories/create': { module: 'assets', page: 'asset-categories', action: 'create' },
   '/assets/depreciation': { module: 'assets', page: 'asset-depreciation', action: 'view' },
@@ -185,6 +190,7 @@ export const ROUTE_TO_PAGE: Record<string, RouteMapping> = {
   '/expenses/:id': { module: 'expenses', page: 'expenses', action: 'view' },
   '/expenses/:id/edit': { module: 'expenses', page: 'expenses', action: 'edit' },
   '/expenses/categories': { module: 'expenses', page: 'expense-categories', action: 'view' },
+  '/expenses/categories/:id/view': { module: 'expenses', page: 'expense-categories', action: 'view' },
   '/expenses/categories/:id/edit': { module: 'expenses', page: 'expense-categories', action: 'edit' },
   '/expenses/categories/create': { module: 'expenses', page: 'expense-categories', action: 'create' },
   '/expenses/create': { module: 'expenses', page: 'expenses', action: 'create' },
@@ -225,6 +231,7 @@ export const ROUTE_TO_PAGE: Record<string, RouteMapping> = {
   '/hr/attendance/:id/view': { module: 'hr', page: 'attendance', action: 'view' },
   '/hr/attendance/create': { module: 'hr', page: 'attendance', action: 'create' },
   '/hr/attendance/locations': { module: 'hr', page: 'attendance', action: 'view' },
+  '/hr/attendance/locations/map': { module: 'hr', page: 'attendance', action: 'view' },
   '/hr/bonus-deduction': { module: 'hr', page: 'bonus-deductions', action: 'view' },
   '/hr/bonus-deduction/:id/edit': { module: 'hr', page: 'bonus-deductions', action: 'edit' },
   '/hr/bonus-deduction/:id/view': { module: 'hr', page: 'bonus-deductions', action: 'view' },
@@ -268,6 +275,7 @@ export const ROUTE_TO_PAGE: Record<string, RouteMapping> = {
   '/hr/staff/create': { module: 'hr', page: 'staff', action: 'create' },
   '/hr/staff/import': { module: 'hr', page: 'staff', action: 'create' },
   '/incomes/categories': { module: 'incomes', page: 'income-categories', action: 'view' },
+  '/incomes/categories/:id': { module: 'incomes', page: 'income-categories', action: 'view' },
   '/incomes/entitlements': { module: 'incomes', page: 'fee-entitlements', action: 'view' },
   '/incomes/entitlements/:id/edit': { module: 'incomes', page: 'fee-entitlements', action: 'edit' },
   '/incomes/entitlements/:id/view': { module: 'incomes', page: 'fee-entitlements', action: 'view' },
@@ -281,6 +289,7 @@ export const ROUTE_TO_PAGE: Record<string, RouteMapping> = {
   '/incomes/financial-periods': { module: 'incomes', page: 'academic-years', action: 'view' },
   '/incomes/invoices/batch-review': { module: 'incomes', page: 'invoices', action: 'view' },
   '/incomes/service-items': { module: 'incomes', page: 'service-items', action: 'view' },
+  '/incomes/service-items/:id': { module: 'incomes', page: 'service-items', action: 'view' },
   '/incomes/setup/fee-structure': { module: 'incomes', page: 'fee-structures', action: 'view' },
   '/inventory': { module: 'inventory', page: 'inventory-items', action: 'view' },
   '/inventory/adjustments': { module: 'inventory', page: 'stock-adjustments', action: 'view' },
@@ -295,6 +304,9 @@ export const ROUTE_TO_PAGE: Record<string, RouteMapping> = {
   '/inventory/items/:id/view': { module: 'inventory', page: 'inventory-items', action: 'view' },
   '/inventory/items/create': { module: 'inventory', page: 'inventory-items', action: 'create' },
   '/inventory/locations': { module: 'inventory', page: 'locations', action: 'view' },
+  '/inventory/categories': { module: 'inventory', page: 'inventory-categories', action: 'view' },
+  '/inventory/categories/:id/view': { module: 'inventory', page: 'inventory-categories', action: 'view' },
+  '/inventory/locations/:id/view': { module: 'inventory', page: 'locations', action: 'view' },
   '/inventory/material-requests': { module: 'inventory', page: 'material-requests', action: 'view' },
   '/inventory/material-requests/:id': { module: 'inventory', page: 'material-requests', action: 'view' },
   '/inventory/movements': { module: 'inventory', page: 'stock-movements', action: 'view' },
@@ -315,6 +327,7 @@ export const ROUTE_TO_PAGE: Record<string, RouteMapping> = {
   '/inventory/transfers/:id': { module: 'inventory', page: 'stock-transfers', action: 'view' },
   '/inventory/transfers/create': { module: 'inventory', page: 'stock-transfers', action: 'create' },
   '/inventory/write-offs': { module: 'inventory', page: 'write-offs', action: 'view' },
+  '/inventory/write-offs/:id': { module: 'inventory', page: 'write-offs', action: 'view' },
   '/inventory/write-offs/new': { module: 'inventory', page: 'write-offs', action: 'create' },
   '/invoices/create': { module: 'incomes', page: 'invoices', action: 'create' },
   '/liabilities/matching': { module: 'liabilities', page: 'accounts-payable', action: 'view' },
@@ -332,6 +345,7 @@ export const ROUTE_TO_PAGE: Record<string, RouteMapping> = {
   '/loans/disbursements/:loanId': { module: 'loans', page: 'loan-disbursements', action: 'create' },
   '/loans/products': { module: 'loans', page: 'loan-products', action: 'view' },
   '/loans/products/create': { module: 'loans', page: 'loan-products', action: 'create' },
+  '/loans/products/:id': { module: 'loans', page: 'loan-products', action: 'view' },
   '/loans/products/:id/config': { module: 'loans', page: 'loan-products', action: 'edit' },
   '/loans/repayment-approvals': { module: 'loans', page: 'loan-repayment-approvals', action: 'approve' },
   '/loans/verification': { module: 'loans', page: 'loan-verification', action: 'view' },
@@ -435,6 +449,7 @@ export const ROUTE_TO_PAGE: Record<string, RouteMapping> = {
   '/savings/group-combined-receipt': { module: 'savings', page: 'combined-receipt', action: 'view' },
   '/savings/policy': { module: 'savings', page: 'compulsory-savings-policies', action: 'view' },
   '/savings/products': { module: 'products', page: 'products', action: 'view' },
+  '/savings/products/:id': { module: 'products', page: 'products', action: 'view' },
   '/savings/products/:id/config': { module: 'products', page: 'products', action: 'edit' },
   '/savings/withdrawals': { module: 'savings', page: 'savings-withdrawals', action: 'edit' },
   '/savings/smart-savings': { module: 'savings', page: 'savings-accounts', action: 'edit' },
@@ -445,6 +460,7 @@ export const ROUTE_TO_PAGE: Record<string, RouteMapping> = {
   '/treasury/cash-transfers': { module: 'cash-management', page: 'cash-transfers', action: 'view' },
   '/treasury/cash-transfers/new': { module: 'cash-management', page: 'cash-transfers', action: 'create' },
   '/treasury/cashier-accounts': { module: 'cash-management', page: 'cashier-accounts', action: 'view' },
+  '/treasury/cashier-accounts/:id': { module: 'cash-management', page: 'cashier-accounts', action: 'view' },
   '/treasury/cashier-accounts/new': { module: 'cash-management', page: 'cashier-accounts', action: 'create' },
   '/treasury/dashboard': { module: 'cash-management', page: 'summary', action: 'view' },
   '/treasury/petty-cash': { module: 'cash-management', page: 'petty-cash-funds', action: 'view' },
@@ -516,4 +532,25 @@ export function resolveThreadRecordUrl(params: {
   if (listPattern) return listPattern;
 
   return fallbackUrl ?? null;
+}
+
+// Literal patterns first so a static route ('/loans/accounts/new') is never
+// shadowed by a parameterised one ('/loans/accounts/:id').
+let sortedPatterns: string[] | null = null;
+
+/**
+ * The module:page mapping for a concrete path (e.g. '/clients/42'), or null
+ * when no route in ROUTE_TO_PAGE matches it. Used by EntityLink to decide
+ * whether the current user may open the page a link points at.
+ */
+export function matchRoutePage(pathname: string): RouteMapping | null {
+  if (!sortedPatterns) {
+    sortedPatterns = Object.keys(ROUTE_TO_PAGE).sort(
+      (a, b) => Number(a.includes(':')) - Number(b.includes(':'))
+    );
+  }
+  for (const pattern of sortedPatterns) {
+    if (matchPath({ path: pattern, end: true }, pathname)) return ROUTE_TO_PAGE[pattern];
+  }
+  return null;
 }

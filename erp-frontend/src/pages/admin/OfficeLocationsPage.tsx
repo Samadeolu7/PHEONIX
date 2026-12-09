@@ -29,7 +29,7 @@ interface Draft {
 const toDraft = (b: Branch): Draft => ({
   latitude: b.latitude != null && b.latitude !== '' ? String(b.latitude) : '',
   longitude: b.longitude != null && b.longitude !== '' ? String(b.longitude) : '',
-  radius: String(b.attendance_radius_meters ?? 1500),
+  radius: String(b.attendance_radius_meters ?? 50),
 });
 
 const sameAsSaved = (d: Draft, b: Branch) => {
@@ -218,9 +218,11 @@ const OfficeLocationsPage: React.FC = () => {
 
         <div className="mb-6 rounded-lg border border-blue-100 bg-blue-50 p-4 text-sm text-blue-900 space-y-1">
           <p>
-            Staff can clock in only within the <strong>radius</strong> of their branch&apos;s office
-            point. Phones with a weaker GPS fix get extra room equal to their reported accuracy (up
-            to 300 m), so a staff member indoors isn&apos;t wrongly turned away.
+            The saved radius is the office boundary shown on Staff Location Map. For one building,
+            start with <strong>30–50 m</strong>. Readings outside that boundary but within the
+            phone&apos;s reported GPS uncertainty are marked unclear, not in-office. Clock-in/out
+            separately allows extra room for GPS accuracy (up to 300 m) so a poor indoor fix
+            doesn&apos;t automatically block staff.
           </p>
           <p>
             Not at the branch? Tap <strong>Ask branch staff to capture</strong>. Every staff member
@@ -329,6 +331,11 @@ const OfficeLocationsPage: React.FC = () => {
                     {d.capturedAccuracy !== undefined && (
                       <span>Captured with ±{d.capturedAccuracy} m accuracy</span>
                     )}
+                    {Number(d.radius) > 300 && (
+                      <span className="font-medium text-amber-700">
+                        This radius covers a wide area; use 30–50 m for one building.
+                      </span>
+                    )}
                     {hasPoint && (
                       <a
                         href={`https://www.google.com/maps?q=${d.latitude},${d.longitude}`}
@@ -339,7 +346,7 @@ const OfficeLocationsPage: React.FC = () => {
                         Check on map <ExternalLink className="h-3 w-3" />
                       </a>
                     )}
-                    <span>Tip: 100–300 m suits most offices.</span>
+                    <span>One building: 30–50 m. Larger compounds may need more.</span>
                   </div>
 
                   {savedHasPoint && b.location_captured_at && (

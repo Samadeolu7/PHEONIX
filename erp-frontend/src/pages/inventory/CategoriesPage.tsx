@@ -1,16 +1,5 @@
 import React, { useState } from 'react';
-import {
-  Plus,
-  Search,
-  Edit,
-  Trash2,
-  Tag,
-  Package,
-  DollarSign,
-  AlertCircle,
-  Save,
-  X,
-} from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Tag, AlertCircle, Save, X } from 'lucide-react';
 import {
   useInventoryCategories,
   useCreateInventoryCategory,
@@ -18,7 +7,9 @@ import {
   useDeleteInventoryCategory,
 } from '../../hooks/useInventory';
 import { useToast } from '../../hooks/useToast';
-import { InventoryCategory } from '../../services/inventoryService';
+import { usePermission } from '../../hooks/usePermissions';
+import { EntityLink } from '../../components/entities';
+import type { InventoryCategory } from '../../types/inventory';
 
 interface CategoryFormData {
   name: string;
@@ -31,6 +22,10 @@ interface CategoryFormData {
 
 const CategoriesPage: React.FC = () => {
   const toast = useToast();
+  const { hasPageAccess } = usePermission();
+  const canCreate = hasPageAccess('inventory', 'inventory-categories', 'create');
+  const canEdit = hasPageAccess('inventory', 'inventory-categories', 'edit');
+  const canDelete = hasPageAccess('inventory', 'inventory-categories', 'delete');
 
   const [searchQuery, setSearchQuery] = useState('');
   const [showForm, setShowForm] = useState(false);
@@ -66,7 +61,7 @@ const CategoriesPage: React.FC = () => {
     sales_account: '',
   });
 
-  const [errors, setErrors] = useState<Partial<CategoryFormData>>({});
+  const [errors, setErrors] = useState<Partial<Record<keyof CategoryFormData, string>>>({});
 
   const resetForm = () => {
     setFormData({
@@ -112,7 +107,7 @@ const CategoriesPage: React.FC = () => {
   };
 
   const validateForm = (): boolean => {
-    const newErrors: Partial<CategoryFormData> = {};
+    const newErrors: Partial<Record<keyof CategoryFormData, string>> = {};
 
     if (!formData.name.trim()) newErrors.name = 'Name is required';
     if (!formData.code.trim()) newErrors.code = 'Code is required';
@@ -128,7 +123,7 @@ const CategoriesPage: React.FC = () => {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     if (!validateForm()) {
@@ -188,6 +183,7 @@ const CategoriesPage: React.FC = () => {
           <h1 className="text-2xl font-bold text-gray-900">Inventory Categories</h1>
           <p className="text-gray-600">Organize your inventory items into categories</p>
         </div>
+        {canCreate && (
         <button
           onClick={() => setShowForm(true)}
           className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 flex items-center gap-2"
@@ -195,6 +191,7 @@ const CategoriesPage: React.FC = () => {
           <Plus className="w-4 h-4" />
           Add Category
         </button>
+        )}
       </div>
 
       {/* Search */}
@@ -429,7 +426,7 @@ const CategoriesPage: React.FC = () => {
                 ? 'Try adjusting your search criteria'
                 : 'Get started by creating a new category'}
             </p>
-            {!searchQuery && (
+            {!searchQuery && canCreate && (
               <div className="mt-6">
                 <button
                   onClick={() => setShowForm(true)}
@@ -453,11 +450,14 @@ const CategoriesPage: React.FC = () => {
                     <Tag className="w-5 h-5 text-blue-600" />
                   </div>
                   <div>
-                    <h3 className="font-semibold text-gray-900">{category.name}</h3>
+                    <h3 className="font-semibold text-gray-900">
+                      <EntityLink type="inventoryCategory" id={category.id} label={category.name} />
+                    </h3>
                     <p className="text-sm text-gray-500">Code: {category.code}</p>
                   </div>
                 </div>
                 <div className="flex gap-2">
+                  {canEdit && (
                   <button
                     onClick={() => handleEdit(category)}
                     className="text-blue-600 hover:text-blue-700"
@@ -465,6 +465,8 @@ const CategoriesPage: React.FC = () => {
                   >
                     <Edit className="w-4 h-4" />
                   </button>
+                  )}
+                  {canDelete && (
                   <button
                     onClick={() => handleDelete(category.id, category.name)}
                     className="text-red-600 hover:text-red-700"
@@ -473,6 +475,7 @@ const CategoriesPage: React.FC = () => {
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
+                  )}
                 </div>
               </div>
 

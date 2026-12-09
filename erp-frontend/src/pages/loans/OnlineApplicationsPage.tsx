@@ -20,6 +20,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { api, openPrivateFile } from '../../services/api';
+import { LoanLink } from '../../components/entities';
 
 const BASE = '/portal/staff/applications';
 
@@ -224,9 +225,7 @@ function DetailPanel({ id, onChanged }: { id: number; onChanged: () => void }) {
       {d.status === 'converted' && d.converted_loan && (
         <div className="bg-green-50 text-green-800 text-sm rounded p-3 mb-3">
           Accepted: client <strong>{d.converted_client_code}</strong>, loan application{' '}
-          <Link className="underline" to={`/loans/accounts/${d.converted_loan}`}>
-            {d.converted_loan_number}
-          </Link>{' '}
+          <LoanLink className="underline" id={d.converted_loan} number={d.converted_loan_number} />{' '}
           (pending approval).
         </div>
       )}

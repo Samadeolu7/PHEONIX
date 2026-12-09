@@ -61,7 +61,7 @@ export const PERMISSION_REGISTRY: PermModule[] = [
       { code: 'loan-verification', title: 'Loan Verification', description: 'Verify loan applications before disbursement', paths: ['/loans/verification', '/loans/verification/:loanId'] },
       { code: 'loan-collection', title: 'Loan Collection', description: 'Field loan repayment collection', path: '/loans/collection' },
       { code: 'loan-repayment-approvals', title: 'Repayment Approvals', description: 'Approve savings-debit repayment requests', path: '/loans/repayment-approvals' },
-      { code: 'loan-products', title: 'Loan Products', description: 'Configure loan product types', paths: ['/loans/products', '/loans/products/create', '/loans/products/:id/config'] },
+      { code: 'loan-products', title: 'Loan Products', description: 'Configure loan product types', paths: ['/loans/products', '/loans/products/create', '/loans/products/:id', '/loans/products/:id/config'] },
       { code: 'loan-disbursements', title: 'Disbursements', description: 'Disburse approved loans', paths: ['/loans/disbursements', '/loans/disbursements/:loanId'] },
       { code: 'loan-disbursement-corrections', title: 'Disbursement Corrections', description: 'Fix loans disbursed to the wrong customer (always dual director approval)', path: '/loans/disbursement-corrections' },
       { code: 'online-loan-applications', title: 'Online Applications', description: 'Review loan applications submitted through the customer portal', path: '/loans/online-applications' },
@@ -96,7 +96,7 @@ export const PERMISSION_REGISTRY: PermModule[] = [
     pages: [
       { code: 'summary', title: 'Treasury Summary', description: 'Treasury module landing/summary dashboard', paths: ['/treasury', '/treasury/dashboard'] },
       { code: 'collection-sheets', title: 'Collection Sheets', description: 'Group collection sheets', paths: ['/cash-management/collection-sheets', '/cash-management/collection-sheets/:sheetId'] },
-      { code: 'cashier-accounts', title: 'Cashier Accounts', description: 'Manage cashier float accounts', paths: ['/treasury/cashier-accounts', '/treasury/cashier-accounts/new'] },
+      { code: 'cashier-accounts', title: 'Cashier Accounts', description: 'Manage cashier float accounts', paths: ['/treasury/cashier-accounts', '/treasury/cashier-accounts/new', '/treasury/cashier-accounts/:id'] },
       { code: 'cash-collections', title: 'Cash Collections', description: 'Record cash received' },
       { code: 'cash-transfers', title: 'Cash Transfers', description: 'Transfer between cashier accounts', paths: ['/treasury/cash-transfers', '/treasury/cash-transfers/new'] },
       { code: 'cash-reconciliation', title: 'Cash Reconciliation', description: 'Daily cashier reconciliation', path: '/treasury/cash-reconciliation' },
@@ -131,7 +131,7 @@ export const PERMISSION_REGISTRY: PermModule[] = [
     color: '#0891b2',
     description: 'Funds moved between branches via linked JVs and Due-from/Due-to clearing accounts',
     pages: [
-      { code: 'transfers', title: 'Inter-Branch Transfers', description: 'Create, view, and reverse inter-branch transfers', paths: ['/accounting/interbranch-transfers', '/accounting/interbranch-transfers/new'] },
+      { code: 'transfers', title: 'Inter-Branch Transfers', description: 'Create, view, and reverse inter-branch transfers', paths: ['/accounting/interbranch-transfers', '/accounting/interbranch-transfers/new', '/accounting/interbranch-transfers/:id'] },
     ],
   },
   {
@@ -187,7 +187,7 @@ export const PERMISSION_REGISTRY: PermModule[] = [
       { code: 'leave-types', title: 'Leave Types', description: 'Configure leave type categories', paths: ['/hr/leave-types', '/hr/leave-types/:id/edit', '/hr/leave-types/create'] },
       { code: 'leave-requests', title: 'Leave Requests', description: 'Apply for and approve leave', paths: ['/hr/leave-requests', '/hr/leave-requests/:id/edit', '/hr/leave-requests/:id/view', '/hr/leave-requests/create'] },
       { code: 'leave-calendar', title: 'Leave Calendar', description: 'Calendar view of staff leave', path: '/hr/leave-calendar' },
-      { code: 'attendance', title: 'Attendance', description: 'Track staff attendance', paths: ['/hr/attendance', '/hr/attendance/:id/edit', '/hr/attendance/:id/view', '/hr/attendance/create', '/hr/attendance/locations', '/hr/clock'] },
+      { code: 'attendance', title: 'Attendance', description: 'Track staff attendance', paths: ['/hr/attendance', '/hr/attendance/:id/edit', '/hr/attendance/:id/view', '/hr/attendance/create', '/hr/attendance/locations', '/hr/attendance/locations/map', '/hr/clock'] },
       { code: 'payroll', title: 'Payroll', description: 'Process and approve payroll', paths: ['/hr/payroll', '/hr/payroll-schedules', '/hr/payroll-schedules/:id/edit', '/hr/payroll-schedules/new', '/hr/payroll/:id/edit', '/hr/payroll/:id/view', '/hr/payroll/create', '/hr/pension-remittances'] },
       { code: 'payslips', title: 'Payslips', description: 'View and download payslips', paths: ['/hr/payslips', '/hr/payslips/:id'] },
       { code: 'pension-remittances', title: 'Pension Remittances', description: 'Pension remittance filings' },
@@ -244,7 +244,7 @@ export const PERMISSION_REGISTRY: PermModule[] = [
     description: 'User management, roles, and access control',
     pages: [
       { code: 'roles', title: 'Roles', description: 'Create and manage user roles' },
-      { code: 'staff-users', title: 'User Accounts', description: 'Create and manage user accounts', paths: ['/admin/access-control', '/admin/dashboard-assignment', '/admin/dashboard-builder/:templateId?', '/admin/users', '/administration', '/all-access'] },
+      { code: 'staff-users', title: 'User Accounts', description: 'Create and manage user accounts', paths: ['/admin/access-control', '/admin/dashboard-assignment', '/admin/dashboard-builder/:templateId?', '/admin/users', '/admin/users/:id', '/administration', '/all-access'] },
     ],
   },
   {
@@ -275,7 +275,7 @@ export const PERMISSION_REGISTRY: PermModule[] = [
     color: '#65a30d',
     description: 'Service and savings product catalog',
     pages: [
-      { code: 'products', title: 'Products', description: 'Manage service/savings products', paths: ['/products', '/savings/products', '/savings/products/:id/config'] },
+      { code: 'products', title: 'Products', description: 'Manage service/savings products', paths: ['/products', '/savings/products', '/savings/products/:id', '/savings/products/:id/config'] },
     ],
   },
   {
@@ -287,7 +287,7 @@ export const PERMISSION_REGISTRY: PermModule[] = [
     pages: [
       { code: 'inventory-items', title: 'Inventory Items', description: 'Item catalog CRUD and ledger', paths: ['/inventory', '/inventory/initial-stock-import', '/inventory/items', '/inventory/items/:id/edit', '/inventory/items/:id/ledger', '/inventory/items/:id/view', '/inventory/items/create'] },
       { code: 'stock-movements', title: 'Stock Movements', description: 'Stock movement history and tracker', paths: ['/inventory/movements', '/inventory/tracker'] },
-      { code: 'locations', title: 'Locations', description: 'Inventory storage locations', path: '/inventory/locations' },
+      { code: 'locations', title: 'Locations', description: 'Inventory storage locations', paths: ['/inventory/locations', '/inventory/locations/:id/view'] },
       { code: 'stock-adjustments', title: 'Stock Adjustments', description: 'Manual stock quantity adjustments', paths: ['/inventory/adjustments', '/inventory/adjustments/:id', '/inventory/adjustments/create'] },
       { code: 'stock-transfers', title: 'Stock Transfers', description: 'Transfer stock between locations', paths: ['/inventory/transfers', '/inventory/transfers/:id', '/inventory/transfers/create'] },
       { code: 'stock-valuation', title: 'Stock Valuation Report', description: 'Inventory valuation reporting', path: '/inventory/reports/valuation' },
@@ -296,10 +296,10 @@ export const PERMISSION_REGISTRY: PermModule[] = [
       { code: 'sales-orders', title: 'Sales Orders', description: 'Inventory-linked sales orders', paths: ['/inventory/sales-orders', '/inventory/sales-orders/:id', '/inventory/sales-orders/new'] },
       { code: 'allocations', title: 'Allocations', description: 'Stock allocation to clients/staff', paths: ['/inventory/allocations', '/inventory/allocations/:id'] },
       { code: 'allocation-redemptions', title: 'Redemptions', description: 'Redeem allocated stock', path: '/inventory/redemptions' },
-      { code: 'write-offs', title: 'Write-offs', description: 'Stock write-off records', paths: ['/inventory/write-offs', '/inventory/write-offs/new'] },
+      { code: 'write-offs', title: 'Write-offs', description: 'Stock write-off records', paths: ['/inventory/write-offs', '/inventory/write-offs/new', '/inventory/write-offs/:id'] },
       { code: 'pending-approvals', title: 'Reorder Alerts', description: 'Low-stock reorder alerts / pending approvals', path: '/inventory/reorder-alerts' },
       { code: 'physical-counts', title: 'Physical Counts', description: 'Periodic physical inventory counts', paths: ['/inventory/physical-counts', '/inventory/physical-counts/:id', '/inventory/physical-counts/new'] },
-      { code: 'inventory-categories', title: 'Categories', description: 'Inventory item categories' },
+      { code: 'inventory-categories', title: 'Categories', description: 'Inventory item categories', paths: ['/inventory/categories', '/inventory/categories/:id/view'] },
     ],
   },
   {
@@ -324,10 +324,10 @@ export const PERMISSION_REGISTRY: PermModule[] = [
     description: 'Invoices, fee structures, and income tracking',
     pages: [
       { code: 'invoices', title: 'Invoices', description: 'Invoice, credit note, and batch review management', paths: ['/fee/invoices/create', '/incomes/invoices/batch-review', '/invoices/create', '/sales/credit-notes', '/sales/invoices', '/sales/invoices/:id/edit', '/sales/invoices/:id/view', '/sales/invoices/:invoiceId/credit-notes', '/sales/invoices/:invoiceId/credit-notes/:creditNoteId/edit', '/sales/invoices/:invoiceId/credit-notes/:creditNoteId/view', '/sales/invoices/:invoiceId/credit-notes/create', '/sales/invoices/create-inventory'] },
-      { code: 'service-items', title: 'Service Items', description: 'Billable service item catalog', path: '/incomes/service-items' },
+      { code: 'service-items', title: 'Service Items', description: 'Billable service item catalog', paths: ['/incomes/service-items', '/incomes/service-items/:id'] },
       { code: 'fee-structures', title: 'Fee Structures', description: 'Fee structure CRUD, approvals, and setup', paths: ['/incomes/fee-structures', '/incomes/fee-structures/:id/edit', '/incomes/fee-structures/:id/view', '/incomes/fee-structures/approvals', '/incomes/fee-structures/create', '/incomes/setup/fee-structure'] },
       { code: 'academic-years', title: 'Financial Periods', description: 'Academic/financial session periods', path: '/incomes/financial-periods' },
-      { code: 'income-categories', title: 'Income Categories', description: 'Income category configuration', path: '/incomes/categories' },
+      { code: 'income-categories', title: 'Income Categories', description: 'Income category configuration', paths: ['/incomes/categories', '/incomes/categories/:id'] },
       { code: 'fee-entitlements', title: 'Fee Entitlements', description: 'Client fee entitlement/discount records', paths: ['/incomes/entitlements', '/incomes/entitlements/:id/edit', '/incomes/entitlements/:id/view', '/incomes/entitlements/create', '/incomes/entitlements/dashboard'] },
       { code: 'incomes', title: 'Incomes', description: 'Income records list' },
       { code: 'payment-plans', title: 'Payment Plans', description: 'Fee payment plan templates' },
@@ -391,7 +391,7 @@ export const PERMISSION_REGISTRY: PermModule[] = [
       { code: 'resource-consumption', title: 'Resource Consumption', description: 'Fuel/resource consumption logging and approvals', paths: ['/expenses/fuel-log/create', '/expenses/resource-consumption', '/expenses/resource-consumption/:id', '/expenses/resource-consumption/:id/approve', '/expenses/resource-consumption/:id/edit', '/expenses/resource-consumption/:id/post', '/expenses/resource-consumption/approval-queue', '/expenses/resource-consumption/create', '/expenses/resource-consumption/fuel-report', '/expenses/resource-consumption/irregularities', '/expenses/resource-consumption/posting-queue'] },
       { code: 'resources', title: 'Resources', description: 'Consumable/fixed resource master records', paths: ['/expenses/resources', '/expenses/resources/:id', '/expenses/resources/:id/edit', '/expenses/resources/create'] },
       { code: 'expenses', title: 'Expenses', description: 'General expense records and payment vouchers', paths: ['/expenses', '/expenses/:id', '/expenses/:id/edit', '/expenses/create', '/expenses/vouchers', '/expenses/vouchers/:id', '/expenses/vouchers/:id/edit', '/expenses/vouchers/create', '/expenses/vouchers/expiring'] },
-      { code: 'expense-categories', title: 'Expense Categories', description: 'Expense category configuration', paths: ['/expenses/categories', '/expenses/categories/:id/edit', '/expenses/categories/create'] },
+      { code: 'expense-categories', title: 'Expense Categories', description: 'Expense category configuration', paths: ['/expenses/categories', '/expenses/categories/:id/edit', '/expenses/categories/create', '/expenses/categories/:id/view'] },
       { code: 'prepaid-vouchers', title: 'Prepaid Vouchers', description: 'Prepaid expense tracking and amortization', paths: ['/expenses/prepaid', '/expenses/prepaid/:id', '/expenses/prepaid/:id/amortize', '/expenses/prepaid/:id/edit', '/expenses/prepaid/create'] },
     ],
   },
@@ -424,7 +424,7 @@ export const PERMISSION_REGISTRY: PermModule[] = [
     description: 'Fixed asset register, depreciation, and maintenance',
     pages: [
       { code: 'fixed-assets', title: 'Fixed Assets', description: 'Fixed asset register, purchases/acquisitions, and disposal', paths: ['/assets', '/assets/:id', '/assets/:id/dispose', '/assets/:id/edit', '/assets/acquisitions', '/assets/acquisitions/:id', '/assets/acquisitions/new', '/assets/dispose', '/assets/purchases', '/assets/purchases/:id', '/assets/purchases/new', '/assets/register', '/fixed-asset'] },
-      { code: 'asset-categories', title: 'Asset Categories', description: 'Asset category configuration', paths: ['/assets/categories', '/assets/categories/:id/edit', '/assets/categories/create'] },
+      { code: 'asset-categories', title: 'Asset Categories', description: 'Asset category configuration', paths: ['/assets/categories', '/assets/categories/:id/edit', '/assets/categories/create', '/assets/categories/:id/view'] },
       { code: 'asset-depreciation', title: 'Depreciation', description: 'Run and view asset depreciation', paths: ['/assets/depreciation', '/assets/depreciation/run'] },
       { code: 'asset-maintenance', title: 'Maintenance', description: 'Asset maintenance records', paths: ['/assets/maintenance', '/assets/maintenance/:id', '/assets/maintenance/new'] },
       { code: 'asset-fuel-monitor', title: 'Fuel Monitor', description: 'Vehicle/asset fuel monitoring dashboard', path: '/assets/fuel-monitor' },

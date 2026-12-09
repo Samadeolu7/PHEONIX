@@ -21,6 +21,7 @@ import {
   useCancelVoucher,
   useDeleteVoucher,
 } from '../../hooks/usePrepaidVouchers';
+import { EntityLink } from '../../components/entities';
 
 const VoucherDetailPage: React.FC = () => {
   const { id } = useParams();
@@ -123,7 +124,13 @@ const VoucherDetailPage: React.FC = () => {
           </button>
           <div>
             <h1 className="text-3xl font-bold text-gray-900">{voucher.voucher_number}</h1>
-            <p className="text-gray-600">{voucher.prepaid_expense_name}</p>
+            <p className="text-gray-600">
+              <EntityLink
+                type="prepaidExpense"
+                id={voucher.prepaid_expense}
+                label={voucher.prepaid_expense_name}
+              />
+            </p>
           </div>
         </div>
 
@@ -200,7 +207,13 @@ const VoucherDetailPage: React.FC = () => {
                 <Package className="h-5 w-5 text-gray-400" />
                 <div>
                   <p className="text-sm text-gray-500">Expense Type</p>
-                  <p className="font-medium">{voucher.prepaid_expense_name}</p>
+                  <p className="font-medium">
+                    <EntityLink
+                      type="prepaidExpense"
+                      id={voucher.prepaid_expense}
+                      label={voucher.prepaid_expense_name}
+                    />
+                  </p>
                 </div>
               </div>
               <div className="flex items-center gap-3">
@@ -238,7 +251,13 @@ const VoucherDetailPage: React.FC = () => {
               {voucher.employee_name && (
                 <div>
                   <p className="text-sm text-gray-500">Employee</p>
-                  <p className="font-medium">{voucher.employee_name}</p>
+                  <p className="font-medium">
+                    <EntityLink
+                      type="staff"
+                      id={voucher.beneficiary_staff}
+                      label={voucher.employee_name}
+                    />
+                  </p>
                 </div>
               )}
             </div>
