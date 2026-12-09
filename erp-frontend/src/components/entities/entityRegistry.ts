@@ -83,6 +83,17 @@ export const ENTITY_ROUTES = {
   pettyCashFund: (id: EntityId) => `/treasury/petty-cash/funds/${id}`,
   pettyCashReplenishment: (id: EntityId) => `/treasury/petty-cash/replenishments/${id}`,
   pettyCashVoucher: (id: EntityId) => `/treasury/petty-cash/vouchers/${id}`,
+
+  // Setup records, tills & inter-branch
+  expenseCategory: (id: EntityId) => `/expenses/categories/${id}/view`,
+  assetCategory: (id: EntityId) => `/assets/categories/${id}/view`,
+  inventoryCategory: (id: EntityId) => `/inventory/categories/${id}/view`,
+  stockLocation: (id: EntityId) => `/inventory/locations/${id}/view`,
+  writeOff: (id: EntityId) => `/inventory/write-offs/${id}`,
+  cashierAccount: (id: EntityId) => `/treasury/cashier-accounts/${id}`,
+  interbranchTransfer: (id: EntityId) => `/accounting/interbranch-transfers/${id}`,
+  incomeCategory: (id: EntityId) => `/incomes/categories/${id}`,
+  serviceItem: (id: EntityId) => `/incomes/service-items/${id}`,
 } as const;
 
 export type EntityType = keyof typeof ENTITY_ROUTES;
