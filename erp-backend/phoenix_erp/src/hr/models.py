@@ -1738,3 +1738,24 @@ class PublicHoliday(TimeStampedModel):
 
     def __str__(self):
         return f'{self.date} {self.name}'
+
+
+class StaffLocationExemption(models.Model):
+    """
+    A director/admin let this staff member off the office-hours location
+    and install requirements (no blocking screens), until `until` (inclusive)
+    or indefinitely. Readings are still logged if their phone sends them.
+    """
+    staff = models.OneToOneField(Staff, on_delete=models.CASCADE, related_name='location_exemption')
+    until = models.DateField(null=True, blank=True, help_text='Last day of the exemption; empty = until removed.')
+    reason = models.CharField(max_length=255, blank=True, default='')
+    granted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+    )
+    granted_at = models.DateTimeField(auto_now=True)
+
+    def is_active(self, today):
+        return self.until is None or today <= self.until
+
+    def __str__(self):
+        return f'{self.staff_id} exempt until {self.until or "removed"}'

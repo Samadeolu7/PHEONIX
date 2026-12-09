@@ -1204,9 +1204,69 @@ class AttendanceViewSet(ScopedModelViewSet):
         return Response(self.get_serializer(record).data)
 
     @staticmethod
-    def _tracking_exempt(user):
+    def _tracking_exempt(user, staff=None):
+        """
+        No location / install requirements: directors and admins, and staff
+        a director has exempted (StaffLocationExemption, while it lasts).
+        """
         from branches.views import BranchViewSet
-        return BranchViewSet.capture_exempt(user)
+        from hr.models import StaffLocationExemption
+        from hr.services.attendance_clock import attendance_now
+        if BranchViewSet.capture_exempt(user):
+            return True
+        ex = (
+            StaffLocationExemption.objects.filter(staff=staff).first() if staff is not None
+            else StaffLocationExemption.objects.filter(staff__user=user).first()
+        )
+        return bool(ex and ex.is_active(attendance_now().date()))
+
+    @action(detail=False, methods=['post'], url_path='location-exemption')
+    def location_exemption(self, request):
+        """
+        Directors / admins: let a staff member off the location and install
+        requirements ({staff_id, exempt: true, until?: YYYY-MM-DD, reason?}),
+        or end it ({staff_id, exempt: false}).
+        """
+        from datetime import date as date_cls
+        from branches.views import BranchViewSet
+        from hr.models import StaffLocationExemption
+
+        if not BranchViewSet.capture_exempt(request.user):
+            return Response({'error': 'Only directors and admins can do this.'}, status=status.HTTP_403_FORBIDDEN)
+        staff = Staff.objects.filter(
+            pk=request.data.get('staff_id'), tenant=request.user.tenant, is_deleted=False,
+        ).first()
+        if staff is None:
+            return Response({'error': 'Staff not found.'}, status=status.HTTP_404_NOT_FOUND)
+        if not request.data.get('exempt'):
+            StaffLocationExemption.objects.filter(staff=staff).delete()
+            return Response({'staff_id': staff.pk, 'location_exempt': None})
+        until = request.data.get('until') or None
+        if until:
+            try:
+                until = date_cls.fromisoformat(str(until))
+            except ValueError:
+                return Response({'error': 'Invalid end date.'}, status=status.HTTP_400_BAD_REQUEST)
+        ex, _ = StaffLocationExemption.objects.update_or_create(
+            staff=staff,
+            defaults={
+                'until': until,
+                'reason': str(request.data.get('reason') or '').strip()[:255],
+                'granted_by': request.user,
+            },
+        )
+        return Response({'staff_id': staff.pk, 'location_exempt': self._exemption_info(ex)})
+
+    @staticmethod
+    def _exemption_info(ex):
+        if ex is None:
+            return None
+        by = ex.granted_by
+        return {
+            'until': ex.until.isoformat() if ex.until else None,
+            'reason': ex.reason,
+            'by': ((by.get_full_name() or by.username) if by else None),
+        }
 
     @staticmethod
     def _capture_needed(user, branch):
@@ -1252,10 +1312,10 @@ class AttendanceViewSet(ScopedModelViewSet):
             'office_hours': office_hours_info(now),
             # Location must stay on while using Phoenix during office hours
             # (directors / admins excepted).
-            'location_required': office_hours_info(now)['now_within'] and not self._tracking_exempt(request.user),
+            'location_required': office_hours_info(now)['now_within'] and not self._tracking_exempt(request.user, staff),
             # Directors / admins don't have to install Phoenix on their phone
             # or keep location on; everyone else does.
-            'tracking_exempt': self._tracking_exempt(request.user),
+            'tracking_exempt': self._tracking_exempt(request.user, staff),
             'branch': {
                 'id': branch.pk,
                 'name': branch.name,
@@ -1403,6 +1463,12 @@ class AttendanceViewSet(ScopedModelViewSet):
         def fmt(dt):
             return dt.astimezone(tz).strftime('%H:%M')
 
+        from hr.models import StaffLocationExemption
+        exemptions = {
+            ex.staff_id: ex
+            for ex in StaffLocationExemption.objects.filter(staff_id__in=list(staff_map)).select_related('granted_by')
+            if ex.is_active(day)
+        }
         events_qs = StaffTrackingEvent.objects.filter(date=day, staff_id__in=list(staff_map))
         events_by_staff = {}
         for e in events_qs.order_by('recorded_at'):
@@ -1456,6 +1522,7 @@ class AttendanceViewSet(ScopedModelViewSet):
                 'last_seen': fmt(last.recorded_at) if last else None,
                 'last_in_office': office_readings[last.pk][0] if last else None,
                 'last_distance_meters': office_readings[last.pk][1] if last else None,
+                'location_exempt': self._exemption_info(exemptions.get(sid)),
                 'events': [
                     {'time': fmt(e.recorded_at), 'event': e.event, 'label': event_labels.get(e.event, e.event), 'detail': e.detail}
                     for e in events_by_staff.get(sid, [])

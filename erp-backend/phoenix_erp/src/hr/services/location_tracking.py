@@ -164,15 +164,20 @@ INTENTIONAL = {
 def gaps(readings, events, horizon, fmt):
     """
     Stretches with no location reading longer than GAP_THRESHOLD, from the
-    first reading of the day up to `horizon` (now, or the end of office
-    hours), each labelled with the last stop event inside it. No such event
-    means the signal was simply lost (offline, phone off or app killed).
+    moment Phoenix was first open that day (first reading or first app
+    event, whichever is earlier) up to `horizon` (now, the end of office
+    hours, or clock-out), each labelled with the last stop event inside it.
+    So a morning with location blocked from the start is a gap too. No such
+    event means the signal was simply lost (offline, phone off or app killed).
     """
-    if not readings:
-        return []
     times = [r.recorded_at for r in readings]
-    spans = list(zip(times, times[1:]))
-    if horizon - times[-1] > GAP_THRESHOLD:
+    first_event = min((e.recorded_at for e in events), default=None)
+    spans = []
+    if first_event is not None and (not times or first_event < times[0]):
+        # Phoenix was open before the first reading (or never got one).
+        spans.append((first_event, times[0] if times else horizon))
+    spans += list(zip(times, times[1:]))
+    if times and horizon - times[-1] > GAP_THRESHOLD:
         spans.append((times[-1], horizon))
     out = []
     for start, end in spans:
