@@ -172,13 +172,13 @@ const StockTransferListPage: React.FC = () => {
                       <div className="text-xs text-gray-500">{t.item_sku}</div>
                     </td>
                     <td className="px-4 py-3 text-gray-700">
-                      {t.from_location_name}
+                      <EntityLink type="stockLocation" id={t.from_location} label={t.from_location_name} />
                       {t.from_branch !== t.to_branch && t.from_branch_name && (
                         <div className="text-xs text-gray-400"><EntityLink type="branch" id={t.from_branch} label={t.from_branch_name} /></div>
                       )}
                     </td>
                     <td className="px-4 py-3 text-gray-700">
-                      {t.to_location_name}
+                      <EntityLink type="stockLocation" id={t.to_location} label={t.to_location_name} />
                       {t.from_branch !== t.to_branch && t.to_branch_name && (
                         <div className="text-xs text-gray-400"><EntityLink type="branch" id={t.to_branch} label={t.to_branch_name} /></div>
                       )}

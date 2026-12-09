@@ -341,7 +341,7 @@ const StockTransferDetailPage: React.FC = () => {
             <div className="flex-1 bg-red-50 border border-red-200 rounded-lg p-3 text-center">
               <MapPin className="w-5 h-5 text-red-500 mx-auto mb-1" />
               <p className="text-xs text-gray-500">From</p>
-              <p className="font-medium text-gray-900">{transfer.from_location_name}</p>
+              <p className="font-medium text-gray-900"><EntityLink type="stockLocation" id={transfer.from_location} label={transfer.from_location_name} /></p>
               {transfer.from_branch_name && (
                 <p className="text-xs text-gray-400"><EntityLink type="branch" id={transfer.from_branch} label={transfer.from_branch_name} /></p>
               )}
@@ -350,7 +350,7 @@ const StockTransferDetailPage: React.FC = () => {
             <div className="flex-1 bg-green-50 border border-green-200 rounded-lg p-3 text-center">
               <MapPin className="w-5 h-5 text-green-500 mx-auto mb-1" />
               <p className="text-xs text-gray-500">To</p>
-              <p className="font-medium text-gray-900">{transfer.to_location_name}</p>
+              <p className="font-medium text-gray-900"><EntityLink type="stockLocation" id={transfer.to_location} label={transfer.to_location_name} /></p>
               {transfer.to_branch_name && (
                 <p className="text-xs text-gray-400"><EntityLink type="branch" id={transfer.to_branch} label={transfer.to_branch_name} /></p>
               )}

@@ -142,7 +142,7 @@ const PrepaidExpenseDetailPage: React.FC = () => {
           </button>
           <div>
             <h1 className="text-3xl font-bold text-gray-900">{prepaidExpense.reference_number}</h1>
-            <p className="text-gray-600">{prepaidExpense.category_name}</p>
+            <p className="text-gray-600"><EntityLink type="expenseCategory" id={prepaidExpense.category} label={prepaidExpense.category_name} /></p>
           </div>
         </div>
 

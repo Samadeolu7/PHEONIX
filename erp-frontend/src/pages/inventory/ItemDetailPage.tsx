@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useInventoryItem } from '../../hooks/useInventory';
 import { useToast } from '../../hooks/useToast';
+import { EntityLink } from '../../components/entities';
 
 const ItemDetailPage: React.FC = () => {
   const navigate = useNavigate();
@@ -212,7 +213,7 @@ const ItemDetailPage: React.FC = () => {
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700">Category</label>
-                    <p className="mt-1 text-sm text-gray-900">{item.category_name}</p>
+                    <p className="mt-1 text-sm text-gray-900"><EntityLink type="inventoryCategory" id={item.category} label={item.category_name} /></p>
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700">

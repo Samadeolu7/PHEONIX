@@ -297,7 +297,7 @@ const ResourceDetailPage: React.FC = () => {
 
                     <div>
                       <label className="text-sm font-medium text-gray-500">Expense Category</label>
-                      <p className="mt-1 text-sm text-gray-900">{resource.expense_category_name}</p>
+                      <p className="mt-1 text-sm text-gray-900"><EntityLink type="expenseCategory" id={resource.expense_category} label={resource.expense_category_name} /></p>
                     </div>
 
                     <div>

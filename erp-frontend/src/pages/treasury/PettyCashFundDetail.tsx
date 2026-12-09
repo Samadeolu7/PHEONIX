@@ -399,7 +399,12 @@ export const PettyCashFundDetail: React.FC = () => {
             <div className="flex items-center justify-between">
               <div>
                 <p className="font-medium">
-                  {fund.cashier_account.account_number} &middot; {fund.cashier_account.name}
+                  {fund.cashier_account.account_number} &middot;{' '}
+                  <EntityLink
+                    type="cashierAccount"
+                    id={fund.cashier_account.id}
+                    label={fund.cashier_account.name}
+                  />
                 </p>
                 <p className="text-xs text-gray-500 mt-0.5">
                   Cashier: {fund.cashier_account.cashier_name ?? 'Unassigned'} &middot; Balance: ₦

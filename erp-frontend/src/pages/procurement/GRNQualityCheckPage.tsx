@@ -304,7 +304,7 @@ const GRNQualityCheckPage: React.FC = () => {
               <strong>Received Date:</strong> {new Date(grn.received_date).toLocaleDateString()}
             </div>
             <div>
-              <strong>Location:</strong> {grn.location_name}
+              <strong>Location:</strong> <EntityLink type="stockLocation" id={grn.received_location} label={grn.location_name} />
             </div>
             <div>
               <strong>Current Status:</strong>

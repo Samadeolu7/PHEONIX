@@ -327,8 +327,10 @@ class InventoryService {
   // ============= STOCK LEVELS =============
   async getStockLevels(params?: {
     page?: number;
+    page_size?: number;
     ordering?: string;
     search?: string;
+    location?: number;
   }): Promise<StockLevelsResponse> {
     const response = await api.get('/inventory/stock/', { params });
     return response;
@@ -600,6 +602,23 @@ class InventoryService {
   }): Promise<InventoryCategoriesResponse> {
     const response = await api.get('/inventory/categories/', { params });
     return response;
+  }
+
+  async getCategory(id: number): Promise<InventoryCategory> {
+    const response = await api.get(`/inventory/categories/${id}/`);
+    return response.data || response;
+  }
+
+  async updateCategory(
+    id: number,
+    data: Partial<CreateInventoryCategory>
+  ): Promise<InventoryCategory> {
+    const response = await api.patch(`/inventory/categories/${id}/`, data);
+    return response.data || response;
+  }
+
+  async deleteCategory(id: number): Promise<void> {
+    await api.delete(`/inventory/categories/${id}/`);
   }
 
   async createCategory(data: CreateInventoryCategory): Promise<InventoryCategory> {

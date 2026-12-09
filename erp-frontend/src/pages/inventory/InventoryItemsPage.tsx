@@ -335,7 +335,7 @@ export default function InventoryItemsPage() {
                     </td>
                     <td style={{ padding: '0.75rem', fontSize: '0.875rem' }}>{item.sku}</td>
                     <td style={{ padding: '0.75rem', fontSize: '0.875rem' }}>
-                      {item.category_name || '-'}
+                      {item.category_name ? <EntityLink type="inventoryCategory" id={item.category} label={item.category_name} /> : '-'}
                     </td>
                     <td style={{ padding: '0.75rem' }}>
                       <div className="text-sm text-gray-900">

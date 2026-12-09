@@ -477,7 +477,7 @@ const GRNDetailPage: React.FC = () => {
                   }}
                 >
                   <MapPin size={14} />
-                  <strong>Location:</strong> {grn.location_name}
+                  <strong>Location:</strong> <EntityLink type="stockLocation" id={grn.received_location} label={grn.location_name} />
                 </p>
               </div>
             </div>

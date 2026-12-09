@@ -227,7 +227,11 @@ const InterbranchTransferListPage: React.FC = () => {
                 {transfers.map(transfer => (
                   <tr key={transfer.id} className="hover:bg-gray-50">
                     <td className="px-4 py-3 font-medium text-gray-900">
-                      {transfer.transfer_number}
+                      <EntityLink
+                        type="interbranchTransfer"
+                        id={transfer.id}
+                        label={transfer.transfer_number}
+                      />
                     </td>
                     <td className="px-4 py-3 text-gray-600">{formatDate(transfer.date)}</td>
                     <td className="px-4 py-3 text-gray-700 max-w-[180px] truncate">

@@ -205,9 +205,11 @@ const CashierAccountListPage: React.FC = () => {
                 {filtered.map(a => (
                   <tr key={a.id} className="hover:bg-gray-50 transition-colors">
                     <td className="px-4 py-3 font-mono text-xs text-gray-600">
-                      {a.account_number}
+                      <EntityLink type="cashierAccount" id={a.id} label={a.account_number} />
                     </td>
-                    <td className="px-4 py-3 font-medium text-gray-900">{a.name}</td>
+                    <td className="px-4 py-3 font-medium text-gray-900">
+                      <EntityLink type="cashierAccount" id={a.id} label={a.name} />
+                    </td>
                     <td className="px-4 py-3 text-gray-600">
                       <EntityLink
                         type="user"

@@ -281,7 +281,7 @@ export default function StockAdjustmentDetailPage() {
                   <MapPin className="w-5 h-5 text-gray-400 mt-0.5" />
                   <div>
                     <p className="text-sm font-medium text-gray-500">Location</p>
-                    <p className="text-gray-900">{adjustment.location_name}</p>
+                    <p className="text-gray-900"><EntityLink type="stockLocation" id={adjustment.location} label={adjustment.location_name} /></p>
                   </div>
                 </div>
               </div>

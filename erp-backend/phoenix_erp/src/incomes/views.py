@@ -185,6 +185,9 @@ class ServiceItemViewSet(ScopedModelViewSet):
         is_active = self.request.query_params.get('is_active')
         if is_active is not None:
             queryset = queryset.filter(is_active=is_active.lower() == 'true')
+        category = self.request.query_params.get('category')
+        if category and category.isdigit():
+            queryset = queryset.filter(category_id=int(category))
         search = self.request.query_params.get('search')
         if search:
             queryset = queryset.filter(

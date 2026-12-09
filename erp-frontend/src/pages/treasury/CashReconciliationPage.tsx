@@ -4,6 +4,7 @@
  */
 
 import React, { useState } from 'react';
+import { EntityLink } from '../../components/entities';
 import { CheckCircle, XCircle, AlertTriangle, Plus, RefreshCw, Calculator, MinusCircle } from 'lucide-react';
 import { createReconciliationDeduction } from '../../services/paymentService';
 import {
@@ -361,7 +362,11 @@ const CashReconciliationPage: React.FC = () => {
                     <tr key={rec.id} className="hover:bg-gray-50">
                       {/* Cashier */}
                       <td className="px-4 py-3 font-medium text-gray-900">
-                        {rec.cashier_name || `Account #${rec.cashier_account}`}
+                        <EntityLink
+                          type="cashierAccount"
+                          id={rec.cashier_account}
+                          label={rec.cashier_name || `Account #${rec.cashier_account}`}
+                        />
                       </td>
 
                       {/* Date */}

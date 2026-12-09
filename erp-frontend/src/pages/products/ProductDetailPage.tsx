@@ -8,6 +8,8 @@ import { loanService } from '../../services/loanService';
 import type { LoanProduct, LoanProductFee } from '../../services/loanService';
 import { getSavingsProductConfig } from '../../services/savingsService';
 import type { SavingsProductConfig } from '../../services/savingsService';
+import { usePermission } from '../../hooks/usePermissions';
+import { matchRoutePage } from '../../config/routeToPageMap';
 
 type Kind = 'loan' | 'savings';
 type Row = [string, React.ReactNode];
@@ -55,6 +57,13 @@ const ProductDetailPage: React.FC<{ kind: Kind }> = ({ kind }) => {
   const { id } = useParams<{ id: string }>();
   const productId = Number(id);
   const basePath = kind === 'loan' ? '/loans/products' : '/savings/products';
+  const { hasPageAccess } = usePermission();
+  const canOpen = (path: string) => {
+    const m = matchRoutePage(path);
+    return !m || hasPageAccess(m.module, m.page, m.action);
+  };
+  const canConfigure = canOpen(`${basePath}/${productId}/config`);
+  const canOpenContributions = canOpen(`${basePath}/${productId}/contributions`);
 
   // Loan: the id is a LoanProduct id; its base Product holds name-level data.
   const loanQuery = useQuery({
@@ -292,14 +301,16 @@ const ProductDetailPage: React.FC<{ kind: Kind }> = ({ kind }) => {
             </span>
           </div>
           <div className="flex space-x-3">
-            <Link
-              to={`${basePath}/${productId}/config`}
-              className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors duration-200 flex items-center"
-            >
-              <Settings2 className="h-4 w-4 mr-2" />
-              Configure
-            </Link>
-            {kind === 'savings' && (
+            {canConfigure && (
+              <Link
+                to={`${basePath}/${productId}/config`}
+                className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors duration-200 flex items-center"
+              >
+                <Settings2 className="h-4 w-4 mr-2" />
+                Configure
+              </Link>
+            )}
+            {kind === 'savings' && canOpenContributions && (
               <Link
                 to={`${basePath}/${productId}/contributions`}
                 className="bg-white text-gray-700 border border-gray-300 px-4 py-2 rounded-lg hover:bg-gray-50 transition-colors duration-200 flex items-center"

@@ -205,7 +205,9 @@ const AssetCategoryListPage: React.FC = () => {
                       <tr key={cat.id} className="hover:bg-gray-50">
                         {/* Name + Code */}
                         <td className="py-3 pr-4">
-                          <div className="font-medium text-gray-900">{cat.name}</div>
+                          <div className="font-medium text-gray-900">
+                            <EntityLink type="assetCategory" id={cat.id} label={cat.name} />
+                          </div>
                           <div className="text-xs text-gray-400">{cat.code}</div>
                           {cat.description && (
                             <div className="text-xs text-gray-400 truncate max-w-[160px]">

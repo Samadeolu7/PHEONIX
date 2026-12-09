@@ -172,7 +172,7 @@ const RedemptionListPage: React.FC = () => {
                       <td className="px-4 py-3 text-right font-medium text-gray-900">
                         {r.amount_redeemed ? fmt(r.amount_redeemed) : '—'}
                       </td>
-                      <td className="px-4 py-3 text-gray-600">{r.location_name}</td>
+                      <td className="px-4 py-3 text-gray-600"><EntityLink type="stockLocation" id={r.location} label={r.location_name} /></td>
                       <td className="px-4 py-3 text-center">
                         <span
                           className={`inline-block px-2 py-0.5 rounded-full text-xs font-medium ${sb.cls}`}

@@ -90,7 +90,33 @@ class CashierAccountViewSet(viewsets.ModelViewSet):
         date = timezone.datetime.strptime(date_str, '%Y-%m-%d').date() if date_str else timezone.now().date()
 
         summary = CashierAccountService.get_cashier_summary(cashier, date)
-        return Response(summary)
+        # The service returns model instances and querysets (handy for Python
+        # callers) that the JSON renderer can't serialise — send totals/ids.
+        collections = summary['collections']
+        transfers = summary['transfers']
+        recon = summary['reconciliation']['details']
+        return Response({
+            'cashier_account': cashier.pk,
+            'date': summary['date'],
+            'current_balance': summary['current_balance'],
+            'collections': {
+                'count': collections['count'],
+                'total_amount': collections['total_amount'],
+            },
+            'transfers': {
+                'pending_count': transfers['pending_count'],
+                'pending_amount': transfers['pending_amount'],
+                'transferred_count': transfers['transferred_count'],
+                'transferred_amount': transfers['transferred_amount'],
+            },
+            'reconciliation': {
+                'completed': summary['reconciliation']['completed'],
+                'id': recon.pk if recon is not None else None,
+            },
+            'requires_reconciliation': summary['requires_reconciliation'],
+            'daily_limit': summary['daily_limit'],
+            'limit_remaining': summary['limit_remaining'],
+        })
 
     @action(detail=True, methods=['post'])
     def reassign_cashier(self, request, pk=None):

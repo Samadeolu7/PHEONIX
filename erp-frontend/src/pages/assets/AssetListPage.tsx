@@ -476,7 +476,15 @@ const AssetListPage: React.FC = () => {
                         )}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                        {asset.category_name || asset.category_details?.name || '-'}
+                        {asset.category ? (
+                          <EntityLink
+                            type="assetCategory"
+                            id={asset.category}
+                            label={asset.category_name || asset.category_details?.name || '-'}
+                          />
+                        ) : (
+                          '-'
+                        )}
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex items-center text-sm text-gray-900">

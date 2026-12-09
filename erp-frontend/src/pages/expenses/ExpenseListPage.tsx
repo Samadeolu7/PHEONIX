@@ -244,7 +244,7 @@ const ExpenseListPage: React.FC = () => {
  branchId={expense.branch}
  />
                     </td>
-                    <td className="px-4 py-3 text-gray-700">{expense.category_name}</td>
+                    <td className="px-4 py-3 text-gray-700"><EntityLink type="expenseCategory" id={expense.category} label={expense.category_name} /></td>
                     <td className="px-4 py-3 text-gray-700 max-w-xs truncate">
                       {expense.description}
                     </td>

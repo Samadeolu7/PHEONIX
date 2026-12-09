@@ -450,7 +450,7 @@ const PurchaseOrderListPage: React.FC = () => {
               <EntityLink type="supplier" id={po.supplier} label={po.supplier_name} />
             </p>
             <p style={{ margin: `0 0 ${spacing.xs} 0`, color: '#6b7280', ...typography.body }}>
-              <strong>Delivery:</strong> {po.location_name}
+              <strong>Delivery:</strong> <EntityLink type="stockLocation" id={po.delivery_location} label={po.location_name} />
             </p>
             {po.expected_delivery_date && (
               <p style={{ margin: `0 0 ${spacing.xs} 0`, color: '#6b7280', ...typography.body }}>
