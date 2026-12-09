@@ -6,6 +6,7 @@ import { useToast } from '../../contexts/ToastContext';
 import { clockService } from '../../services/clockService';
 import { MyClockStatus } from '../../types/leaveBalance';
 import { getDevicePosition, LocationError } from '../../utils/geolocation';
+import { isAndroid, isAndroidDesktopMode, isIos } from '../../utils/installApp';
 import {
   flushQueuedReadings,
   queueReading,
@@ -48,6 +49,10 @@ const AutoClockIn: React.FC = () => {
   const lastStatus = useRef<MyClockStatus | null>(null);
   const lastProblem = useRef<string | null>(null);
   const [blocked, setBlocked] = useState(false);
+  // 'site': location is blocked for Phoenix in the browser. 'device': the
+  // site isn't blocked, but the phone/browser app itself refused (no OS
+  // permission for the browser, or Location Services off).
+  const [blockedBy, setBlockedBy] = useState<'site' | 'device'>('site');
 
   const tracking = () =>
     !!lastStatus.current?.staff && withinOfficeHours(lastStatus.current?.office_hours);
@@ -117,6 +122,7 @@ const AutoClockIn: React.FC = () => {
         /* Permissions API unavailable: find out by asking */
       }
       if (denied) {
+        setBlockedBy('site');
         setBlocked(!!status.location_required);
         reportProblem('location_blocked');
         return;
@@ -128,6 +134,7 @@ const AutoClockIn: React.FC = () => {
       } catch (e) {
         const kind = e instanceof LocationError ? e.kind : 'unavailable';
         if (kind === 'denied') {
+          setBlockedBy('device');
           setBlocked(!!status.location_required);
           reportProblem('location_blocked');
         } else {
@@ -226,24 +233,19 @@ const AutoClockIn: React.FC = () => {
             {lastStatus.current?.office_hours
               ? ` (${lastStatus.current.office_hours.start}–${lastStatus.current.office_hours.end})`
               : ''}
-            . It&apos;s blocked for this site on this device.
+            .{' '}
+            {blockedBy === 'site'
+              ? 'It’s blocked for Phoenix in this browser.'
+              : 'This phone or browser isn’t letting Phoenix read your location.'}
           </p>
         </div>
-        <div className="space-y-2 px-5 py-4 text-sm text-gray-700">
-          <p>
-            <strong>Chrome on Android / computer:</strong> tap the icon left of the address bar →{' '}
-            <em>Permissions</em> (or <em>Site settings</em>) → <em>Location</em> → <em>Allow</em>.
-          </p>
-          <p>
-            <strong>iPhone:</strong> Settings → Privacy &amp; Security → Location Services → your
-            browser (or Phoenix) → <em>While Using the App</em>, then reload.
-          </p>
-          <p>Also check location / GPS is switched on for the phone itself.</p>
+        <div className="space-y-3 px-5 py-4 text-sm text-gray-700">
+          <LocationSteps blockedBy={blockedBy} />
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t px-5 py-3">
           <button
             type="button"
-            onClick={() => check()}
+            onClick={() => window.location.reload()}
             className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
           >
             <RefreshCw className="h-4 w-4" /> I&apos;ve turned it on — try again
@@ -258,6 +260,119 @@ const AutoClockIn: React.FC = () => {
         </div>
       </div>
     </div>
+  );
+};
+
+const Step: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
+  <div>
+    <p className="font-semibold text-gray-900">{title}</p>
+    <ol className="mt-1 list-decimal space-y-0.5 pl-5">{children}</ol>
+  </div>
+);
+
+/** The steps for this device only (Android, iPhone or computer). */
+const LocationSteps: React.FC<{ blockedBy: 'site' | 'device' }> = ({ blockedBy }) => {
+  if (isIos()) {
+    const chrome = /crios/i.test(navigator.userAgent);
+    return (
+      <>
+        <Step title="1. Phone settings">
+          <li>
+            Open <strong>Settings → Privacy &amp; Security → Location Services</strong> and make
+            sure it&apos;s <strong>on</strong>.
+          </li>
+          <li>
+            In the same list tap <strong>{chrome ? 'Chrome' : 'Safari Websites'}</strong> →{' '}
+            <em>While Using the App</em> (and turn on <em>Precise Location</em>).
+          </li>
+        </Step>
+        <Step title="2. Website setting">
+          {chrome ? (
+            <li>
+              Reopen Phoenix and tap <strong>Allow</strong> when asked for your location.
+            </li>
+          ) : (
+            <>
+              <li>
+                <strong>Settings → Apps → Safari → Location</strong> → <em>Ask</em> or{' '}
+                <em>Allow</em>.
+              </li>
+              <li>
+                In Safari, tap <strong>aA</strong> (or ⋯) in the address bar →{' '}
+                <strong>Website Settings → Location → Allow</strong>.
+              </li>
+            </>
+          )}
+        </Step>
+        <p className="text-xs text-gray-500">
+          If you asked for the desktop website, tap <strong>aA</strong> →{' '}
+          <em>Request Mobile Website</em>. Then come back and tap the button below.
+        </p>
+      </>
+    );
+  }
+  if (isAndroid()) {
+    return (
+      <>
+        {isAndroidDesktopMode() && (
+          <p className="rounded-lg bg-amber-50 p-2 text-amber-900">
+            <strong>Desktop site is on.</strong> Tap ⋮ at the top right and untick{' '}
+            <strong>Desktop site</strong> first.
+          </p>
+        )}
+        <Step title={blockedBy === 'site' ? '1. Allow Phoenix (most likely)' : '1. Allow Phoenix'}>
+          <li>
+            Tap the icon to the left of the web address → <strong>Permissions</strong> (or{' '}
+            <strong>Site settings</strong>) → <strong>Location → Allow</strong>.
+          </li>
+          <li>
+            Or: ⋮ → <strong>Settings → Site settings → Location</strong>, tap{' '}
+            <strong>{window.location.hostname}</strong> under <em>Blocked</em> and set it to{' '}
+            <em>Allow</em>.
+          </li>
+        </Step>
+        <Step
+          title={
+            blockedBy === 'device'
+              ? '2. Allow the browser itself (most likely)'
+              : '2. Allow the browser itself'
+          }
+        >
+          <li>
+            Phone <strong>Settings → Apps → Chrome</strong> (or the browser you use) →{' '}
+            <strong>Permissions → Location</strong> → <em>Allow only while using the app</em>, with{' '}
+            <em>Use precise location</em> on.
+          </li>
+          <li>
+            Swipe down from the top of the screen and make sure <strong>Location</strong> is on.
+          </li>
+        </Step>
+        <p className="text-xs text-gray-500">
+          Using the installed Phoenix app? It uses Chrome&apos;s permission, so the same steps
+          apply. Then come back and tap the button below.
+        </p>
+      </>
+    );
+  }
+  return (
+    <>
+      <Step title="1. Allow Phoenix in the browser">
+        <li>
+          Click the icon to the left of the web address → <strong>Site settings</strong> →{' '}
+          <strong>Location → Allow</strong>.
+        </li>
+      </Step>
+      <Step title="2. Allow the browser on this computer">
+        <li>
+          Windows: <strong>Settings → Privacy &amp; security → Location</strong>, turn it on and
+          allow your browser.
+        </li>
+        <li>
+          Mac: <strong>System Settings → Privacy &amp; Security → Location Services</strong>, allow
+          your browser.
+        </li>
+      </Step>
+    </>
   );
 };
 

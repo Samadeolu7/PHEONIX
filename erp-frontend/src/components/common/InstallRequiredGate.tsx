@@ -4,21 +4,20 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useMyClockStatus } from '../../hooks/useClock';
 import {
   BeforeInstallPromptEvent,
+  isAndroid,
+  isAndroidDesktopMode,
   isIos,
+  isMobileDevice,
   isStandalone,
   storedPrompt,
 } from '../../utils/installApp';
-
-/** A phone or tablet (not a computer, however narrow its window). */
-const isMobileDevice = () =>
-  isIos() || /android|mobile|iphone|ipod|ipad|tablet/i.test(navigator.userAgent);
 
 /** Safari on iPhone/iPad (other iOS browsers can't add to the home screen reliably). */
 const isIosSafari = () => isIos() && !/crios|fxios|edgios|opios|gsa\//i.test(navigator.userAgent);
 
 /** Chrome / Samsung Internet / Edge on Android: browsers that can install Phoenix. */
 const isAndroidInstallBrowser = () =>
-  /android/i.test(navigator.userAgent) &&
+  isAndroid() &&
   /chrome|samsungbrowser|edga/i.test(navigator.userAgent) &&
   !/; wv\)|opr\/|firefox/i.test(navigator.userAgent);
 
@@ -150,6 +149,12 @@ const InstallRequiredGate: React.FC = () => {
           and office-hours attendance depend on it.
         </p>
         <div className="mt-5 rounded-xl bg-white/10 p-4 text-sm leading-relaxed">{body}</div>
+        {isAndroidDesktopMode() && !justInstalled && (
+          <p className="mt-3 text-xs text-amber-200">
+            &quot;Desktop site&quot; is on in this browser. Turn it off first (⋮ → untick{' '}
+            <strong>Desktop site</strong>) so the install option shows.
+          </p>
+        )}
         <p className="mt-4 flex items-center justify-center gap-1 text-xs text-blue-200">
           <Smartphone className="h-3.5 w-3.5" /> Using a computer instead? Phoenix works normally
           there.
