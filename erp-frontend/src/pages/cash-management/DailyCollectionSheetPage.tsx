@@ -26,6 +26,7 @@ import {
   Send,
   X,
 } from 'lucide-react';
+import { ClientLink, StaffLink } from '../../components/entities';
 import { useAuth } from '../../contexts/AuthContext';
 import {
   collectionSheetService,
@@ -115,7 +116,9 @@ const CollectModal: React.FC<CollectModalProps> = ({ item, isCreditOfficer, onCl
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           <div>
             <p className="text-sm text-gray-500">Client</p>
-            <p className="font-medium">{item.client_name ?? `Client #${item.client}`}</p>
+            <p className="font-medium">
+              <ClientLink id={item.client} name={item.client_name ?? `Client #${item.client}`} />
+            </p>
           </div>
           <div>
             <p className="text-sm text-gray-500">Type</p>
@@ -573,7 +576,9 @@ const DailyCollectionSheetPage: React.FC = () => {
               >
                 <div>
                   <p className="font-medium text-gray-800">{s.collection_date}</p>
-                  <p className="text-sm text-gray-500">{s.credit_officer_name}</p>
+                  <p className="text-sm text-gray-500">
+                    <StaffLink id={s.credit_officer} name={s.credit_officer_name} />
+                  </p>
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="text-sm text-gray-600">
@@ -659,7 +664,9 @@ const DailyCollectionSheetPage: React.FC = () => {
               <FileText size={22} />
               Collection Sheet — {sheet.collection_date}
             </h1>
-            <p className="text-sm text-gray-500 mt-0.5">{sheet.credit_officer_name}</p>
+            <p className="text-sm text-gray-500 mt-0.5">
+              <StaffLink id={sheet.credit_officer} name={sheet.credit_officer_name} />
+            </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <span className={`text-sm font-medium px-3 py-1.5 rounded-full ${STATUS_COLOR[sheet.status] ?? 'bg-gray-100 text-gray-700'}`}>
@@ -773,7 +780,7 @@ const DailyCollectionSheetPage: React.FC = () => {
                   {sheet.items.map(item => (
                     <tr key={item.id} className="hover:bg-gray-50 transition-colors">
                       <td className="px-4 py-3 font-medium text-gray-800">
-                        {item.client_name ?? `#${item.client}`}
+                        <ClientLink id={item.client} name={item.client_name ?? `#${item.client}`} />
                       </td>
                       <td className="px-4 py-3 text-gray-600">{item.collection_type_display}</td>
                       <td className="px-4 py-3 text-gray-700">₦{fmt(item.amount_expected)}</td>

@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import { resourceConsumptionService } from '../../services/resourceConsumptionService';
 import { useToast } from '../../contexts/ToastContext';
+import { EntityLink } from '../../components/entities';
+import { ConsumptionBeneficiaryLink } from '../../components/expenses/ConsumptionBeneficiaryLink';
 
 const PostingDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -140,7 +142,7 @@ const PostingDetailPage: React.FC = () => {
                 <FileText className="w-5 h-5 text-gray-400" />
                 <div>
                   <p className="text-sm text-gray-500">Resource</p>
-                  <p className="font-medium">{consumption.resource_name}</p>
+                  <p className="font-medium"><EntityLink type="resource" id={consumption.resource} label={consumption.resource_name} /></p>
                 </div>
               </div>
               <div className="flex items-center space-x-3">
@@ -200,7 +202,7 @@ const PostingDetailPage: React.FC = () => {
               {consumption.payment_flow === 'postpaid' && consumption.supplier_name && (
                 <div>
                   <p className="text-sm text-gray-500">Supplier</p>
-                  <p className="font-medium">{consumption.supplier_name}</p>
+                  <p className="font-medium"><EntityLink type="supplier" id={consumption.supplier} label={consumption.supplier_name} /></p>
                 </div>
               )}
             </div>
@@ -212,7 +214,12 @@ const PostingDetailPage: React.FC = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <p className="text-sm text-gray-500">Name</p>
-                <p className="font-medium">{consumption.beneficiary_name}</p>
+                <p className="font-medium"><ConsumptionBeneficiaryLink
+ beneficiaryType={consumption.beneficiary_type}
+ beneficiaryName={consumption.beneficiary_name}
+ assetId={consumption.asset}
+ employeeId={consumption.employee}
+ /></p>
               </div>
               <div>
                 <p className="text-sm text-gray-500">Reference</p>
@@ -222,7 +229,11 @@ const PostingDetailPage: React.FC = () => {
                 <div>
                   <p className="text-sm text-gray-500">Asset</p>
                   <p className="font-medium">
-                    {consumption.asset_name} ({consumption.asset_number})
+                    <EntityLink
+ type="asset"
+ id={consumption.asset}
+ label={`${consumption.asset_name} (${consumption.asset_number})`}
+ />
                   </p>
                 </div>
               )}
@@ -231,7 +242,7 @@ const PostingDetailPage: React.FC = () => {
                   <User className="w-5 h-5 text-gray-400" />
                   <div>
                     <p className="text-sm text-gray-500">Operator</p>
-                    <p className="font-medium">{consumption.operator_name}</p>
+                    <p className="font-medium"><EntityLink type="staff" id={consumption.operator} label={consumption.operator_name} /></p>
                   </div>
                 </div>
               )}
@@ -272,7 +283,7 @@ const PostingDetailPage: React.FC = () => {
               {consumption.approved_by_name && (
                 <div>
                   <p className="text-sm text-gray-500">Approved By</p>
-                  <p className="text-sm font-medium">{consumption.approved_by_name}</p>
+                  <p className="text-sm font-medium"><EntityLink type="user" id={consumption.approved_by} label={consumption.approved_by_name} /></p>
                   <p className="text-xs text-gray-400">
                     {consumption.approved_at
                       ? new Date(consumption.approved_at).toLocaleString()
@@ -290,7 +301,7 @@ const PostingDetailPage: React.FC = () => {
               <div className="space-y-2">
                 <div>
                   <p className="text-sm text-gray-500">Voucher Number</p>
-                  <p className="font-medium">{consumption.prepaid_voucher_number}</p>
+                  <p className="font-medium"><EntityLink type="expenseVoucher" id={consumption.prepaid_voucher} label={consumption.prepaid_voucher_number} /></p>
                 </div>
                 {consumption.remaining_voucher_balance && (
                   <div>

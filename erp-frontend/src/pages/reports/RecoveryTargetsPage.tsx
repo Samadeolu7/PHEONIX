@@ -34,6 +34,7 @@ import {
 } from '../../services/recoveryTargetService';
 import { BRAND } from '../../constants/brand';
 import { useAutoRefresh } from '../../hooks/useAutoRefresh';
+import { StaffLink } from '../../components/entities';
 
 const AUTO_REFRESH_MS = 3 * 60_000;
 
@@ -382,7 +383,7 @@ export default function RecoveryTargetsPage() {
                             </button>
                           </td>
                           <td className="px-3 py-3">
-                            <div className="font-medium text-gray-900">{r.name}</div>
+                            <div className="font-medium text-gray-900"><StaffLink id={r.staff_id} name={r.name} /></div>
                             <div className="text-xs text-gray-500">{[r.position, r.branch_name].filter(Boolean).join(' · ')}</div>
                           </td>
                           <td className="px-3 py-3 text-right tabular-nums">

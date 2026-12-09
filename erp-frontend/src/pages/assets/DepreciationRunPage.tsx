@@ -15,6 +15,7 @@ import Card, { CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { ArrowLeft, PlayCircle, CheckCircle, XCircle, MinusCircle, BarChart2 } from 'lucide-react';
+import { EntityLink } from '../../components/entities';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -242,7 +243,8 @@ const DepreciationRunPage: React.FC = () => {
                           <StatusIcon status={item.status} />
                         </td>
                         <td className="py-2 pr-4">
-                          <div className="font-medium text-gray-900">{item.asset_name}</div>
+                          <div className="font-medium text-gray-900"><EntityLink type="asset" id={item.asset_id} label={item.asset_name} />
+ </div>
                           <div className="text-xs text-gray-400">{item.asset_number}</div>
                         </td>
                         <td className="py-2 pr-4">{statusBadge(item)}</td>

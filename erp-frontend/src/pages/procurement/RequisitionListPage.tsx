@@ -34,6 +34,7 @@ import {
 import { useToast } from '../../hooks/useToast';
 import { useApprovalGuard } from '../../hooks/useApprovalGuard';
 import { useAsyncOperation } from '../../hooks/useAsyncOperation';
+import { EntityLink } from '../../components/entities';
 import { ErrorDisplay } from '../../components/error/ErrorDisplay';
 import { LoadingOverlay } from '../../components/ui/LoadingOverlay';
 import { EnhancedButton } from '../../components/ui/EnhancedButton';
@@ -858,7 +859,7 @@ const RequisitionListPage: React.FC = () => {
                       <h3
                         style={{ margin: 0, fontSize: '18px', fontWeight: 600, color: '#1f2937' }}
                       >
-                        {requisition.pr_number}
+                        <EntityLink type="requisition" id={requisition.id} label={requisition.pr_number} />
                       </h3>
 
                       {/* Workflow Status Indicator */}
@@ -921,7 +922,12 @@ const RequisitionListPage: React.FC = () => {
                         }}
                       >
                         <User size={14} />
-                        <strong>Requester:</strong> {requisition.requested_by_name || 'Unknown'}
+                        <strong>Requester:</strong>{' '}
+                        {requisition.requested_by_name ? (
+                          <EntityLink type="user" id={requisition.requested_by} label={requisition.requested_by_name} />
+                        ) : (
+                          'Unknown'
+                        )}
                       </p>
                       <p
                         style={{
@@ -991,7 +997,8 @@ const RequisitionListPage: React.FC = () => {
 
                     {requisition.approved_by_name && requisition.approved_at && (
                       <p style={{ margin: '0 0 8px 0', color: '#10b981', fontSize: '14px' }}>
-                        <strong>Approved by:</strong> {requisition.approved_by_name} on{' '}
+                        <strong>Approved by:</strong>{' '}
+                        <EntityLink type="user" id={requisition.approved_by} label={requisition.approved_by_name} /> on{' '}
                         {new Date(requisition.approved_at).toLocaleDateString()}
                       </p>
                     )}

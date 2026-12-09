@@ -6,6 +6,7 @@ import {
   useInventoryCategories,
   useDeleteInventoryItem,
 } from '../../hooks/useInventory';
+import { EntityLink } from '../../components/entities';
 import { useToast } from '../../hooks/useToast';
 
 export default function InventoryItemsPage() {
@@ -326,7 +327,7 @@ export default function InventoryItemsPage() {
                   <tr key={item.id} style={{ borderBottom: '1px solid #f3f4f6' }}>
                     <td style={{ padding: '0.75rem' }}>
                       <div>
-                        <div style={{ fontWeight: 500, marginBottom: '2px' }}>{item.name}</div>
+                        <div style={{ fontWeight: 500, marginBottom: '2px' }}><EntityLink type="inventoryItem" id={item.id} label={item.name} /></div>
                         <div style={{ fontSize: '0.875rem', color: '#6b7280' }}>
                           {item.description}
                         </div>

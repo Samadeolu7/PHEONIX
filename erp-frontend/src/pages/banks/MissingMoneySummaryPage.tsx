@@ -12,6 +12,7 @@ import { CleanUpStrandedPairsModal } from '../../components/banks/CleanUpStrande
 import { CreateOfficerEvidenceThreadsModal } from '../../components/banks/CreateOfficerEvidenceThreadsModal';
 import { BulkResolveSmallBankChargesModal } from '../../components/banks/BulkResolveSmallBankChargesModal';
 import { useToast } from '../../hooks/useToast';
+import { EntityLink } from '../../components/entities';
 import type {
   MissingMoneyBankAccountRow,
   MissingMoneyOfficerRow,
@@ -230,7 +231,11 @@ const MissingMoneySummaryPage: React.FC = () => {
                               row.officer_id === null ? 'text-amber-700' : 'text-gray-900'
                             }`}
                           >
-                            {row.officer_name}
+                            {row.officer_id === null ? (
+                              row.officer_name
+                            ) : (
+                              <EntityLink type="user" id={row.officer_id} label={row.officer_name} />
+                            )}
                           </span>
                           <span className="block text-xs text-gray-500">
                             {row.branch_name || '—'} · {row.count} item(s)

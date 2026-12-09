@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { bankService } from '../../services/bankService';
 import { useDebounce } from '../../hooks/useDebounce';
+import { EntityLink } from '../../components/entities';
 
 const BankAccountListPage: React.FC = () => {
   const navigate = useNavigate();
@@ -188,13 +189,20 @@ const BankAccountListPage: React.FC = () => {
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div>
                       <div className="text-sm font-medium text-gray-900">
-                        {account.account_name}
+                        <EntityLink
+                          type="bankAccount"
+                          id={account.id}
+                          label={account.account_name}
+                          branchId={account.branch}
+                        />
                       </div>
                       <div className="text-sm text-gray-500">{account.account_number}</div>
                     </div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="text-sm text-gray-900">{account.bank_name}</div>
+                    <div className="text-sm text-gray-900">
+                      <EntityLink type="bank" id={account.bank} label={account.bank_name} />
+                    </div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <span className="px-2 py-1 text-xs font-medium bg-gray-100 text-gray-800 rounded-full">

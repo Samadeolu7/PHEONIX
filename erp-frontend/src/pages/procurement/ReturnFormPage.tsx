@@ -1,3 +1,4 @@
+import { EntityLink } from '../../components/entities';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -647,7 +648,13 @@ const ReturnFormPage: React.FC = () => {
                   Selected GRN: {selectedGRN.grn_number}
                 </h4>
                 <p style={{ margin: '0 0 4px 0', color: '#075985', fontSize: '14px' }}>
-                  Supplier: {selectedGRN.supplier_name} | Received:{' '}
+                  Supplier:{' '}
+                  <EntityLink
+                    type="supplier"
+                    id={selectedGRN.supplier}
+                    label={selectedGRN.supplier_name}
+                  />{' '}
+                  | Received:{' '}
                   {new Date(selectedGRN.received_date).toLocaleDateString()}
                 </p>
                 <p style={{ margin: 0, color: '#075985', fontSize: '14px' }}>

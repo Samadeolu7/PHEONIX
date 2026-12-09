@@ -25,6 +25,7 @@ import {
   Search,
   X,
 } from 'lucide-react';
+import { ClientLink, LoanLink, SavingsAccountLink } from '../../components/entities';
 import { loanService, LoanAccountList, LoanRepaymentSchedule } from '../../services/loanService';
 import type { SavingsAccount } from '../../services/savingsService';
 import { getSavingsAccounts, depositToSavings } from '../../services/savingsService';
@@ -585,12 +586,16 @@ export default function CombinedReceiptPage() {
                   <div className="space-y-2">
                     <div>
                       <p className="text-xs uppercase tracking-wide text-gray-400">Client</p>
-                      <p className="font-semibold text-gray-900">{selectedLoan.client_name}</p>
+                      <p className="font-semibold text-gray-900">
+                        <ClientLink id={selectedLoan.client} name={selectedLoan.client_name} branchId={selectedLoan.branch} />
+                      </p>
                     </div>
                     <div className="grid grid-cols-2 gap-4">
                       <div>
                         <p className="text-xs uppercase tracking-wide text-gray-400">Loan Account</p>
-                        <p className="font-mono text-xs text-gray-700">{selectedLoan.loan_number}</p>
+                        <p className="font-mono text-xs text-gray-700">
+                          <LoanLink id={selectedLoan.id} number={selectedLoan.loan_number} branchId={selectedLoan.branch} />
+                        </p>
                         <p className="text-xs text-gray-500 mt-0.5">
                           Outstanding: ₦{fmt(selectedLoan.total_outstanding ?? selectedLoan.outstanding_principal)}
                         </p>
@@ -599,7 +604,9 @@ export default function CombinedReceiptPage() {
                         <p className="text-xs uppercase tracking-wide text-gray-400">Savings Account</p>
                         {savingsAccount ? (
                           <>
-                            <p className="font-mono text-xs text-gray-700">{savingsAccount.account_number}</p>
+                            <p className="font-mono text-xs text-gray-700">
+                              <SavingsAccountLink id={savingsAccount.id} number={savingsAccount.account_number} branchId={savingsAccount.branch} />
+                            </p>
                             <p className="text-xs text-green-700 font-medium mt-0.5">
                               Balance: ₦{fmt(savingsAccount.available_balance)}
                             </p>

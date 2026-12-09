@@ -837,6 +837,7 @@ class FinancialStatementService:
             total_balance += own_balance
 
             result = {
+                'id': account.id,
                 'code': account.code,
                 'name': account.name,
                 'account_type': account.account_type,
@@ -949,6 +950,7 @@ class FinancialStatementService:
             balance = stored_balance
 
         return {
+            'id': account.id,
             'code': account.code,
             'name': account.name,
             'account_type': account.account_type,

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Landmark, Plus } from 'lucide-react';
 import { useBorrowings } from '../../hooks/useBankBorrowings';
 import { useAuth } from '../../contexts/AuthContext';
+import { EntityLink } from '../../components/entities';
 import { STATUS_LABELS, STATUS_STYLES, formatDay, naira } from './treasuryFormat';
 
 const BorrowingListPage: React.FC = () => {
@@ -72,7 +73,7 @@ const BorrowingListPage: React.FC = () => {
                 </td>
                 <td className="px-4 py-3 text-right">{naira(b.principal)}</td>
                 <td className="px-4 py-3 text-right">{Number(b.monthly_rate)}%</td>
-                <td className="px-4 py-3">{b.debit_branch_name}</td>
+                <td className="px-4 py-3"><EntityLink type="branch" id={b.debit_branch} label={b.debit_branch_name} /></td>
                 <td className="px-4 py-3">{b.paid_instalments} / {b.instalment_count}</td>
                 <td className="px-4 py-3">{b.status === 'active' ? formatDay(b.next_due_date) : '—'}</td>
                 <td className="px-4 py-3">

@@ -14,6 +14,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useResource, useDeleteResource } from '../../hooks/useResources';
+import { EntityLink } from '../../components/entities';
 
 const ResourceDetailPage: React.FC = () => {
   const { id } = useParams();
@@ -286,7 +287,11 @@ const ResourceDetailPage: React.FC = () => {
                     <div>
                       <label className="text-sm font-medium text-gray-500">Default Supplier</label>
                       <p className="mt-1 text-sm text-gray-900">
-                        {resource.default_supplier_name || 'No default supplier'}
+                        <EntityLink
+ type="supplier"
+ id={resource.default_supplier}
+ label={resource.default_supplier_name || 'No default supplier'}
+ />
                       </p>
                     </div>
 

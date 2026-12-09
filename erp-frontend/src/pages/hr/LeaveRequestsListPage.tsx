@@ -25,6 +25,7 @@ import {
   getLeaveRequestStatusColor,
   getLeaveRequestStatusLabel,
 } from '../../types/hr';
+import { StaffLink } from '../../components/entities';
 
 const LeaveRequestsListPage: React.FC = () => {
   const navigate = useNavigate();
@@ -337,7 +338,7 @@ const LeaveRequestsListPage: React.FC = () => {
                           <div className="flex items-center">
                             <User className="h-4 w-4 text-gray-400 mr-2" />
                             <div className="text-sm font-medium text-gray-900">
-                              {leaveRequest.staff_name}
+                              <StaffLink id={leaveRequest.staff} name={leaveRequest.staff_name} />
                             </div>
                           </div>
                         </td>

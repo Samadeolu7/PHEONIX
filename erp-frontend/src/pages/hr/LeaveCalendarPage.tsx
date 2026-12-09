@@ -14,6 +14,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import hrService from '../../services/hrService';
 import { LeaveRequest, LeaveType } from '../../types/hr';
+import { StaffLink } from '../../components/entities';
 
 // ─── Color palette for leave types ───────────────────────────────────────
 const LEAVE_TYPE_COLORS = [
@@ -387,7 +388,9 @@ const LeaveCalendarPage: React.FC = () => {
                     <div className="flex items-center gap-3">
                       <span className={`h-3 w-3 rounded-full ${color.dot}`} />
                       <div>
-                        <p className="text-sm font-medium">{lr.staff_name}</p>
+                        <p className="text-sm font-medium">
+                          <StaffLink id={lr.staff} name={lr.staff_name} />
+                        </p>
                         <p className="text-xs text-gray-500">
                           {lr.leave_type_name} {'·'} {lr.start_date} → {lr.end_date} ({lr.num_days}
                           {'·'}days)

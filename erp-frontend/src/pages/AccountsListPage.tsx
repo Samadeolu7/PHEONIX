@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { EntityLink } from '../components/entities';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
 
@@ -463,7 +464,9 @@ const AccountsListPage: React.FC = () => {
                         {account.code}
                       </td>
                       <td style={{ padding: '12px 16px', fontSize: '14px', color: '#111827' }}>
-                        <div style={{ fontWeight: 500 }}>{account.name}</div>
+                        <div style={{ fontWeight: 500 }}>
+                          <EntityLink type="glAccount" id={account.id} label={account.name} />
+                        </div>
                         {account.parent_name && (
                           <div style={{ fontSize: '12px', color: '#6b7280', marginTop: '2px' }}>
                             Parent: {account.parent_name}

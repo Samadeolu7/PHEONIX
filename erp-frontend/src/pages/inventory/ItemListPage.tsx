@@ -14,6 +14,7 @@ import {
   Download,
   Upload,
 } from 'lucide-react';
+import { EntityLink } from '../../components/entities';
 import { useInventoryItems, useDeleteInventoryItem } from '../../hooks/useInventory';
 import { useToast } from '../../hooks/useToast';
 import { InventoryItem } from '../../services/inventoryService';
@@ -286,7 +287,7 @@ const ItemListPage: React.FC = () => {
                             </div>
                           </div>
                           <div className="ml-4">
-                            <div className="text-sm font-medium text-gray-900">{item.name}</div>
+                            <div className="text-sm font-medium text-gray-900"><EntityLink type="inventoryItem" id={item.id} label={item.name} /></div>
                             <div className="text-sm text-gray-500">SKU: {item.sku}</div>
                           </div>
                         </div>

@@ -15,6 +15,7 @@
  *
  * Do not hand-edit path ordering; regenerate from App.tsx if routes change.
  */
+import { matchPath } from 'react-router-dom';
 import { PAGE_REGISTRY_MAP } from './permissionRegistry';
 
 export interface RouteMapping {
@@ -32,6 +33,7 @@ export const ROUTE_TO_PAGE: Record<string, RouteMapping> = {
   '/savings/online-withdrawals': { module: 'savings', page: 'savings-withdrawals', action: 'view' },
   '/accounting/journal-vouchers': { module: 'accounts', page: 'chart-of-accounts', action: 'view' },
   '/accounting/journal-vouchers/:id': { module: 'accounts', page: 'chart-of-accounts', action: 'view' },
+  '/transactions/:id': { module: 'accounts', page: 'chart-of-accounts', action: 'view' },
   '/accounting/journal-vouchers/create': { module: 'accounts', page: 'chart-of-accounts', action: 'create' },
   '/accounting/periods': { module: 'accounts', page: 'chart-of-accounts', action: 'view' },
   '/accounting/interbranch-transfers': { module: 'interbranch', page: 'transfers', action: 'view' },
@@ -77,6 +79,7 @@ export const ROUTE_TO_PAGE: Record<string, RouteMapping> = {
   '/admin/transaction-reversal': { module: 'common', page: 'business-day', action: 'edit' },
   '/admin/user-overrides': { module: 'permissions', page: 'user-permission-overrides', action: 'edit' },
   '/admin/users': { module: 'users', page: 'staff-users', action: 'view' },
+  '/admin/users/:id': { module: 'users', page: 'staff-users', action: 'view' },
   '/admin/workflows': { module: 'automations', page: 'workflow-templates', action: 'view' },
   '/admin/workflows/:workflowId': { module: 'automations', page: 'workflow-templates', action: 'edit' },
   '/admin/workflows/new': { module: 'automations', page: 'workflow-templates', action: 'create' },
@@ -333,6 +336,7 @@ export const ROUTE_TO_PAGE: Record<string, RouteMapping> = {
   '/loans/disbursements/:loanId': { module: 'loans', page: 'loan-disbursements', action: 'create' },
   '/loans/products': { module: 'loans', page: 'loan-products', action: 'view' },
   '/loans/products/create': { module: 'loans', page: 'loan-products', action: 'create' },
+  '/loans/products/:id': { module: 'loans', page: 'loan-products', action: 'view' },
   '/loans/products/:id/config': { module: 'loans', page: 'loan-products', action: 'edit' },
   '/loans/repayment-approvals': { module: 'loans', page: 'loan-repayment-approvals', action: 'approve' },
   '/loans/verification': { module: 'loans', page: 'loan-verification', action: 'view' },
@@ -436,6 +440,7 @@ export const ROUTE_TO_PAGE: Record<string, RouteMapping> = {
   '/savings/group-combined-receipt': { module: 'savings', page: 'combined-receipt', action: 'view' },
   '/savings/policy': { module: 'savings', page: 'compulsory-savings-policies', action: 'view' },
   '/savings/products': { module: 'products', page: 'products', action: 'view' },
+  '/savings/products/:id': { module: 'products', page: 'products', action: 'view' },
   '/savings/products/:id/config': { module: 'products', page: 'products', action: 'edit' },
   '/savings/withdrawals': { module: 'savings', page: 'savings-withdrawals', action: 'edit' },
   '/savings/smart-savings': { module: 'savings', page: 'savings-accounts', action: 'edit' },
@@ -517,4 +522,25 @@ export function resolveThreadRecordUrl(params: {
   if (listPattern) return listPattern;
 
   return fallbackUrl ?? null;
+}
+
+// Literal patterns first so a static route ('/loans/accounts/new') is never
+// shadowed by a parameterised one ('/loans/accounts/:id').
+let sortedPatterns: string[] | null = null;
+
+/**
+ * The module:page mapping for a concrete path (e.g. '/clients/42'), or null
+ * when no route in ROUTE_TO_PAGE matches it. Used by EntityLink to decide
+ * whether the current user may open the page a link points at.
+ */
+export function matchRoutePage(pathname: string): RouteMapping | null {
+  if (!sortedPatterns) {
+    sortedPatterns = Object.keys(ROUTE_TO_PAGE).sort(
+      (a, b) => Number(a.includes(':')) - Number(b.includes(':'))
+    );
+  }
+  for (const pattern of sortedPatterns) {
+    if (matchPath({ path: pattern, end: true }, pathname)) return ROUTE_TO_PAGE[pattern];
+  }
+  return null;
 }

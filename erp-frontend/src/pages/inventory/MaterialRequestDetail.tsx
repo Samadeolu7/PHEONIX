@@ -15,6 +15,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { EntityLink } from '../../components/entities';
 import { useToast } from '../../hooks/useToast';
 import { useApprovalGuard } from '../../hooks/useApprovalGuard';
 import {
@@ -414,7 +415,7 @@ const MaterialRequestDetail: React.FC = () => {
                   className="flex justify-between items-center border-b pb-3 last:border-b-0"
                 >
                   <div className="flex-1">
-                    <div className="font-medium text-gray-900">{item.item_name}</div>
+                    <div className="font-medium text-gray-900"><EntityLink type="inventoryItem" id={item.item} label={item.item_name} /></div>
                     <div className="text-sm text-gray-500">SKU: {item.item_sku}</div>
                     {item.notes && <div className="text-xs text-gray-400 mt-0.5">{item.notes}</div>}
                   </div>
@@ -503,7 +504,7 @@ const MaterialRequestDetail: React.FC = () => {
             <div className="space-y-3">
               <div>
                 <p className="text-sm text-gray-600">Client</p>
-                <p className="font-medium text-gray-900">{request.client_name}</p>
+                <p className="font-medium text-gray-900"><EntityLink type="client" id={request.client} label={request.client_name} /></p>
               </div>
             </div>
           </div>
@@ -539,7 +540,7 @@ const MaterialRequestDetail: React.FC = () => {
                 <div className="ml-3">
                   <p className="text-sm font-medium text-gray-900">Created</p>
                   <p className="text-sm text-gray-600">{formatDate(request.created_at)}</p>
-                  <p className="text-xs text-gray-500">By {request.requested_by_name}</p>
+                  <p className="text-xs text-gray-500">By <EntityLink type="user" id={request.requested_by} label={request.requested_by_name} /></p>
                 </div>
               </div>
 

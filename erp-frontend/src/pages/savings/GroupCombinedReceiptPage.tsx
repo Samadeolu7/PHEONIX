@@ -24,6 +24,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { ClientLink, LoanLink } from '../../components/entities';
 import { clientService, ClientGroup, Client } from '../../services/clientService';
 import { loanService, LoanAccountList, LoanRepaymentSchedule } from '../../services/loanService';
 import type { SavingsAccount } from '../../services/savingsService';
@@ -564,9 +565,13 @@ export default function GroupCombinedReceiptPage() {
                         }
                       >
                         <td className="px-4 py-2.5">
-                          <span className="font-medium text-gray-900">{row.client.full_name}</span>
+                          <span className="font-medium text-gray-900">
+                            <ClientLink id={row.client.id} name={row.client.full_name} />
+                          </span>
                           {row.loan ? (
-                            <span className="block font-mono text-xs text-gray-400">{row.loan.loan_number}</span>
+                            <span className="block font-mono text-xs text-gray-400">
+                              <LoanLink id={row.loan.id} number={row.loan.loan_number} branchId={row.loan.branch} />
+                            </span>
                           ) : (
                             <span className="block text-xs text-gray-400">No active loan</span>
                           )}

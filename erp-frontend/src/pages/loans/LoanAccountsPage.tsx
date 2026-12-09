@@ -21,9 +21,9 @@ import {
 } from 'lucide-react';
 import { LoanAccountList, loanService, BulkScheduleRepairSummary } from '../../services/loanService';
 import { useLoanAccounts } from '../../hooks/useLoans';
-import { ClientAvatar } from '../../components/ui/ClientAvatar';
 import { usePermission } from '../../hooks/usePermissions';
 import { PendingApprovalsLiquidityBanner } from '../../components/treasury/PendingApprovalsLiquidityBanner';
+import { ClientLink, LoanLink } from '../../components/entities';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -444,12 +444,11 @@ export default function LoanAccountsPage() {
                   onClick={() => navigate(`/loans/accounts/${loan.id}`)}
                 >
                   <td className="px-4 py-3 font-mono text-xs font-medium text-gray-900">
-                    {loan.loan_number}
+                    <LoanLink id={loan.id} number={loan.loan_number} branchId={loan.branch} />
                   </td>
                   <td className="px-4 py-3 text-gray-700">
                     <span className="flex items-center gap-2">
-                      <ClientAvatar image={loan.client_image} name={loan.client_name} size="xs" />
-                      {loan.client_name}
+                      <ClientLink id={loan.client} name={loan.client_name} image={loan.client_image} branchId={loan.branch} />
                     </span>
                   </td>
                   <td className="px-4 py-3 text-gray-600">{loan.product_name}</td>

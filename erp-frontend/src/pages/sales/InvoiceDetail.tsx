@@ -1,4 +1,5 @@
 // src/pages/sales/InvoiceDetail.tsx
+import { ClientLink } from '../../components/entities';
 import React, { useState, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { invoiceService } from '../../services/invoiceService';
@@ -509,7 +510,7 @@ const InvoiceDetail: React.FC = () => {
                 </div>
                 <div className="flex justify-between">
                   <dt className="text-sm text-gray-500">Client:</dt>
-                  <dd className="text-sm font-medium text-gray-900">{invoice.client_name}</dd>
+                  <dd className="text-sm font-medium text-gray-900"><ClientLink id={invoice.client} name={invoice.client_name} branchId={invoice.branch_id} /></dd>
                 </div>
                 <div className="flex justify-between">
                   <dt className="text-sm text-gray-500">Status:</dt>

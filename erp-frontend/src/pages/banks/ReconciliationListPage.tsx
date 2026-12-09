@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { EntityLink } from '../../components/entities';
 import {
   Plus,
   FileSearch,
@@ -233,7 +234,11 @@ const ReconciliationListPage: React.FC = () => {
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="text-sm text-gray-900">
-                      {recon.bank_account_info?.account_name || '—'}
+                      <EntityLink
+                        type="bankAccount"
+                        id={recon.bank_account}
+                        label={recon.bank_account_info?.account_name || '—'}
+                      />
                     </div>
                     <div className="text-sm text-gray-500">
                       {recon.bank_account_info?.account_number}
@@ -241,7 +246,7 @@ const ReconciliationListPage: React.FC = () => {
                   </td>
                   {branches.length > 1 && (
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                      {recon.branch_name || '—'}
+                      <EntityLink type="branch" id={recon.branch} label={recon.branch_name || '—'} />
                     </td>
                   )}
                   <td className="px-6 py-4 whitespace-nowrap text-center">

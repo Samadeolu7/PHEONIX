@@ -1,6 +1,7 @@
 // src/pages/sales/InvoicesList.tsx
 import React, { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { EntityLink, ClientLink } from '../../components/entities';
 import { invoiceService, InvoiceFilters } from '../../services/invoiceService';
 import { useInvoices } from '../../hooks/useInvoices';
 import { useToast } from '../../hooks/useToast';
@@ -438,7 +439,7 @@ const InvoicesList: React.FC = () => {
                       <tr key={invoice.id} className="hover:bg-gray-50">
                         <td className="px-6 py-4 whitespace-nowrap">
                           <div className="text-sm font-medium text-gray-900">
-                            {invoice.invoice_number}
+                            <EntityLink type="invoice" id={invoice.id} label={invoice.invoice_number} branchId={invoice.branch_id} />
                           </div>
                           <div className="text-sm text-gray-500">
                             {invoice.description.substring(0, 30)}...
@@ -446,7 +447,7 @@ const InvoicesList: React.FC = () => {
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap">
                           <div className="text-sm font-medium text-gray-900">
-                            {invoice.client_name}
+                            <ClientLink id={invoice.client} name={invoice.client_name} branchId={invoice.branch_id} />
                           </div>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap">

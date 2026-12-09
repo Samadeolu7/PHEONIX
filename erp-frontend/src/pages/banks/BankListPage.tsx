@@ -3,6 +3,7 @@ import { Plus, Edit, Trash2, Building2, Search, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useBanks, useDeleteBank, useCreateBank } from '../../hooks/useBanks';
 import { useDebounce } from '../../hooks/useDebounce';
+import { EntityLink } from '../../components/entities';
 
 const BankListPage: React.FC = () => {
   const navigate = useNavigate();
@@ -112,7 +113,9 @@ const BankListPage: React.FC = () => {
                       <Building2 className="w-6 h-6 text-blue-600" />
                     </div>
                     <div>
-                      <h3 className="text-lg font-semibold text-gray-900">{bank.bank_name}</h3>
+                      <h3 className="text-lg font-semibold text-gray-900">
+                        <EntityLink type="bank" id={bank.id} label={bank.bank_name} />
+                      </h3>
                       {bank.branch_name && (
                         <p className="text-sm text-gray-500">{bank.branch_name}</p>
                       )}

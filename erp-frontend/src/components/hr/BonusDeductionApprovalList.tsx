@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useBonusDeductionRequests } from '../../hooks/useBonusDeductionRequests';
 import { BonusDeductionRequest, BonusDeductionRequestStatus } from '../../types/hr';
+import { StaffLink } from '../entities';
 
 interface BonusDeductionApprovalListProps {
   requests: BonusDeductionRequest[];
@@ -202,7 +203,7 @@ export const BonusDeductionApprovalList: React.FC<BonusDeductionApprovalListProp
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3 ml-11 mb-3">
                     <div className="flex items-center gap-2 text-sm text-gray-600">
                       <User className="h-4 w-4" />
-                      <span>{request.staff_name}</span>
+                      <span><StaffLink id={request.staff} name={request.staff_name} /></span>
                     </div>
                     <div className="flex items-center gap-2 text-sm text-gray-600">
                       <Calendar className="h-4 w-4" />

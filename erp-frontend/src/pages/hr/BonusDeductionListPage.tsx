@@ -36,6 +36,7 @@ import {
   useRejectPayComponentRemoval,
 } from '../../hooks/useSalaryComponents';
 import { Breadcrumb } from '../../components/ui/Breadcrumb';
+import { EntityLink, StaffLink } from '../../components/entities';
 
 const BonusDeductionListPage: React.FC = () => {
   const navigate = useNavigate();
@@ -603,7 +604,7 @@ const BonusDeductionListPage: React.FC = () => {
                               <div className="flex items-center">
                                 <User className="h-4 w-4 text-gray-400 mr-2" />
                                 <div className="text-sm font-medium text-gray-900">
-                                  {request.staff_name}
+                                  <StaffLink id={request.staff} name={request.staff_name} />
                                 </div>
                               </div>
                             </td>
@@ -655,7 +656,7 @@ const BonusDeductionListPage: React.FC = () => {
                                 {new Date(request.requested_date).toLocaleDateString()}
                               </div>
                               <div className="text-xs text-gray-500">
-                                by {request.requested_by_name}
+                                by <EntityLink type="user" id={request.requested_by} label={request.requested_by_name} />
                               </div>
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap">
@@ -741,7 +742,9 @@ const BonusDeductionListPage: React.FC = () => {
                         <div className="space-y-2 mb-3">
                           <div className="flex items-center text-sm">
                             <User className="h-4 w-4 text-gray-400 mr-2 flex-shrink-0" />
-                            <span className="text-gray-900 font-medium">{request.staff_name}</span>
+                            <span className="text-gray-900 font-medium">
+                              <StaffLink id={request.staff} name={request.staff_name} />
+                            </span>
                           </div>
 
                           <div className="flex items-center text-sm">
@@ -768,7 +771,7 @@ const BonusDeductionListPage: React.FC = () => {
                             <Clock className="h-4 w-4 text-gray-400 mr-2 flex-shrink-0" />
                             <span className="text-gray-600">
                               {new Date(request.requested_date).toLocaleDateString()} by{' '}
-                              {request.requested_by_name}
+                              <EntityLink type="user" id={request.requested_by} label={request.requested_by_name} />
                             </span>
                           </div>
                         </div>

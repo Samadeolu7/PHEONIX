@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { EntityLink } from '../components/entities';
 import {
   Plus,
   Edit,
@@ -227,7 +228,7 @@ const IncomeCategoryListPage: React.FC = () => {
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="text-sm text-gray-900">
-                          Account ID: {category.income_account}
+                          Account: <EntityLink type="glAccount" id={category.income_account} label={`#${category.income_account}`} />
                         </div>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">

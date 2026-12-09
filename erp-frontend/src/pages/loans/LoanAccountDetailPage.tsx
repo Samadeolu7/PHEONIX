@@ -79,6 +79,7 @@ import {
   useRequestRepaymentReversal,
   useLoanRepaymentAllocations,
 } from '../../hooks/useLoans';
+import { ClientLink } from '../../components/entities';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -1897,7 +1898,7 @@ export default function LoanAccountDetailPage() {
                   </span>
                 )}
               </div>
-              <p className="text-sm text-gray-500">{loan.client_name} — {loan.product_name}</p>
+              <p className="text-sm text-gray-500"><ClientLink id={loan.client} name={loan.client_name} branchId={loan.branch} /> — {loan.product_name}</p>
             </div>
           </div>
 
@@ -2221,7 +2222,7 @@ export default function LoanAccountDetailPage() {
                 <ClientAvatar image={loan.client_image} name={loan.client_name} size="lg" />
                 <div>
                   <p className="text-gray-500">Name</p>
-                  <p className="font-semibold text-gray-900">{loan.client_name}</p>
+                  <p className="font-semibold text-gray-900"><ClientLink id={loan.client} name={loan.client_name} branchId={loan.branch} /></p>
                 </div>
               </div>
               <div>

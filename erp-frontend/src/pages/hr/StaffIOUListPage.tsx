@@ -19,6 +19,7 @@ import { accountService } from '../../services/accountService';
 import { Account } from '../../types/accounts';
 import { StaffIOU, StaffIOUStatus, getIOUStatusColor } from '../../types/hr';
 import { Breadcrumb } from '../../components/ui/Breadcrumb';
+import { EntityLink, StaffLink } from '../../components/entities';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────────────────
 
@@ -465,12 +466,16 @@ const StaffIOUListPage: React.FC = () => {
             <tbody className="divide-y divide-gray-100">
               {filtered.map(iou => (
                 <tr key={iou.id} className="hover:bg-gray-50 transition-colors">
-                  <td className="px-4 py-3 font-mono text-xs text-gray-600">{iou.reference_number}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-gray-600">
+                    <EntityLink type="staffIou" id={iou.id} label={iou.reference_number} />
+                  </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
                       <User className="w-4 h-4 text-gray-400" />
                       <div>
-                        <div className="font-medium text-gray-900">{iou.staff_name}</div>
+                        <div className="font-medium text-gray-900">
+                          <StaffLink id={iou.staff} name={iou.staff_name} branchId={iou.branch} />
+                        </div>
                         <div className="text-xs text-gray-400">{iou.staff_id_code}</div>
                       </div>
                     </div>

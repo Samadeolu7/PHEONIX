@@ -30,6 +30,7 @@ export interface AllocationRedemption {
   redemption_number: string;
   allocation: number;
   allocation_number: string;
+  client?: number;
   client_name: string;
   redemption_date?: string; // Date
   redemption_time: string; // Date-time
@@ -170,6 +171,7 @@ export interface SalesOrderListItem {
   id: number;
   so_number: string;
   order_number?: string; // alias
+  client?: number | null;
   client_name: string;
   order_date: string;
   expected_delivery_date?: string | null;

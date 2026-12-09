@@ -22,6 +22,7 @@ import {
   useRejectStockAdjustment,
   useExecuteStockAdjustment,
 } from '../../hooks/useInventory';
+import { EntityLink } from '../../components/entities';
 import { useToast } from '../../hooks/useToast';
 import { useApprovalGuard } from '../../hooks/useApprovalGuard';
 
@@ -249,7 +250,7 @@ export default function StockAdjustmentDetailPage() {
             {adjustment.approved_by_name && (
               <div className="text-sm text-gray-600">
                 <p>
-                  <strong>Approved by:</strong> {adjustment.approved_by_name}
+                  <strong>Approved by:</strong> <EntityLink type="user" id={adjustment.approved_by} label={adjustment.approved_by_name} />
                 </p>
                 {adjustment.approved_at && (
                   <p>
@@ -271,7 +272,7 @@ export default function StockAdjustmentDetailPage() {
                   <Package className="w-5 h-5 text-gray-400 mt-0.5" />
                   <div>
                     <p className="text-sm font-medium text-gray-500">Item</p>
-                    <p className="text-gray-900">{adjustment.item_name}</p>
+                    <p className="text-gray-900"><EntityLink type="inventoryItem" id={adjustment.item} label={adjustment.item_name} /></p>
                     <p className="text-sm text-gray-500">SKU: {adjustment.item_sku}</p>
                   </div>
                 </div>
@@ -375,7 +376,7 @@ export default function StockAdjustmentDetailPage() {
                 <User className="w-5 h-5 text-gray-400 mt-0.5" />
                 <div>
                   <p className="text-sm font-medium text-gray-500">Requested By</p>
-                  <p className="text-gray-900">{adjustment.requested_by_name}</p>
+                  <p className="text-gray-900"><EntityLink type="user" id={adjustment.requested_by} label={adjustment.requested_by_name} /></p>
                   <p className="text-sm text-gray-500">ID: {adjustment.requested_by}</p>
                 </div>
               </div>

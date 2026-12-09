@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { ClientLink, SavingsAccountLink } from '../../components/entities';
 import { PiggyBank, Plus, Search } from 'lucide-react';
 import { Modal } from '../../components/ui/Modal';
 import { SmartSavingsControl } from '../../components/savings/SmartSavingsControl';
@@ -131,8 +131,11 @@ const SmartSavingsPage: React.FC = () => {
             {rows.map((r) => (
               <tr key={r.id} className="border-t align-top hover:bg-gray-50">
                 <td className="px-4 py-3">
-                  <Link to={`/savings/accounts/${r.id}`} className="font-medium text-blue-700 hover:underline">{r.client_name}</Link>
-                  <div className="text-xs text-gray-500">{r.account_number}{r.branch_name ? ` · ${r.branch_name}` : ''}</div>
+                  <ClientLink id={r.client} name={r.client_name} branchId={r.branch} className="font-medium text-blue-700" />
+                  <div className="text-xs text-gray-500">
+                    <SavingsAccountLink id={r.id} number={r.account_number} branchId={r.branch} />
+                    {r.branch_name ? ` · ${r.branch_name}` : ''}
+                  </div>
                 </td>
                 <td className="px-4 py-3 text-right whitespace-nowrap">{naira(r.balance)}</td>
                 <td className="px-4 py-3 whitespace-nowrap">

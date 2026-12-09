@@ -14,6 +14,7 @@ import {
   Download,
   Eye,
 } from 'lucide-react';
+import { EntityLink } from '../../components/entities';
 import { useStockMovements } from '../../hooks/useInventory';
 import { StockMovement } from '../../services/inventoryService';
 
@@ -297,7 +298,7 @@ const MovementsPage: React.FC = () => {
                           </div>
                           <div className="ml-3">
                             <div className="text-sm font-medium text-gray-900">
-                              {movement.item_name}
+                              {<EntityLink type="inventoryItem" id={movement.item} label={movement.item_name} />}
                             </div>
                             <div className="text-sm text-gray-500">SKU: {movement.item_sku}</div>
                           </div>

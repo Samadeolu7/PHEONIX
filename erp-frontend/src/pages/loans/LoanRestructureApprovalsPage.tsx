@@ -23,6 +23,7 @@ import {
   useApproveRestructureRequest,
   useRejectRestructureRequest,
 } from '../../hooks/useLoans';
+import { ClientLink, LoanLink } from '../../components/entities';
 
 function fmt(v: string | number | null | undefined): string {
   const n = parseFloat(String(v ?? '0'));
@@ -112,8 +113,8 @@ function RequestRow({ req, onApprove, onReject, isApproving }: RequestRowProps) 
         <div className="flex items-center gap-2">
           <ClientAvatar image={req.client_image} name={req.client_name} size="sm" />
           <div>
-            <p className="text-sm font-medium text-gray-900">{req.client_name}</p>
-            <p className="text-xs text-gray-500">{req.loan_number}</p>
+            <p className="text-sm font-medium text-gray-900"><ClientLink id={req.client} name={req.client_name} branchId={req.branch} /></p>
+            <p className="text-xs text-gray-500"><LoanLink id={req.loan} number={req.loan_number} branchId={req.branch} /></p>
           </div>
         </div>
       </td>

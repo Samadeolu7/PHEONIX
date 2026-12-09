@@ -18,6 +18,7 @@ import {
   Eye,
   PiggyBank,
 } from 'lucide-react';
+import { ClientLink, SavingsAccountLink } from '../../components/entities';
 import { useSavingsAccounts, useSavingsProducts } from '../../hooks/useSavings';
 import type { ContributionCycle, SavingsAccountStatus } from '../../services/savingsService';
 
@@ -259,9 +260,11 @@ export default function SavingsAccountsPage() {
                   onClick={() => navigate(`/savings/accounts/${acc.id}`)}
                 >
                   <td className="px-4 py-3 font-mono text-xs font-medium text-gray-900">
-                    {acc.account_number}
+                    <SavingsAccountLink id={acc.id} number={acc.account_number} branchId={acc.branch} />
                   </td>
-                  <td className="px-4 py-3 text-gray-700">{acc.client_name}</td>
+                  <td className="px-4 py-3 text-gray-700">
+                    <ClientLink id={acc.client} name={acc.client_name} branchId={acc.branch} />
+                  </td>
                   <td className="px-4 py-3 text-gray-600">
                     {acc.product_name}
                     {acc.smart_savings_active && (

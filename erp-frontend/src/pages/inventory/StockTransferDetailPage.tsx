@@ -17,6 +17,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
+import { EntityLink } from '../../components/entities';
 import { inventoryService } from '../../services/inventoryService';
 import { useAuth } from '../../contexts/AuthContext';
 
@@ -307,7 +308,7 @@ const StockTransferDetailPage: React.FC = () => {
           <div className="flex items-start gap-3">
             <Package className="w-5 h-5 text-gray-400 mt-0.5" />
             <div>
-              <p className="font-medium text-gray-900">{transfer.item_name}</p>
+              <p className="font-medium text-gray-900"><EntityLink type="inventoryItem" id={transfer.item} label={transfer.item_name} /></p>
               <p className="text-sm text-gray-500">SKU: {transfer.item_sku}</p>
             </div>
           </div>
@@ -342,7 +343,7 @@ const StockTransferDetailPage: React.FC = () => {
               <p className="text-xs text-gray-500">From</p>
               <p className="font-medium text-gray-900">{transfer.from_location_name}</p>
               {transfer.from_branch_name && (
-                <p className="text-xs text-gray-400">{transfer.from_branch_name}</p>
+                <p className="text-xs text-gray-400"><EntityLink type="branch" id={transfer.from_branch} label={transfer.from_branch_name} /></p>
               )}
             </div>
             <ArrowLeftRight className="w-5 h-5 text-gray-400 flex-shrink-0" />
@@ -351,7 +352,7 @@ const StockTransferDetailPage: React.FC = () => {
               <p className="text-xs text-gray-500">To</p>
               <p className="font-medium text-gray-900">{transfer.to_location_name}</p>
               {transfer.to_branch_name && (
-                <p className="text-xs text-gray-400">{transfer.to_branch_name}</p>
+                <p className="text-xs text-gray-400"><EntityLink type="branch" id={transfer.to_branch} label={transfer.to_branch_name} /></p>
               )}
             </div>
           </div>
@@ -391,7 +392,7 @@ const StockTransferDetailPage: React.FC = () => {
             <User className="w-4 h-4 text-gray-400 mt-0.5" />
             <div>
               <p className="text-xs text-gray-500">Requested By</p>
-              <p className="text-sm font-medium">{transfer.requested_by_name}</p>
+              <p className="text-sm font-medium"><EntityLink type="user" id={transfer.requested_by} label={transfer.requested_by_name} /></p>
             </div>
           </div>
           <div className="flex items-start gap-2">
@@ -408,7 +409,7 @@ const StockTransferDetailPage: React.FC = () => {
                 <p className="text-xs text-gray-500">
                   {transfer.status === 'rejected' ? 'Rejected By' : 'Approved By'}
                 </p>
-                <p className="text-sm font-medium">{transfer.approved_by_name}</p>
+                <p className="text-sm font-medium"><EntityLink type="user" id={transfer.approved_by} label={transfer.approved_by_name} /></p>
                 <p className="text-xs text-gray-400">{formatDate(transfer.approved_at)}</p>
               </div>
             </div>
@@ -418,7 +419,7 @@ const StockTransferDetailPage: React.FC = () => {
               <Truck className="w-4 h-4 text-gray-400 mt-0.5" />
               <div>
                 <p className="text-xs text-gray-500">Dispatched By</p>
-                <p className="text-sm font-medium">{transfer.dispatched_by_name}</p>
+                <p className="text-sm font-medium"><EntityLink type="user" id={transfer.dispatched_by} label={transfer.dispatched_by_name} /></p>
                 <p className="text-xs text-gray-400">{formatDate(transfer.dispatched_at)}</p>
               </div>
             </div>
@@ -428,7 +429,7 @@ const StockTransferDetailPage: React.FC = () => {
               <CheckCircle className="w-4 h-4 text-gray-400 mt-0.5" />
               <div>
                 <p className="text-xs text-gray-500">Acknowledged By</p>
-                <p className="text-sm font-medium">{transfer.acknowledged_by_name}</p>
+                <p className="text-sm font-medium"><EntityLink type="user" id={transfer.acknowledged_by} label={transfer.acknowledged_by_name} /></p>
                 <p className="text-xs text-gray-400">{formatDate(transfer.acknowledged_at)}</p>
               </div>
             </div>
@@ -438,7 +439,7 @@ const StockTransferDetailPage: React.FC = () => {
               <AlertTriangle className="w-4 h-4 text-gray-400 mt-0.5" />
               <div>
                 <p className="text-xs text-gray-500">Disputed By</p>
-                <p className="text-sm font-medium">{transfer.disputed_by_name}</p>
+                <p className="text-sm font-medium"><EntityLink type="user" id={transfer.disputed_by} label={transfer.disputed_by_name} /></p>
                 <p className="text-xs text-gray-400">{formatDate(transfer.disputed_at)}</p>
               </div>
             </div>

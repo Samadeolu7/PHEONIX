@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { EntityLink, ClientLink } from '../../components/entities';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -382,7 +383,7 @@ const AutoApplyDiscountPage: React.FC = () => {
                 {results.map(result => (
                   <tr key={result.client_id} className="hover:bg-gray-50">
                     <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="text-sm font-medium text-gray-900">{result.client_name}</div>
+                      <div className="text-sm font-medium text-gray-900"><ClientLink id={result.client_id} name={result.client_name} /></div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       {result.success ? (
@@ -505,11 +506,11 @@ const AutoApplyDiscountPage: React.FC = () => {
                     </span>
                   </div>
                   <p className="text-xs text-gray-600 mb-1">
-                    {application.program_detail?.name || `Program #${application.program}`}
+                    <EntityLink type="discountProgram" id={application.program} label={application.program_detail?.name || `Program #${application.program}`} />
                   </p>
                   <div className="flex items-center justify-between text-xs text-gray-500">
                     <span>
-                      {application.client_detail?.name || `Client #${application.client}`}
+                      <ClientLink id={application.client} name={application.client_detail?.name || `Client #${application.client}`} />
                     </span>
                     <span className="font-medium text-green-600">
                       {formatCurrency(application.actual_discount_value)}

@@ -1,4 +1,5 @@
 ﻿import React, { useState, useEffect } from 'react';
+import { EntityLink, ClientLink } from '../components/entities';
 import { useNavigate } from 'react-router-dom';
 import {
   GraduationCap,
@@ -346,11 +347,11 @@ const EntitlementsList: React.FC = () => {
                       <div className="flex items-center">
                         <Users className="h-4 w-4 text-gray-400 mr-2" />
                         <div className="text-sm font-medium text-gray-900">
-                          {entitlement.client_name}
+                          <ClientLink id={entitlement.client} name={entitlement.client_name} />
                         </div>
                       </div>
                       <div className="text-sm text-gray-500 mt-1">
-                        {entitlement.fee_structure_name}
+                        <EntityLink type="feeStructure" id={entitlement.fee_structure} label={entitlement.fee_structure_name} />
                       </div>
                       <div className="text-xs text-gray-400 mt-1">ID: {entitlement.id}</div>
                     </div>

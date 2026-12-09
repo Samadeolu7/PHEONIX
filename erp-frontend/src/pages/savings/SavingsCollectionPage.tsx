@@ -18,6 +18,7 @@ import {
   RefreshCw,
   X,
 } from 'lucide-react';
+import { ClientLink, SavingsAccountLink } from '../../components/entities';
 import { useAuth } from '../../contexts/AuthContext';
 import {
   useSavingsCollections,
@@ -386,8 +387,12 @@ export default function SavingsCollectionPage() {
             <tbody className="divide-y divide-gray-100">
               {items.map((item) => (
                 <tr key={item.id} className="hover:bg-gray-50">
-                  <td className="px-4 py-3 font-medium text-gray-900">{item.client_name}</td>
-                  <td className="px-4 py-3 font-mono text-gray-600">{item.account_number}</td>
+                  <td className="px-4 py-3 font-medium text-gray-900">
+                    <ClientLink id={item.client} name={item.client_name} />
+                  </td>
+                  <td className="px-4 py-3 font-mono text-gray-600">
+                    <SavingsAccountLink id={item.savings_account} number={item.account_number} />
+                  </td>
                   <td className="px-4 py-3">
                     {item.contribution_cycle ? (
                       <span

@@ -31,6 +31,7 @@ import {
   useCancelPurchaseOrder,
   useDeletePurchaseOrder,
 } from '../../hooks/useProcurement';
+import { EntityLink } from '../../components/entities';
 import { useToast } from '../../hooks/useToast';
 import { useApprovalGuard } from '../../hooks/useApprovalGuard';
 import { PurchaseOrder } from '../../services/procurementService';
@@ -654,7 +655,11 @@ const PurchaseOrderDetailPage: React.FC = () => {
                       color: '#1f2937',
                     }}
                   >
-                    {purchaseOrder.supplier_name}
+                    <EntityLink
+                      type="supplier"
+                      id={purchaseOrder.supplier}
+                      label={purchaseOrder.supplier_name}
+                    />
                   </p>
                   <p style={{ margin: '0 0 4px 0', color: '#6b7280', fontSize: '14px' }}>
                     <strong>Payment Terms:</strong>{' '}
@@ -863,7 +868,11 @@ const PurchaseOrderDetailPage: React.FC = () => {
                                 color: '#1f2937',
                               }}
                             >
-                              {item.item.name}
+                              <EntityLink
+                                type="inventoryItem"
+                                id={item.item_id ?? item.item?.id}
+                                label={item.item.name}
+                              />
                             </p>
                             <p style={{ margin: 0, fontSize: '12px', color: '#6b7280' }}>
                               SKU: {item.item.sku}
