@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { EntityLink } from '../entities';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -495,7 +496,7 @@ export const DataConsistencyChecker: React.FC = () => {
                         </span>
                         {issue.invoice_number && (
                           <span className="text-sm font-medium text-gray-900">
-                            {issue.invoice_number}
+                            <EntityLink type="invoice" id={issue.invoice_id} label={issue.invoice_number} />
                           </span>
                         )}
                       </div>
