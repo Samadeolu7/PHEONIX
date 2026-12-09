@@ -14,6 +14,7 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { EntityLink } from '../components/entities';
 import { useToast } from '../hooks/useToast';
 import {
   serviceItemService,
@@ -495,7 +496,9 @@ const ServiceItemListPage: React.FC = () => {
                   <tr key={item.id} className="hover:bg-gray-50 transition">
                     <td className="px-6 py-4">
                       <div>
-                        <div className="text-sm font-medium text-gray-900">{item.name}</div>
+                        <div className="text-sm font-medium text-gray-900">
+                          <EntityLink type="serviceItem" id={item.id} label={item.name} />
+                        </div>
                         {item.description && (
                           <div className="text-sm text-gray-500 truncate max-w-xs">
                             {item.description}

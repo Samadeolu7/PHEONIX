@@ -216,7 +216,9 @@ const IncomeCategoryListPage: React.FC = () => {
                     <tr key={category.id} className="hover:bg-gray-50">
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div>
-                          <div className="text-sm font-medium text-gray-900">{category.name}</div>
+                          <div className="text-sm font-medium text-gray-900">
+                            <EntityLink type="incomeCategory" id={category.id} label={category.name} />
+                          </div>
                           <div className="text-sm text-gray-500">Code: {category.code}</div>
                           {category.description && (
                             <div className="text-xs text-gray-400 mt-1">
