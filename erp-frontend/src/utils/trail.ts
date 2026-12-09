@@ -56,7 +56,7 @@ export const DEFAULT_GAP_MINUTES = 10;
 const DEFAULT_SUBDIVISIONS = 8;
 
 /** "09:42" (or "09:42:17") -> minutes since midnight; null if malformed. */
-function parseMinutes(hhmm: string): number | null {
+export function parseMinutes(hhmm: string): number | null {
   const match = /^(\d{1,2}):(\d{2})/.exec(hhmm ?? '');
   if (!match) return null;
   const hours = Number(match[1]);
@@ -118,7 +118,7 @@ export function buildTrailSegments(
  * Straight lines are returned for runs too short to curve.
  */
 export function smoothPoints(
-  points: TrailPoint[],
+  points: { lat: number; lng: number }[],
   subdivisions: number = DEFAULT_SUBDIVISIONS
 ): [number, number][] {
   const raw = points.map(p => [p.lat, p.lng] as [number, number]);
@@ -159,60 +159,6 @@ export function smoothPoints(
   return path;
 }
 
-/**
- * Choose the polylines to draw for one segment.
- *
- * A street route (from the routing service) wins only when it covers this
- * entire segment; otherwise the fitted curve is used, or the
- * raw readings joined with straight lines when curve fitting is switched off.
- * The readings themselves are always drawn separately as dots, so this only
- * decides the line shape.
- */
-export function segmentPolylines(
-  segment: TrailSegment,
-  options: { smooth: boolean; roads?: RoadRun[] | null }
-): [number, number][][] {
-  // Inside the attendance radius, small phone position changes mostly show
-  // GPS drift. Keep the readings visible, but don't draw a false journey.
-  if (isStationarySegment(segment)) return [];
-  const routed = segmentRoadPaths(segment, options.roads);
-  if (routed.length > 0) return routed;
-  if (options.smooth) return [segment.path];
-  return [segment.points.map(point => [point.lat, point.lng] as [number, number])];
-}
-
-/** A segment whose every reading was within the branch's office radius. */
-export function isStationarySegment(segment: TrailSegment): boolean {
-  return segment.points.length > 0 && segment.points.every(point => point.inOffice === true);
-}
-
-/**
- * The street paths that cover one segment.
- *
- * The routing service skips runs that barely move and can drop a run it
- * cannot match, so it answers for the whole day rather than per segment. A
- * path belongs to a segment only when its time window covers the entire
- * segment. Partial paths fall back to the fitted curve so no trail section
- * silently disappears.
- */
-export function segmentRoadPaths(
-  segment: TrailSegment,
-  roads?: RoadRun[] | null
-): [number, number][][] {
-  if (!roads || roads.length === 0 || segment.points.length === 0) return [];
-  const from = segment.points[0].minutes;
-  const to = segment.points[segment.points.length - 1].minutes;
-  return roads
-    .filter(run => {
-      const start = parseMinutes(run.start);
-      const end = parseMinutes(run.end);
-      if (start == null || end == null) return false;
-      return start <= from && end >= to;
-    })
-    .map(run => run.points)
-    .filter(points => points.length >= 2);
-}
-
 /** One street path, and the readings' times it was routed between. */
 export interface RoadRun {
   /** Time of the first reading in the routed run, e.g. "09:42". */
@@ -234,18 +180,6 @@ export function catmullRom(p0: number, p1: number, p2: number, p3: number, t: nu
       (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
       (-p0 + 3 * p1 - 3 * p2 + p3) * t3)
   );
-}
-
-/** Total distance along all segments, in metres (for the page's summary). */
-export function trailDistanceMeters(segments: TrailSegment[]): number {
-  let total = 0;
-  for (const segment of segments) {
-    if (isStationarySegment(segment)) continue;
-    for (let i = 1; i < segment.path.length; i += 1) {
-      total += haversineMeters(segment.path[i - 1], segment.path[i]);
-    }
-  }
-  return total;
 }
 
 /** Great-circle distance between two [lat, lng] points, in metres. */

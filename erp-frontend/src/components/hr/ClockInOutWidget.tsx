@@ -257,7 +257,7 @@ const ClockInOutWidget: React.FC<ClockInOutWidgetProps> = ({
           <p className="mt-2 flex items-center justify-center gap-1 text-xs text-gray-500">
             <MapPin className="h-3 w-3" />
             {branch.has_location
-              ? `Must be within ${branch.attendance_radius_meters ?? 1500} m of ${branch.name}`
+              ? `Must be within ${branch.attendance_radius_meters ?? 50} m of ${branch.name}`
               : `${branch.name} has no office location set — location isn't checked`}
           </p>
         )}

@@ -5,24 +5,35 @@
  * created once and its layers are rebuilt when the day or filters change, so
  * panning/zooming is never reset by a React re-render.
  *
- * Each staff member's day is drawn as one or more trail segments (runs of
- * readings with no long silence between them). Where the routing service
- * could match a run to the street network it is drawn along the roads;
- * otherwise utils/trail.ts fits a curve through the readings. The branch
- * office point and its clock-in radius are drawn underneath.
+ * Each person's day is drawn from their timeline (utils/timeline.ts), like a
+ * phone's location history:
+ *   - places they stayed: a shaded circle with a numbered pin;
+ *   - journeys between places: a line with direction arrows, along the
+ *     streets where the routing service matched it, else a fitted curve;
+ *   - silences: a thin dashed grey line between the last and next position.
+ * The raw readings can be shown as small dots underneath (ignored readings
+ * hollow), and a playhead marker shows where everyone was at a chosen time.
  */
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import type { RoadRun, TrailSegment } from '../../utils/trail';
-import { isStationarySegment, segmentPolylines } from '../../utils/trail';
+import { smoothPoints, type RoadRun } from '../../utils/trail';
+import {
+  formatClock,
+  formatDistance,
+  formatDuration,
+  positionAt,
+  roadPathForMove,
+  type DayTimeline,
+  type LatLng,
+} from '../../utils/timeline';
 
-export interface MapTrail {
+export interface MapPerson {
   staffId: number;
   name: string;
-  /** Line/dot colour for this person. */
+  /** Line/pin colour for this person. */
   color: string;
-  segments: TrailSegment[];
+  timeline: DayTimeline;
 }
 
 export interface MapBranch {
@@ -35,30 +46,32 @@ export interface MapBranch {
 }
 
 export interface MapFocus {
-  /** What to zoom to: a person's trail, an office, a point, or everything. */
-  kind: 'staff' | 'branch' | 'point' | 'all';
+  /** What to zoom to: a person, an office, a point, an area, or everything. */
+  kind: 'staff' | 'branch' | 'point' | 'bounds' | 'all';
   /** Staff or branch id for 'staff' / 'branch'. */
   id?: number;
-  /** Used when a staff member has readings but no matching office record. */
-  coordinates?: [number, number];
+  /** A point for 'point', or the points to fit for 'bounds'. */
+  coordinates?: LatLng;
+  points?: LatLng[];
   /** Changes on every click so clicking the same target again re-centres. */
   nonce: number;
 }
 
 interface StaffLocationMapProps {
-  trails: MapTrail[];
+  people: MapPerson[];
   branches: MapBranch[];
   /** Staff ids currently ticked in the page's legend. */
   visibleStaff: Set<number>;
-  /**
-   * Use the fitted curve; otherwise join the readings with straight lines.
-   * Either way every actual reading is drawn as a dot.
-   */
+  /** Fit a curve through a journey's readings when no street path exists. */
   smooth: boolean;
   /** Street runs per staff id, from the routing service (best effort). */
   roads?: Map<number, RoadRun[]>;
-  /** When true, prefer a street path for any run the service could route. */
+  /** Prefer a street path for any journey the service could route. */
   followStreets: boolean;
+  /** Draw every raw reading as a small dot. */
+  showReadings: boolean;
+  /** Minutes since midnight to show everyone's position at, or null. */
+  playhead: number | null;
   /** Zoom to this target when it changes (clicking a person or branch). */
   focus?: MapFocus | null;
 }
@@ -72,14 +85,6 @@ const FALLBACK_CENTER: [number, number] = [9.082, 8.6753];
 // readings nearby are actually legible.
 const BRANCH_ZOOM_METERS = 500;
 
-function boundsForTrail(trail: MapTrail, padding = 0.25): L.LatLngBounds | null {
-  const points = trail.segments.flatMap(segment =>
-    segment.points.map(point => [point.lat, point.lng] as [number, number])
-  );
-  if (points.length === 0) return null;
-  return L.latLngBounds(points).pad(padding);
-}
-
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -89,29 +94,78 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function popupHtml(name: string, time: string, inOffice: boolean | null, accuracy: number | null) {
-  const where =
-    inOffice == null
-      ? 'Office distance unknown'
-      : inOffice
-        ? '<span style="color:#15803d">In office</span>'
-        : '<span style="color:#b45309">Away from office</span>';
-  const acc = accuracy == null ? '' : ` · ±${Math.round(accuracy)} m`;
-  return `<strong>${escapeHtml(name)}</strong><br/>${escapeHtml(time)} · ${where}${acc}`;
+function personPoints(person: MapPerson): LatLng[] {
+  return person.timeline.readings
+    .filter(reading => !reading.ignored)
+    .map(reading => [reading.lat, reading.lng] as LatLng);
+}
+
+/** Compass bearing from a to b in degrees (0 = north), for arrow icons. */
+function bearing(a: LatLng, b: LatLng): number {
+  const toRad = (value: number) => (value * Math.PI) / 180;
+  const y = Math.sin(toRad(b[1] - a[1])) * Math.cos(toRad(b[0]));
+  const x =
+    Math.cos(toRad(a[0])) * Math.sin(toRad(b[0])) -
+    Math.sin(toRad(a[0])) * Math.cos(toRad(b[0])) * Math.cos(toRad(b[1] - a[1]));
+  return (Math.atan2(y, x) * 180) / Math.PI;
+}
+
+/** Points (and their direction) at the given fractions of a line's length. */
+function pointsAlong(line: LatLng[], fractions: number[]): { at: LatLng; angle: number }[] {
+  const lengths = [0];
+  for (let i = 1; i < line.length; i += 1) {
+    lengths.push(lengths[i - 1] + L.latLng(line[i - 1]).distanceTo(L.latLng(line[i])));
+  }
+  const total = lengths[lengths.length - 1];
+  if (total <= 0) return [];
+  return fractions.map(fraction => {
+    const target = total * fraction;
+    let i = 1;
+    while (i < line.length - 1 && lengths[i] < target) i += 1;
+    const span = lengths[i] - lengths[i - 1] || 1;
+    const f = (target - lengths[i - 1]) / span;
+    const [lat0, lng0] = line[i - 1];
+    const [lat1, lng1] = line[i];
+    return {
+      at: [lat0 + (lat1 - lat0) * f, lng0 + (lng1 - lng0) * f] as LatLng,
+      angle: bearing(line[i - 1], line[i]),
+    };
+  });
+}
+
+function arrowIcon(color: string, angle: number): L.DivIcon {
+  return L.divIcon({
+    className: '',
+    iconSize: [14, 14],
+    iconAnchor: [7, 7],
+    html: `<svg width="14" height="14" viewBox="0 0 14 14" style="transform:rotate(${angle}deg)"><path d="M7 2 L12 11 L7 8.5 L2 11 Z" fill="${color}" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg>`,
+  });
+}
+
+function placeIcon(color: string, label: string): L.DivIcon {
+  return L.divIcon({
+    className: '',
+    iconSize: [24, 24],
+    iconAnchor: [12, 12],
+    html: `<div style="width:24px;height:24px;border-radius:9999px;background:${color};color:#fff;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;font:600 11px system-ui,sans-serif">${escapeHtml(label)}</div>`,
+  });
 }
 
 const StaffLocationMap = ({
-  trails,
+  people,
   branches,
   visibleStaff,
   smooth,
   roads,
   followStreets,
+  showReadings,
+  playhead,
   focus,
 }: StaffLocationMapProps) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
+  const playheadLayerRef = useRef<L.LayerGroup | null>(null);
   const lastFitRef = useRef<string>('');
 
   // Create the map once.
@@ -133,6 +187,7 @@ const StaffLocationMap = ({
 
     L.control.scale({ imperial: false }).addTo(map);
     layerRef.current = L.layerGroup().addTo(map);
+    playheadLayerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
 
     // Keep the map sized correctly when the page or window resizes.
@@ -145,6 +200,7 @@ const StaffLocationMap = ({
       map.remove();
       mapRef.current = null;
       layerRef.current = null;
+      playheadLayerRef.current = null;
       lastFitRef.current = '';
     };
   }, []);
@@ -159,12 +215,10 @@ const StaffLocationMap = ({
     const bounds = L.latLngBounds([]);
     let hasAnyPoint = false;
 
-    // Office point + clock-in radius first, so trails draw on top.
+    // Office point + building radius first, so trails draw on top.
     for (const branch of branches) {
+      if (!Number.isFinite(branch.latitude) || !Number.isFinite(branch.longitude)) continue;
       const centre = L.latLng(branch.latitude, branch.longitude);
-      if (!centre || !Number.isFinite(branch.latitude) || !Number.isFinite(branch.longitude)) {
-        continue;
-      }
       hasAnyPoint = true;
       bounds.extend(centre);
 
@@ -173,20 +227,12 @@ const StaffLocationMap = ({
           radius: branch.radiusMeters,
           color: '#4f46e5',
           weight: 1.5,
-          opacity: 0.8,
+          opacity: 0.6,
           fillColor: '#4f46e5',
-          fillOpacity: 0.06,
+          fillOpacity: 0.03,
           dashArray: '5 4',
-        })
-          .bindPopup(
-            `<strong>${escapeHtml(branch.name)}</strong><br/>Clock-in radius: ${Math.round(
-              branch.radiusMeters
-            )} m`
-          )
-          .on('click', () =>
-            map.fitBounds(centre.toBounds(BRANCH_ZOOM_METERS), { maxZoom: 18 })
-          )
-          .addTo(layers);
+          interactive: false,
+        }).addTo(layers);
       }
 
       L.circleMarker(centre, {
@@ -199,93 +245,152 @@ const StaffLocationMap = ({
         .bindTooltip(escapeHtml(branch.name), { direction: 'top', offset: [0, -8] })
         .bindPopup(
           `<strong>${escapeHtml(branch.name)}</strong><br/>Office point${
-            branch.radiusMeters != null ? ` · ${Math.round(branch.radiusMeters)} m radius` : ''
+            branch.radiusMeters != null
+              ? ` · ${Math.round(branch.radiusMeters)} m office radius`
+              : ''
           }`
         )
-        // Tapping the office point zooms in on it, so the map only has to be
-        // dragged for a specific look, never to find a branch.
-        .on('click', () =>
-          map.fitBounds(centre.toBounds(BRANCH_ZOOM_METERS), { maxZoom: 18 })
-        )
+        .on('click', () => map.fitBounds(centre.toBounds(BRANCH_ZOOM_METERS), { maxZoom: 18 }))
         .addTo(layers);
     }
 
-    for (const trail of trails) {
-      if (!visibleStaff.has(trail.staffId)) continue;
+    for (const person of people) {
+      if (!visibleStaff.has(person.staffId)) continue;
+      const { timeline, color } = person;
+      const roadRuns = followStreets && roads ? roads.get(person.staffId) : undefined;
+      const name = escapeHtml(person.name);
 
-      // The routing service returns street paths for the day. A segment with a
-      // matching street path is drawn along the roads; any segment it could
-      // not match keeps the fitted curve, so no part of a trail disappears.
-      // The actual readings are always drawn below, so the real data stays.
-      const roadRuns = followStreets && roads ? roads.get(trail.staffId) : undefined;
+      // Raw readings underneath everything else.
+      if (showReadings) {
+        for (const reading of timeline.readings) {
+          hasAnyPoint = true;
+          bounds.extend([reading.lat, reading.lng]);
+          const acc = reading.accuracy == null ? '' : ` · ±${Math.round(reading.accuracy)} m`;
+          const where =
+            reading.inOffice == null
+              ? ' · <span style="color:#6b7280">office status unclear (GPS accuracy)</span>'
+              : reading.inOffice
+                ? ' · <span style="color:#15803d">within office radius</span>'
+                : ' · <span style="color:#b45309">outside office radius</span>';
+          const note = reading.ignored
+            ? `<br/><em>Not used for places or routes: ${
+                reading.ignored === 'inaccurate'
+                  ? 'poor GPS accuracy'
+                  : 'a one-off jump (GPS spike)'
+              }.</em>`
+            : '';
+          L.circleMarker([reading.lat, reading.lng], {
+            radius: reading.ignored ? 3 : 2.5,
+            color: reading.ignored ? '#9ca3af' : color,
+            weight: 1,
+            opacity: reading.ignored ? 0.8 : 0.6,
+            fillColor: reading.inOffice === false ? '#f59e0b' : reading.inOffice == null ? '#9ca3af' : color,
+            fillOpacity: reading.ignored ? 0 : 0.5,
+            dashArray: reading.ignored ? '2 2' : undefined,
+          })
+            .bindPopup(
+              `<strong>${name}</strong><br/>Reading at ${escapeHtml(reading.time)}${acc}${where}${note}`
+            )
+            .addTo(layers);
+        }
+      }
 
-      for (const segment of trail.segments) {
-        for (const line of segmentPolylines(segment, { smooth, roads: roadRuns })) {
+      for (const item of timeline.items) {
+        if (item.kind === 'gap') {
+          if (item.distanceMeters < 50) continue;
+          L.polyline([item.from, item.to], {
+            color: '#6b7280',
+            weight: 2,
+            opacity: 0.8,
+            dashArray: '4 7',
+          })
+            .bindTooltip(
+              `${name}: no readings ${formatClock(item.startMinutes)}–${formatClock(
+                item.endMinutes
+              )} (${formatDuration(item.endMinutes - item.startMinutes)})`,
+              { sticky: true }
+            )
+            .addTo(layers);
+          continue;
+        }
+
+        if (item.kind === 'move') {
+          const road = roadPathForMove(item, roadRuns);
+          const line: LatLng[] =
+            road ??
+            (smooth && item.path.length >= 3
+              ? smoothPoints(item.path.map(([lat, lng]) => ({ lat, lng })))
+              : item.path);
           if (line.length < 2) continue;
           for (const point of line) {
             hasAnyPoint = true;
             bounds.extend(point);
           }
+          const label = `${name}: travelled ${formatDistance(item.distanceMeters)}, ${formatClock(
+            item.startMinutes
+          )}–${formatClock(item.endMinutes)}${road ? ' (along streets)' : ''}`;
           // A white casing under the colour keeps the route readable over the
           // street map and over other people's trails.
           L.polyline(line, {
             color: '#ffffff',
-            weight: 6,
-            opacity: 0.5,
+            weight: 7,
+            opacity: 0.8,
             lineJoin: 'round',
             lineCap: 'round',
           }).addTo(layers);
           L.polyline(line, {
-            color: trail.color,
-            weight: 3.5,
-            opacity: 0.9,
+            color,
+            weight: 4,
+            opacity: 0.95,
             lineJoin: 'round',
             lineCap: 'round',
-          }).addTo(layers);
+          })
+            .bindTooltip(label, { sticky: true })
+            .addTo(layers);
+          const fractions =
+            item.distanceMeters > 600 ? [0.25, 0.5, 0.75] : item.distanceMeters > 60 ? [0.5] : [];
+          for (const arrow of pointsAlong(line, fractions)) {
+            L.marker(arrow.at, { icon: arrowIcon(color, arrow.angle), interactive: false }).addTo(
+              layers
+            );
+          }
+          continue;
         }
 
-        const first = segment.points[0];
-        const last = segment.points[segment.points.length - 1];
-        for (const point of segment.points) {
-          hasAnyPoint = true;
-          bounds.extend([point.lat, point.lng]);
-          // Every actual reading is drawn, so the curve can always be checked
-          // against the real data. Amber marks a reading taken away from the
-          // office; the staff colour means in office (or office distance
-          // unknown).
-          L.circleMarker([point.lat, point.lng], {
-            radius: point === first || point === last ? 4 : 2.5,
-            color: trail.color,
-            weight: 1,
-            fillColor: point.inOffice === false ? '#f59e0b' : trail.color,
-            fillOpacity: 0.9,
-          })
-            .bindPopup(popupHtml(trail.name, point.time, point.inOffice, point.accuracy))
-            .addTo(layers);
-        }
-
-        // Start/end rings are useful for a journey, but misleading for GPS
-        // drift while every reading stays inside the office radius.
-        if (!isStationarySegment(segment)) {
-          L.circleMarker([first.lat, first.lng], {
-            radius: 5,
-            color: '#15803d',
-            weight: 2,
-            fillColor: '#ffffff',
-            fillOpacity: 1,
-          })
-            .bindTooltip(`Start · ${first.time}`, { direction: 'top', offset: [0, -6] })
-            .addTo(layers);
-          L.circleMarker([last.lat, last.lng], {
-            radius: 5,
-            color: '#b91c1c',
-            weight: 2,
-            fillColor: '#ffffff',
-            fillOpacity: 1,
-          })
-            .bindTooltip(`End · ${last.time}`, { direction: 'top', offset: [0, -6] })
-            .addTo(layers);
-        }
+        // A place they stayed.
+        hasAnyPoint = true;
+        bounds.extend(item.center);
+        const duration = formatDuration(item.endMinutes - item.startMinutes);
+        const silent = item.silentMinutes
+          ? `<br/>Includes ${formatDuration(item.silentMinutes)} with Phoenix closed or offline.`
+          : '';
+        const place = item.atOffice ? 'At the office' : 'Stop';
+        L.circle(item.center, {
+          radius: item.radius,
+          color,
+          weight: 1.5,
+          opacity: 0.7,
+          fillColor: color,
+          fillOpacity: 0.15,
+          interactive: false,
+        }).addTo(layers);
+        L.marker(item.center, { icon: placeIcon(color, String(item.number)), riseOnHover: true })
+          .bindTooltip(
+            `${name} · ${place} · ${formatClock(item.startMinutes)}–${formatClock(
+              item.endMinutes
+            )} (${duration})`,
+            { direction: 'top', offset: [0, -12] }
+          )
+          .bindPopup(
+            `<strong>${name}</strong><br/>Place ${item.number} · ${place}<br/>${formatClock(
+              item.startMinutes
+            )}–${formatClock(item.endMinutes)} · ${duration}<br/>${
+              item.readings.length
+            } reading${item.readings.length === 1 ? '' : 's'} within ${Math.round(
+              item.radius
+            )} m${silent}`
+          )
+          .addTo(layers);
       }
     }
 
@@ -293,54 +398,87 @@ const StaffLocationMap = ({
     // on or off doesn't yank the map back to the start.
     const signature = [
       branches.map(b => b.id).join(','),
-      trails
-        .map(t => `${t.staffId}:${t.segments.reduce((n, s) => n + s.points.length, 0)}`)
-        .join(','),
+      people.map(p => `${p.staffId}:${p.timeline.readings.length}`).join(','),
     ].join('|');
     if (hasAnyPoint && bounds.isValid() && signature !== lastFitRef.current) {
-      map.fitBounds(bounds, { padding: [32, 32], maxZoom: 16 });
+      map.fitBounds(bounds, { padding: [32, 32], maxZoom: 17 });
       lastFitRef.current = signature;
     }
-  }, [trails, branches, visibleStaff, smooth, roads, followStreets]);
+  }, [people, branches, visibleStaff, smooth, roads, followStreets, showReadings]);
 
-  // Zoom to whatever the page asked for (a person, a branch, or everything).
-  // Kept separate from the layer rebuild so clicking around never resets the
-  // view the way a full re-render would.
+  // Where everyone was at the playhead time. Kept on its own layer so
+  // scrubbing the time slider doesn't rebuild the whole map.
+  useEffect(() => {
+    const layer = playheadLayerRef.current;
+    if (!layer) return;
+    layer.clearLayers();
+    if (playhead == null) return;
+    for (const person of people) {
+      if (!visibleStaff.has(person.staffId)) continue;
+      const at = positionAt(person.timeline, playhead);
+      if (!at) continue;
+      L.circleMarker(at.position, {
+        radius: 9,
+        color: '#ffffff',
+        weight: 3,
+        fillColor: person.color,
+        fillOpacity: 1,
+      })
+        .bindTooltip(
+          `${escapeHtml(person.name)} · ${at.state === 'stay' ? 'stayed here' : 'on the move'}`,
+          { permanent: true, direction: 'right', offset: [10, 0] }
+        )
+        .addTo(layer);
+    }
+  }, [playhead, people, visibleStaff]);
+
+  // Zoom to whatever the page asked for (a person, a branch, an area or
+  // everything). Kept separate from the layer rebuild so clicking around
+  // never resets the view the way a full re-render would.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !focus) return;
 
     if (focus.kind === 'all') {
       const bounds = L.latLngBounds([]);
-      for (const trail of trails) {
-        if (!visibleStaff.has(trail.staffId)) continue;
-        const trailBounds = boundsForTrail(trail);
-        if (trailBounds) bounds.extend(trailBounds);
+      for (const person of people) {
+        if (!visibleStaff.has(person.staffId)) continue;
+        for (const point of personPoints(person)) bounds.extend(point);
       }
       for (const branch of branches) {
         if (Number.isFinite(branch.latitude) && Number.isFinite(branch.longitude)) {
           bounds.extend([branch.latitude, branch.longitude]);
         }
       }
-      if (bounds.isValid()) map.fitBounds(bounds, { padding: [32, 32], maxZoom: 16 });
+      if (bounds.isValid()) map.fitBounds(bounds, { padding: [32, 32], maxZoom: 17 });
+      return;
+    }
+
+    if (focus.kind === 'bounds') {
+      if (!focus.points || focus.points.length === 0) return;
+      const bounds = L.latLngBounds(focus.points);
+      if (bounds.isValid()) map.fitBounds(bounds.pad(0.3), { padding: [32, 32], maxZoom: 18 });
       return;
     }
 
     if (focus.kind === 'branch' || focus.kind === 'point') {
       const branch = focus.kind === 'branch' ? branches.find(item => item.id === focus.id) : null;
       const coordinates = branch
-        ? [branch.latitude, branch.longitude] as [number, number]
+        ? ([branch.latitude, branch.longitude] as LatLng)
         : focus.coordinates;
       if (!coordinates || !coordinates.every(Number.isFinite)) return;
-      const centre = L.latLng(coordinates[0], coordinates[1]);
-      map.fitBounds(centre.toBounds(BRANCH_ZOOM_METERS), { maxZoom: 18 });
+      map.fitBounds(L.latLng(coordinates[0], coordinates[1]).toBounds(BRANCH_ZOOM_METERS), {
+        maxZoom: 18,
+      });
       return;
     }
 
-    const trail = trails.find(item => item.staffId === focus.id);
-    const bounds = trail ? boundsForTrail(trail) : null;
-    if (bounds) map.fitBounds(bounds, { padding: [28, 28], maxZoom: 17 });
-  }, [focus, trails, branches, visibleStaff]);
+    const person = people.find(item => item.staffId === focus.id);
+    const points = person ? personPoints(person) : [];
+    if (points.length > 0) {
+      map.fitBounds(L.latLngBounds(points).pad(0.25), { padding: [28, 28], maxZoom: 17 });
+    }
+  }, [focus, people, branches, visibleStaff]);
 
   return (
     <div

@@ -2,9 +2,9 @@
 Office-hours location log: while a staff member has Phoenix open during
 office hours (settings.OFFICE_HOURS_START–END, attendance time zone), the
 web app sends their location every few minutes. Each reading is stored
-with its distance from the acting branch's office point and whether that
-is inside the clock-in radius (same rule as clock-in, GPS allowance
-included).
+with its distance from the acting branch's office point and whether it is
+inside the configured office radius. Readings outside that radius but within
+the phone's GPS uncertainty are marked unclear rather than in-office.
 """
 from datetime import datetime, time, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
@@ -13,7 +13,7 @@ from django.conf import settings
 
 from hr.models import StaffLocationPing, StaffTrackingEvent
 from hr.services.attendance_clock import attendance_now
-from hr.utils import validate_attendance_location
+from hr.utils import classify_office_location, validate_attendance_location
 
 # Readings closer together than this are dropped (several open tabs, focus events).
 MIN_PING_GAP = timedelta(seconds=120)
@@ -119,9 +119,14 @@ def record_ping(*, staff, branch, latitude, longitude, accuracy=None, taken_at=N
 
     distance_m = in_office = None
     if branch is not None and branch.latitude is not None and branch.longitude is not None:
-        ok, distance_km, _ = validate_attendance_location(branch, lat, lng, accuracy_m=acc)
+        # The map's "in office" status uses the configured boundary exactly.
+        # Clock-in validation separately adds GPS uncertainty so a poor fix
+        # does not block staff who are actually inside the building.
+        _, distance_km, _ = validate_attendance_location(branch, lat, lng)
         distance_m = round(distance_km * 1000)
-        in_office = ok
+        in_office = classify_office_location(
+            distance_km * 1000, acc, getattr(branch, 'attendance_radius_meters', None)
+        )
 
     ping = StaffLocationPing.objects.create(
         staff=staff, branch=branch, recorded_at=when, date=when.date(),

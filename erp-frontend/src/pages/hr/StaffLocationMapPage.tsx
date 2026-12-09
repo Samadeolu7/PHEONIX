@@ -1,11 +1,12 @@
 /**
  * Staff Location Map report.
  *
- * A map-first companion to HR → Staff Locations. For one day it plots every
- * staff member's office-hours readings as a trail, with each branch's office
- * point and clock-in radius underneath. Trails are snapped to the street
- * network where possible (a small OSRM routing service, best effort), split
- * at silences, and otherwise smoothed by utils/trail.ts.
+ * A map-first companion to HR → Staff Locations. For one day it turns each
+ * staff member's office-hours readings into a timeline of places stayed and
+ * journeys between them (utils/timeline.ts), drawn over each branch's office
+ * point and building radius. Journeys follow the streets where the routing
+ * service could match them (OSRM, best effort). A time slider shows where
+ * everyone was at any moment, and plays the day back.
  *
  * Read-only and audit-only: it uses the same location-log endpoint (and
  * permission) as the table view and never affects attendance.
@@ -13,30 +14,63 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Crosshair, Loader2, MapPin, Maximize2, Table2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  Building2,
+  Crosshair,
+  Footprints,
+  Loader2,
+  MapPin,
+  Maximize2,
+  Pause,
+  Play,
+  Table2,
+  WifiOff,
+} from 'lucide-react';
 import { clockService } from '../../services/clockService';
 import { localDateString } from '../../utils/geolocation';
-import { buildTrailSegments, trailDistanceMeters, type RoadRun } from '../../utils/trail';
+import { parseMinutes, type RoadRun } from '../../utils/trail';
+import {
+  buildDayTimeline,
+  formatClock,
+  formatDistance,
+  formatDuration,
+  type LatLng,
+  type TimelineItem,
+} from '../../utils/timeline';
 import StaffLocationMap, {
   type MapBranch,
   type MapFocus,
-  type MapTrail,
+  type MapPerson,
 } from '../../components/hr/StaffLocationMap';
 
+// Red is left until late: the old start/end rings used it, and it reads as
+// an alert on a map.
 const PALETTE = [
   '#2563eb',
-  '#dc2626',
   '#059669',
-  '#d97706',
   '#7c3aed',
+  '#d97706',
   '#0891b2',
   '#be185d',
   '#4d7c0f',
+  '#dc2626',
   '#9333ea',
   '#c2410c',
   '#0f766e',
   '#4338ca',
 ];
+
+// Playback: minutes of the day advanced per tick, and the tick length.
+const PLAY_STEP_MINUTES = 2;
+const PLAY_TICK_MS = 120;
+
+function itemPoints(item: TimelineItem): LatLng[] {
+  if (item.kind === 'stay')
+    return [item.center, ...item.readings.map(r => [r.lat, r.lng] as LatLng)];
+  if (item.kind === 'move') return item.path;
+  return [item.from, item.to];
+}
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -44,9 +78,6 @@ function initialDate(raw: string | null): string {
   if (raw && DATE_RE.test(raw)) return raw;
   return localDateString();
 }
-
-const fmtDistance = (metres: number) =>
-  metres >= 1000 ? `${(metres / 1000).toFixed(1)} km` : `${Math.round(metres)} m`;
 
 const hm = (minutes: number) =>
   minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes}m`;
@@ -58,8 +89,12 @@ const StaffLocationMapPage = () => {
   const [date, setDate] = useState(() => initialDate(searchParams.get('date')));
   const [smooth, setSmooth] = useState(true);
   const [followStreets, setFollowStreets] = useState(true);
+  const [showReadings, setShowReadings] = useState(true);
   const [hidden, setHidden] = useState<Set<number>>(new Set());
   const [focus, setFocus] = useState<MapFocus | null>(null);
+  const [selectedStaff, setSelectedStaff] = useState<number | null>(null);
+  const [playhead, setPlayhead] = useState<number | null>(null);
+  const [playing, setPlaying] = useState(false);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['staff-location-map', date],
@@ -80,7 +115,7 @@ const StaffLocationMapPage = () => {
   const rows = data?.staff ?? [];
   const archived = Boolean(data?.archived);
 
-  const trails: MapTrail[] = useMemo(() => {
+  const people: MapPerson[] = useMemo(() => {
     if (!data) return [];
     return data.staff
       .filter(row => (row.readings?.length ?? 0) > 0)
@@ -88,10 +123,62 @@ const StaffLocationMapPage = () => {
         staffId: row.staff_id,
         name: row.name,
         color: PALETTE[index % PALETTE.length],
-        segments: buildTrailSegments(row.readings, { gapMinutes: 10 }),
+        timeline: buildDayTimeline(row.readings),
       }))
-      .filter(trail => trail.segments.length > 0);
+      .filter(person => person.timeline.readings.length > 0);
   }, [data]);
+
+  // A new day starts with no playhead and the first person selected.
+  const changeDate = (value: string) => {
+    setDate(value);
+    setPlayhead(null);
+    setPlaying(false);
+    setSelectedStaff(null);
+  };
+
+  const selected = people.find(person => person.staffId === selectedStaff) ?? people[0] ?? null;
+
+  // The slider covers office hours, widened to any reading outside them.
+  const [dayStart, dayEnd] = useMemo(() => {
+    const starts = [parseMinutes(data?.office_hours?.start ?? '') ?? 8 * 60 + 30];
+    const ends = [parseMinutes(data?.office_hours?.end ?? '') ?? 17 * 60 + 30];
+    for (const person of people) {
+      const readings = person.timeline.readings;
+      starts.push(readings[0].minutes);
+      ends.push(readings[readings.length - 1].minutes);
+    }
+    return [Math.min(...starts), Math.max(...ends)];
+  }, [data?.office_hours, people]);
+
+  // Playback stops by itself at the end of the day.
+  const isPlaying = playing && (playhead ?? dayStart) < dayEnd;
+
+  useEffect(() => {
+    if (!isPlaying) return undefined;
+    const timer = window.setInterval(() => {
+      setPlayhead(current => Math.min(dayEnd, (current ?? dayStart) + PLAY_STEP_MINUTES));
+    }, PLAY_TICK_MS);
+    return () => window.clearInterval(timer);
+  }, [isPlaying, dayStart, dayEnd]);
+
+  const togglePlay = () => {
+    if (isPlaying) {
+      setPlaying(false);
+      return;
+    }
+    if (playhead == null || playhead >= dayEnd) setPlayhead(dayStart);
+    setPlaying(true);
+  };
+
+  const focusItem = (item: TimelineItem) => {
+    setFocus(current => ({
+      kind: 'bounds',
+      points: itemPoints(item),
+      nonce: (current?.nonce ?? 0) + 1,
+    }));
+    setPlaying(false);
+    setPlayhead(item.startMinutes);
+  };
 
   const branches: MapBranch[] = useMemo(() => {
     if (!data?.branches) return [];
@@ -115,8 +202,9 @@ const StaffLocationMapPage = () => {
   }, [focus, branches, data?.branch?.id]);
 
   const visibleStaff = useMemo(
-    () => new Set(trails.filter(trail => !hidden.has(trail.staffId)).map(trail => trail.staffId)),
-    [trails, hidden]
+    () =>
+      new Set(people.filter(person => !hidden.has(person.staffId)).map(person => person.staffId)),
+    [people, hidden]
   );
 
   const roadsByStaff = useMemo(() => {
@@ -145,38 +233,30 @@ const StaffLocationMapPage = () => {
       return next;
     });
 
-  const focusStaffBranch = (staffId: number) => {
-    const row = rows.find(item => item.staff_id === staffId);
-    const branchName = (
-      row?.branch_name || row?.readings.find(reading => reading.branch_name)?.branch_name
-    )?.trim().toLowerCase();
-    const branch = branchName
-      ? branches.find(item => item.name.trim().toLowerCase() === branchName)
-      : undefined;
-    const reading = row?.readings.find(item => item.in_office === true) ?? row?.readings[0];
-    const coordinates = reading
-      ? [Number(reading.latitude), Number(reading.longitude)] as [number, number]
-      : undefined;
-    setFocus(current => ({
-      kind: branch ? 'branch' : coordinates?.every(Number.isFinite) ? 'point' : 'staff',
-      id: branch ? branch.id : staffId,
-      coordinates: !branch && coordinates?.every(Number.isFinite) ? coordinates : undefined,
-      nonce: (current?.nonce ?? 0) + 1,
-    }));
+  // Picking a person shows their timeline below the map and zooms to their day.
+  const selectStaff = (staffId: number) => {
+    setSelectedStaff(staffId);
+    setHidden(current => {
+      if (!current.has(staffId)) return current;
+      const next = new Set(current);
+      next.delete(staffId);
+      return next;
+    });
+    setFocus(current => ({ kind: 'staff', id: staffId, nonce: (current?.nonce ?? 0) + 1 }));
   };
 
-  const focusAll = () =>
-    setFocus(current => ({ kind: 'all', nonce: (current?.nonce ?? 0) + 1 }));
+  const focusAll = () => setFocus(current => ({ kind: 'all', nonce: (current?.nonce ?? 0) + 1 }));
 
   const seenRows = rows.filter(row => row.readings_count > 0);
   const totalReadings = rows.reduce((sum, row) => sum + row.readings_count, 0);
   const inOffice = rows.reduce((sum, row) => sum + row.in_office_count, 0);
   const away = rows.reduce((sum, row) => sum + row.away_count, 0);
-  const travelled = trails.reduce((sum, trail) => sum + trailDistanceMeters(trail.segments), 0);
+  const travelled = people.reduce((sum, person) => sum + person.timeline.distanceMeters, 0);
   const inOfficePct = inOffice + away > 0 ? Math.round((inOffice / (inOffice + away)) * 100) : null;
 
   const errText = (error as { message?: string } | null)?.message;
-  const hasMapData = branches.length > 0 || trails.length > 0;
+  const hasMapData = branches.length > 0 || people.length > 0;
+  const selectedRow = selected ? rows.find(row => row.staff_id === selected.staffId) : undefined;
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -203,7 +283,7 @@ const StaffLocationMapPage = () => {
               type="date"
               value={date}
               max={today}
-              onChange={event => setDate(event.target.value || today)}
+              onChange={event => changeDate(event.target.value || today)}
               className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
               aria-label="Date"
             />
@@ -237,12 +317,14 @@ const StaffLocationMapPage = () => {
             <div className="space-y-4 lg:col-span-3">
               {hasMapData ? (
                 <StaffLocationMap
-                  trails={trails}
+                  people={people}
                   branches={branches}
                   visibleStaff={visibleStaff}
                   smooth={smooth}
                   followStreets={followStreets}
                   roads={roadsByStaff}
+                  showReadings={showReadings}
+                  playhead={playhead}
                   focus={focus}
                 />
               ) : (
@@ -253,13 +335,150 @@ const StaffLocationMapPage = () => {
                   </div>
                 </div>
               )}
+              {people.length > 0 && (
+                <div className="flex items-center gap-3 rounded-lg border bg-white px-3 py-2">
+                  <button
+                    type="button"
+                    onClick={togglePlay}
+                    className="inline-flex h-8 w-8 flex-none items-center justify-center rounded-full bg-blue-600 text-white hover:bg-blue-700"
+                    aria-label={isPlaying ? 'Pause playback' : 'Play the day back'}
+                  >
+                    {isPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                  </button>
+                  <span className="w-12 flex-none text-sm font-semibold tabular-nums text-gray-900">
+                    {playhead == null ? '--:--' : formatClock(playhead)}
+                  </span>
+                  <input
+                    type="range"
+                    min={dayStart}
+                    max={dayEnd}
+                    step={1}
+                    value={playhead ?? dayStart}
+                    onChange={event => {
+                      setPlaying(false);
+                      setPlayhead(Number(event.target.value));
+                    }}
+                    className="min-w-0 flex-1 accent-blue-600"
+                    aria-label="Time of day"
+                  />
+                  <span className="hidden flex-none text-xs text-gray-500 sm:inline">
+                    {formatClock(dayStart)}–{formatClock(dayEnd)}
+                  </span>
+                  {playhead != null && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPlaying(false);
+                        setPlayhead(null);
+                      }}
+                      className="flex-none text-xs text-blue-600 hover:underline"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {selected && (
+                <div className="rounded-lg border bg-white p-4">
+                  <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                    <h2 className="flex items-center gap-2 text-sm font-semibold text-gray-900">
+                      <span
+                        className="h-3 w-3 flex-none rounded-full border border-white shadow"
+                        style={{ backgroundColor: selected.color }}
+                      />
+                      {selected.name}&apos;s day
+                    </h2>
+                    <p className="text-xs text-gray-500">
+                      {selectedRow?.clock_in
+                        ? `Clocked in ${selectedRow.clock_in}`
+                        : 'Not clocked in'}
+                      {selectedRow?.clock_out ? ` · out ${selectedRow.clock_out}` : ''}
+                      {' · '}
+                      {formatDistance(selected.timeline.distanceMeters)} travelled
+                    </p>
+                  </div>
+                  {selected.timeline.items.length === 0 ? (
+                    <p className="text-xs text-gray-500">
+                      Every reading was ignored as inaccurate, so no places can be shown.
+                    </p>
+                  ) : (
+                    <ol className="max-h-72 space-y-0.5 overflow-y-auto">
+                      {selected.timeline.items.map((item, index) => {
+                        const active =
+                          playhead != null &&
+                          playhead >= item.startMinutes &&
+                          playhead <= item.endMinutes;
+                        const when = `${formatClock(item.startMinutes)}–${formatClock(item.endMinutes)}`;
+                        const duration = formatDuration(item.endMinutes - item.startMinutes);
+                        return (
+                          <li key={`${item.kind}-${item.startMinutes}-${index}`}>
+                            <button
+                              type="button"
+                              onClick={() => focusItem(item)}
+                              className={`flex w-full items-start gap-3 rounded px-2 py-1.5 text-left text-sm hover:bg-gray-50 ${
+                                active ? 'bg-blue-50' : ''
+                              }`}
+                            >
+                              <span className="mt-0.5 flex h-5 w-5 flex-none items-center justify-center">
+                                {item.kind === 'stay' ? (
+                                  <span
+                                    className="flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-semibold text-white"
+                                    style={{ backgroundColor: selected.color }}
+                                  >
+                                    {item.number}
+                                  </span>
+                                ) : item.kind === 'move' ? (
+                                  <Footprints className="h-4 w-4 text-gray-500" />
+                                ) : (
+                                  <WifiOff className="h-4 w-4 text-gray-400" />
+                                )}
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block font-medium text-gray-900">
+                                  {item.kind === 'stay' ? (
+                                    item.atOffice ? (
+                                      <span className="inline-flex items-center gap-1">
+                                        <Building2 className="h-3.5 w-3.5 text-indigo-600" /> At the
+                                        office
+                                      </span>
+                                    ) : (
+                                      'Stopped away from the office'
+                                    )
+                                  ) : item.kind === 'move' ? (
+                                    `Moved ${formatDistance(item.distanceMeters)}`
+                                  ) : (
+                                    <span className="text-gray-500">No readings</span>
+                                  )}
+                                </span>
+                                <span className="block text-xs text-gray-500">
+                                  {when} · {duration}
+                                  {item.kind === 'stay' && item.silentMinutes > 0
+                                    ? ` (Phoenix closed for ${formatDuration(item.silentMinutes)})`
+                                    : ''}
+                                  {item.kind === 'gap' && item.distanceMeters >= 50
+                                    ? ` · reappeared ${formatDistance(item.distanceMeters)} away`
+                                    : ''}
+                                </span>
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  )}
+                </div>
+              )}
+
               <p className="text-xs text-gray-500">
-                Every actual reading is shown as a dot. Routes follow the streets where
-                OpenStreetMap routing could match them; otherwise the fitted curve passes through
-                each reading. Lines are broken where there was no reading for more than 10 minutes,
-                so they don&apos;t invent travel while Phoenix was closed or offline. Amber dots
-                were taken away from the office; green ring = first reading of a run, red ring =
-                last.
+                Readings are grouped into places, the way a phone&apos;s location history does: a
+                numbered pin and shaded circle is somewhere the person stayed at least 8 minutes,
+                and lines with arrows are journeys between places (along the streets where
+                OpenStreetMap routing matched them). Small dots are the raw readings; hollow grey
+                dots were ignored as inaccurate or as a one-off GPS jump. Dashed grey lines join the
+                last and next position across a silence of more than 10 minutes (Phoenix closed or
+                offline), so no route is invented there. Readings are only taken while Phoenix is
+                open, so the trail is only as complete as that.
               </p>
             </div>
 
@@ -287,12 +506,17 @@ const StaffLocationMapPage = () => {
                       <span className="ml-1 text-xs font-normal text-gray-500">
                         {inOffice} of {inOffice + away}
                       </span>
+                      {totalReadings - inOffice - away > 0 && (
+                        <span className="block text-xs font-normal text-gray-500">
+                          {totalReadings - inOffice - away} unclear (GPS too rough to tell)
+                        </span>
+                      )}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-xs text-gray-500">Trail length</dt>
+                    <dt className="text-xs text-gray-500">Distance moved</dt>
                     <dd className="text-lg font-semibold text-gray-900">
-                      {travelled > 0 ? fmtDistance(travelled) : '—'}
+                      {people.length > 0 ? formatDistance(travelled) : '—'}
                     </dd>
                   </div>
                 </dl>
@@ -325,8 +549,7 @@ const StaffLocationMapPage = () => {
                   Follow streets
                 </label>
                 <p className="mt-1 text-xs text-gray-500">
-                  When enabled by your administrator, matches GPS traces to the road network.
-                  Every actual reading is still shown as a dot.
+                  When enabled by your administrator, journeys are matched to the road network.
                 </p>
                 {routingNote && <p className="mt-1 text-xs text-gray-500">{routingNote}</p>}
                 <label className="mt-3 flex items-center gap-2 py-1 text-sm text-gray-700">
@@ -335,12 +558,16 @@ const StaffLocationMapPage = () => {
                     checked={smooth}
                     onChange={event => setSmooth(event.target.checked)}
                   />
-                  Fit a smooth curve when streets aren&apos;t available
+                  Smooth journeys when streets aren&apos;t available
                 </label>
-                <p className="mt-1 text-xs text-gray-500">
-                  The curve passes through every actual reading; turn it off to join the same points
-                  with straight lines.
-                </p>
+                <label className="mt-2 flex items-center gap-2 py-1 text-sm text-gray-700">
+                  <input
+                    type="checkbox"
+                    checked={showReadings}
+                    onChange={event => setShowReadings(event.target.checked)}
+                  />
+                  Show every raw reading
+                </label>
               </div>
 
               {branches.length > 0 && (
@@ -381,50 +608,57 @@ const StaffLocationMapPage = () => {
                     </button>
                     <button
                       className="text-blue-600 hover:underline"
-                      onClick={() => setHidden(new Set(trails.map(trail => trail.staffId)))}
+                      onClick={() => setHidden(new Set(people.map(person => person.staffId)))}
                     >
                       None
                     </button>
                   </div>
                 </div>
-                {trails.length === 0 ? (
+                {people.length === 0 ? (
                   <p className="text-xs text-gray-500">
                     {archived ? 'Detailed trails have expired for this day.' : 'No readings.'}
                   </p>
                 ) : (
                   <ul className="max-h-80 space-y-1 overflow-y-auto">
-                    {trails.map(trail => {
-                      const row = rows.find(item => item.staff_id === trail.staffId);
-                      const enabled = !hidden.has(trail.staffId);
+                    {people.map(person => {
+                      const enabled = !hidden.has(person.staffId);
+                      const isSelected = selected?.staffId === person.staffId;
+                      const places = person.timeline.items.filter(
+                        item => item.kind === 'stay'
+                      ).length;
                       return (
-                        <li key={trail.staffId}>
+                        <li key={person.staffId}>
                           <div
                             className={`flex items-center gap-1 rounded px-1.5 py-1 hover:bg-gray-50 ${
                               enabled ? '' : 'opacity-50'
-                            }`}
+                            } ${isSelected ? 'bg-blue-50' : ''}`}
                           >
                             <input
                               type="checkbox"
                               checked={enabled}
-                              onChange={() => toggleStaff(trail.staffId)}
-                              aria-label={`Show ${trail.name}'s trail`}
+                              onChange={() => toggleStaff(person.staffId)}
+                              aria-label={`Show ${person.name}'s trail`}
                             />
                             <span
                               className="h-3 w-3 flex-none rounded-full border border-white shadow"
-                              style={{ backgroundColor: trail.color }}
+                              style={{ backgroundColor: person.color }}
                             />
                             <button
                               type="button"
-                              onClick={() => focusStaffBranch(trail.staffId)}
-                              title={`Zoom to ${row?.branch_name || 'office'} for ${trail.name}`}
+                              onClick={() => selectStaff(person.staffId)}
+                              title={`Show ${person.name}'s day`}
                               className="flex min-w-0 flex-1 items-center gap-1 text-left text-sm text-gray-800 hover:text-blue-700"
                             >
-                              <span className="min-w-0 flex-1 truncate">{trail.name}</span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate">{person.name}</span>
+                                <span className="block text-xs text-gray-500">
+                                  {places} place{places === 1 ? '' : 's'} ·{' '}
+                                  {formatDistance(person.timeline.distanceMeters)} ·{' '}
+                                  {person.timeline.readings.length} readings
+                                </span>
+                              </span>
                               <Crosshair className="h-3.5 w-3.5 flex-none text-gray-400" />
                             </button>
-                            <span className="flex-none text-xs text-gray-500">
-                              {row?.readings_count ?? 0}
-                            </span>
                           </div>
                         </li>
                       );

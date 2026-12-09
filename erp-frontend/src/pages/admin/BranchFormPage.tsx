@@ -32,7 +32,7 @@ const BranchFormPage: React.FC = () => {
     created_by: null,
     latitude: null,
     longitude: null,
-    attendance_radius_meters: 1500,
+    attendance_radius_meters: 50,
   });
 
   useEffect(() => {
@@ -47,7 +47,7 @@ const BranchFormPage: React.FC = () => {
         created_by: branch.created_by,
         latitude: branch.latitude ?? null,
         longitude: branch.longitude ?? null,
-        attendance_radius_meters: branch.attendance_radius_meters ?? 1500,
+        attendance_radius_meters: branch.attendance_radius_meters ?? 50,
       };
       setFormData(branchData);
       setOriginalData(branchData);
@@ -331,7 +331,7 @@ const BranchFormPage: React.FC = () => {
                 type="number"
                 min={10}
                 max={50000}
-                value={formData.attendance_radius_meters ?? 1500}
+                value={formData.attendance_radius_meters ?? 50}
                 onChange={e => handleInputChange('attendance_radius_meters', Number(e.target.value))}
                 className="w-full border border-gray-300 rounded-md px-3 py-2"
               />
