@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { LogOut, MapPinOff, RefreshCw } from 'lucide-react';
+import { Loader2, LogOut, MapPin, MapPinOff, RefreshCw } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import { clockService } from '../../services/clockService';
 import { MyClockStatus } from '../../types/leaveBalance';
 import { getDevicePosition, LocationError } from '../../utils/geolocation';
-import { isAndroid, isAndroidDesktopMode, isIos } from '../../utils/installApp';
+import { describeDevice, isAndroid, isAndroidDesktopMode, isIos } from '../../utils/installApp';
 import {
   flushQueuedReadings,
   queueReading,
@@ -57,8 +57,17 @@ const AutoClockIn: React.FC = () => {
   const tracking = () =>
     !!lastStatus.current?.staff && withinOfficeHours(lastStatus.current?.office_hours);
 
-  const reportProblem = (kind: 'location_blocked' | 'location_unavailable' | null) => {
-    if (kind && kind !== lastProblem.current && tracking()) sendTrackingEvent(kind);
+  const [asking, setAsking] = useState(false);
+  // What happened the last time they tapped "Allow location".
+  const [outcome, setOutcome] = useState<Diagnosis | null>(null);
+
+  const reportProblem = (
+    kind: 'location_blocked' | 'location_unavailable' | null,
+    why?: string
+  ) => {
+    if (kind && kind !== lastProblem.current && tracking()) {
+      sendTrackingEvent(kind, [why, describeDevice()].filter(Boolean).join(' · '));
+    }
     lastProblem.current = kind;
   };
 
@@ -124,7 +133,7 @@ const AutoClockIn: React.FC = () => {
       if (denied) {
         setBlockedBy('site');
         setBlocked(!!status.location_required);
-        reportProblem('location_blocked');
+        reportProblem('location_blocked', DIAGNOSES.site.reason);
         return;
       }
 
@@ -136,9 +145,12 @@ const AutoClockIn: React.FC = () => {
         if (kind === 'denied') {
           setBlockedBy('device');
           setBlocked(!!status.location_required);
-          reportProblem('location_blocked');
+          reportProblem('location_blocked', DIAGNOSES.device.reason);
         } else {
-          reportProblem('location_unavailable');
+          reportProblem(
+            'location_unavailable',
+            kind === 'timeout' ? DIAGNOSES.timeout.reason : DIAGNOSES.off.reason
+          );
         }
         return;
       }
@@ -211,6 +223,46 @@ const AutoClockIn: React.FC = () => {
     };
   }, [isAuthenticated, user?.id, check]);
 
+  /**
+   * "Allow location": asks for the location straight from the tap, which is
+   * when phones show their own Allow popup (or Android's "let Chrome use
+   * location" dialog). If it still fails, says exactly what the phone
+   * reported, and records the attempt for the audit log.
+   */
+  const allowNow = async () => {
+    setAsking(true);
+    setOutcome(null);
+    let state: string | undefined;
+    try {
+      state = (await navigator.permissions?.query({ name: 'geolocation' }))?.state;
+    } catch {
+      /* not supported */
+    }
+    try {
+      await getDevicePosition({ maxWaitMs: 20000, goodEnoughM: 50 });
+      sendTrackingEvent('location_retry', `Location working · ${describeDevice()}`);
+      lastProblem.current = null;
+      setBlocked(false);
+      success('Location is on. Thank you.');
+      check();
+    } catch (e) {
+      const kind = e instanceof LocationError ? e.kind : 'unavailable';
+      const d =
+        kind === 'denied'
+          ? state === 'denied'
+            ? DIAGNOSES.site
+            : DIAGNOSES.device
+          : kind === 'timeout'
+            ? DIAGNOSES.timeout
+            : DIAGNOSES.off;
+      setOutcome(d);
+      if (kind === 'denied') setBlockedBy(state === 'denied' ? 'site' : 'device');
+      sendTrackingEvent('location_retry', `${d.reason} · ${describeDevice()}`);
+    } finally {
+      setAsking(false);
+    }
+  };
+
   if (!blocked || !isAuthenticated) return null;
 
   return (
@@ -240,15 +292,40 @@ const AutoClockIn: React.FC = () => {
           </p>
         </div>
         <div className="space-y-3 px-5 py-4 text-sm text-gray-700">
-          <LocationSteps blockedBy={blockedBy} />
+          <button
+            type="button"
+            onClick={allowNow}
+            disabled={asking}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-3 text-base font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+          >
+            {asking ? <Loader2 className="h-5 w-5 animate-spin" /> : <MapPin className="h-5 w-5" />}
+            Allow location
+          </button>
+          <p className="text-center text-xs text-gray-500">
+            Tap it, then tap <strong>Allow</strong> on the popup your phone shows.
+          </p>
+          {outcome && (
+            <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-red-900">
+              <p className="font-semibold">Your phone said: {outcome.reason}.</p>
+              <p className="mt-1">{outcome.fix}</p>
+            </div>
+          )}
+          <details open={!!outcome}>
+            <summary className="cursor-pointer font-medium text-gray-900">
+              No popup? Step-by-step help
+            </summary>
+            <div className="mt-2 space-y-3">
+              <LocationSteps blockedBy={blockedBy} />
+            </div>
+          </details>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t px-5 py-3">
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+            className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
           >
-            <RefreshCw className="h-4 w-4" /> I&apos;ve turned it on — try again
+            <RefreshCw className="h-4 w-4" /> Reload Phoenix
           </button>
           <button
             type="button"
@@ -261,6 +338,37 @@ const AutoClockIn: React.FC = () => {
       </div>
     </div>
   );
+};
+
+interface Diagnosis {
+  reason: string;
+  fix: string;
+}
+
+/** What a failed location request means, and the one thing to do about it. */
+const DIAGNOSES: Record<'site' | 'device' | 'off' | 'timeout', Diagnosis> = {
+  site: {
+    reason: 'location is blocked for this site in the browser',
+    fix: isIos()
+      ? 'Tap aA in the address bar → Website Settings → Location → Allow, then tap Allow location again.'
+      : 'Tap the icon to the left of the web address → Permissions → Reset permissions (or Location → Allow), then tap Allow location again and choose Allow.',
+  },
+  device: {
+    reason: isIos()
+      ? 'Location Services is off for this browser in the iPhone settings'
+      : 'the browser app itself is not allowed to use location in the phone settings',
+    fix: isIos()
+      ? 'Settings → Privacy & Security → Location Services: turn it on, then Safari Websites (or Chrome) → While Using the App. Come back and tap Allow location.'
+      : 'Phone Settings → Apps → Chrome (or the browser you use) → Permissions → Location → Allow only while using the app. Come back and tap Allow location.',
+  },
+  off: {
+    reason: "the phone's location (GPS) is switched off or has no signal",
+    fix: 'Swipe down from the top of the screen and turn on Location, then tap Allow location again.',
+  },
+  timeout: {
+    reason: 'no location fix yet',
+    fix: 'Make sure Location is on, move nearer a window or outside for a moment, then tap Allow location again.',
+  },
 };
 
 const Step: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
@@ -306,7 +414,7 @@ const LocationSteps: React.FC<{ blockedBy: 'site' | 'device' }> = ({ blockedBy }
         </Step>
         <p className="text-xs text-gray-500">
           If you asked for the desktop website, tap <strong>aA</strong> →{' '}
-          <em>Request Mobile Website</em>. Then come back and tap the button below.
+          <em>Request Mobile Website</em>. Then come back and tap <strong>Allow location</strong>.
         </p>
       </>
     );
@@ -349,7 +457,7 @@ const LocationSteps: React.FC<{ blockedBy: 'site' | 'device' }> = ({ blockedBy }
         </Step>
         <p className="text-xs text-gray-500">
           Using the installed Phoenix app? It uses Chrome&apos;s permission, so the same steps
-          apply. Then come back and tap the button below.
+          apply. Then come back and tap <strong>Allow location</strong>.
         </p>
       </>
     );

@@ -39,3 +39,33 @@ export const isIosDesktopMode = () => isIos() && !/iphone|ipad|ipod/i.test(ua())
 
 /** A phone or tablet (not a computer, however narrow its window), desktop mode included. */
 export const isMobileDevice = () => isIos() || isAndroid() || /mobile|tablet/i.test(ua());
+
+/** Which browser this is, for the location audit trail. */
+export const browserName = () => {
+  const u = ua();
+  if (/PHX\//.test(u)) return 'Phoenix Browser (Transsion)';
+  if (/SamsungBrowser/i.test(u)) return 'Samsung Internet';
+  if (/OPR\/|Opera/i.test(u)) return 'Opera';
+  if (/EdgA|EdgiOS|Edg\//i.test(u)) return 'Edge';
+  if (/Firefox|FxiOS/i.test(u)) return 'Firefox';
+  if (/CriOS|Chrome/i.test(u)) return 'Chrome';
+  if (/Safari/i.test(u)) return 'Safari';
+  return 'another browser';
+};
+
+/** e.g. "Chrome on Android · Desktop site on · in the browser". */
+export const describeDevice = () => {
+  const os = isIos()
+    ? 'iPhone/iPad'
+    : isAndroid()
+      ? 'Android'
+      : /windows/i.test(ua())
+        ? 'Windows'
+        : /mac/i.test(ua())
+          ? 'Mac'
+          : 'computer';
+  const parts = [`${browserName()} on ${os}`];
+  if (isAndroidDesktopMode() || isIosDesktopMode()) parts.push('Desktop site on');
+  parts.push(isStandalone() ? 'installed app' : 'in the browser');
+  return parts.join(' · ');
+};

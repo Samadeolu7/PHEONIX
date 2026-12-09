@@ -1652,6 +1652,7 @@ class StaffTrackingEvent(models.Model):
     LOGGED_OUT = 'logged_out'
     LOCATION_BLOCKED = 'location_blocked'
     LOCATION_UNAVAILABLE = 'location_unavailable'
+    LOCATION_RETRY = 'location_retry'
     EVENT_CHOICES = [
         (CLOSED, 'Closed Phoenix'),
         (BACKGROUNDED, 'Phoenix in the background / screen locked'),
@@ -1659,6 +1660,7 @@ class StaffTrackingEvent(models.Model):
         (LOGGED_OUT, 'Logged out'),
         (LOCATION_BLOCKED, 'Blocked location access'),
         (LOCATION_UNAVAILABLE, 'Location unavailable (GPS off / no fix)'),
+        (LOCATION_RETRY, 'Tapped "Allow location"'),
     ]
 
     staff = models.ForeignKey(Staff, on_delete=models.CASCADE, related_name='tracking_events')
@@ -1666,6 +1668,9 @@ class StaffTrackingEvent(models.Model):
         'branches.Branch', on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
     )
     event = models.CharField(max_length=32, choices=EVENT_CHOICES)
+    # What the phone reported, for location events: e.g. "Blocked for this
+    # site in the browser · Chrome on Android · Desktop site on".
+    detail = models.CharField(max_length=255, blank=True, default='')
     recorded_at = models.DateTimeField(db_index=True)
     date = models.DateField(db_index=True)
 

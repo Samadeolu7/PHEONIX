@@ -69,18 +69,25 @@ def _reading_time(taken_at, now):
     return when, True
 
 
-def record_event(*, staff, branch, event, now=None):
-    """Store one tracking event (office hours only). Returns (event or None, reason)."""
+def record_event(*, staff, branch, event, detail='', now=None):
+    """
+    Store one tracking event (office hours only). Returns (event or None,
+    reason). `detail` is what the phone reported (location events).
+    """
     now = now or attendance_now()
     if event not in dict(StaffTrackingEvent.EVENT_CHOICES):
         return None, 'invalid'
     if not office_hours_info(now)['now_within']:
         return None, 'outside_office_hours'
-    last = StaffTrackingEvent.objects.filter(staff=staff).order_by('-recorded_at').first()
-    if last is not None and last.event == event and now - last.recorded_at < MIN_EVENT_GAP:
+    detail = str(detail or '').strip()[:255]
+    last = StaffTrackingEvent.objects.filter(staff=staff).order_by('-recorded_at', '-pk').first()
+    if (
+        last is not None and last.event == event and last.detail == detail
+        and now - last.recorded_at < MIN_EVENT_GAP
+    ):
         return None, 'duplicate'
     return StaffTrackingEvent.objects.create(
-        staff=staff, branch=branch, event=event, recorded_at=now, date=now.date(),
+        staff=staff, branch=branch, event=event, detail=detail, recorded_at=now, date=now.date(),
     ), 'recorded'
 
 
