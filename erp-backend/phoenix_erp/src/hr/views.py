@@ -1326,7 +1326,7 @@ class AttendanceViewSet(ScopedModelViewSet):
         from datetime import datetime
         from hr.models import StaffTrackingEvent
         from hr.services.location_tracking import gaps as _gaps, office_hours, office_hours_info
-        from hr.utils import classify_office_location
+        from hr.utils import calculate_distance, classify_office_location
 
         try:
             day = date_cls.fromisoformat(request.query_params.get('date') or '')
@@ -1390,14 +1390,30 @@ class AttendanceViewSet(ScopedModelViewSet):
             readings = by_staff.get(sid, [])
             att = attendance.get(sid)
             last = readings[-1] if readings else None
-            office_status = {
-                r.pk: classify_office_location(
-                    r.distance_meters,
-                    r.accuracy_meters,
-                    getattr(r.branch, 'attendance_radius_meters', None),
-                )
-                for r in readings
-            }
+            # Re-measure against the branch's current office point. Saved
+            # distances were measured when each ping arrived and can be stale
+            # after an admin moves the blue office marker.
+            office_readings = {}
+            for r in readings:
+                branch_point = r.branch
+                if (
+                    branch_point is not None
+                    and branch_point.latitude is not None
+                    and branch_point.longitude is not None
+                ):
+                    distance_m = round(calculate_distance(
+                        branch_point.latitude, branch_point.longitude,
+                        r.latitude, r.longitude,
+                    ) * 1000)
+                    office_readings[r.pk] = (
+                        classify_office_location(
+                            distance_m, r.accuracy_meters,
+                            branch_point.attendance_radius_meters,
+                        ),
+                        distance_m,
+                    )
+                else:
+                    office_readings[r.pk] = (None, None)
             rows.append({
                 'staff_id': sid,
                 'staff_code': s.staff_id,
@@ -1406,12 +1422,12 @@ class AttendanceViewSet(ScopedModelViewSet):
                 'clock_in': att.clock_in.strftime('%H:%M') if att and att.clock_in else None,
                 'clock_out': att.clock_out.strftime('%H:%M') if att and att.clock_out else None,
                 'readings_count': len(readings),
-                'in_office_count': sum(1 for r in readings if office_status[r.pk] is True),
-                'away_count': sum(1 for r in readings if office_status[r.pk] is False),
+                'in_office_count': sum(1 for r in readings if office_readings[r.pk][0] is True),
+                'away_count': sum(1 for r in readings if office_readings[r.pk][0] is False),
                 'first_seen': fmt(readings[0].recorded_at) if readings else None,
                 'last_seen': fmt(last.recorded_at) if last else None,
-                'last_in_office': office_status[last.pk] if last else None,
-                'last_distance_meters': last.distance_meters if last else None,
+                'last_in_office': office_readings[last.pk][0] if last else None,
+                'last_distance_meters': office_readings[last.pk][1] if last else None,
                 'events': [
                     {'time': fmt(e.recorded_at), 'event': e.event, 'label': event_labels.get(e.event, e.event)}
                     for e in events_by_staff.get(sid, [])
@@ -1430,8 +1446,8 @@ class AttendanceViewSet(ScopedModelViewSet):
                         'latitude': str(r.latitude),
                         'longitude': str(r.longitude),
                         'accuracy_meters': r.accuracy_meters,
-                        'distance_meters': r.distance_meters,
-                        'in_office': office_status[r.pk],
+                        'distance_meters': office_readings[r.pk][1],
+                        'in_office': office_readings[r.pk][0],
                         'sent_late': r.sent_late,
                     }
                     for r in readings
