@@ -6,6 +6,8 @@ import { ArrowLeft, Edit } from 'lucide-react';
 import { expenseCategoryService } from '../../services/expenseCategoryService';
 import { expenseService } from '../../services/expenseService';
 import { EntityLink } from '../../components/entities';
+import { usePermission } from '../../hooks/usePermissions';
+import { matchRoutePage } from '../../config/routeToPageMap';
 
 const formatCurrency = (amount: string | number | null | undefined) =>
   `₦${parseFloat(amount?.toString() || '0').toLocaleString('en-NG', { minimumFractionDigits: 2 })}`;
@@ -25,6 +27,12 @@ const Field: React.FC<{ label: string; children: React.ReactNode }> = ({ label, 
 const ExpenseCategoryDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const categoryId = Number(id);
+  const { hasPageAccess, resolvePageAccess } = usePermission();
+  const editMatch = matchRoutePage(`/expenses/categories/${categoryId}/edit`);
+  const canEdit = !editMatch || hasPageAccess(editMatch.module, editMatch.page, editMatch.action);
+  const relatedMatch = matchRoutePage('/expenses');
+  const canSeeRelated =
+    !relatedMatch || resolvePageAccess(relatedMatch.module, relatedMatch.page, 'view') !== 'deny';
 
   const {
     data: category,
@@ -45,7 +53,7 @@ const ExpenseCategoryDetailPage: React.FC = () => {
   const { data: expenses, isLoading: expensesLoading } = useQuery({
     queryKey: ['expense-category-expenses', categoryId],
     queryFn: () => expenseService.getExpenses({ category: categoryId, page_size: 20 }),
-    enabled: Boolean(id) && Boolean(category),
+    enabled: Boolean(id) && Boolean(category) && canSeeRelated,
   });
 
   const back = (
@@ -91,12 +99,14 @@ const ExpenseCategoryDetailPage: React.FC = () => {
           >
             {category.requires_approval ? 'Approval required' : 'No approval needed'}
           </span>
-          <Link
-            to={`/expenses/categories/${category.id}/edit`}
-            className="inline-flex items-center px-4 py-2 rounded-lg bg-blue-600 text-white text-sm hover:bg-blue-700"
-          >
-            <Edit className="h-4 w-4 mr-2" /> Edit
-          </Link>
+          {canEdit && (
+            <Link
+              to={`/expenses/categories/${category.id}/edit`}
+              className="inline-flex items-center px-4 py-2 rounded-lg bg-blue-600 text-white text-sm hover:bg-blue-700"
+            >
+              <Edit className="h-4 w-4 mr-2" /> Edit
+            </Link>
+          )}
         </div>
       </div>
 
@@ -176,46 +186,48 @@ const ExpenseCategoryDetailPage: React.FC = () => {
         )}
       </div>
 
-      <div className="bg-white rounded-lg shadow p-6">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-semibold text-gray-900">Recent expenses</h2>
-          <Link to="/expenses" className="text-sm text-blue-600 hover:underline">
-            View all
-          </Link>
-        </div>
-        {expensesLoading ? (
-          <p className="text-sm text-gray-500">Loading expenses...</p>
-        ) : !expenses?.results?.length ? (
-          <p className="text-sm text-gray-500">No expenses in this category.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-200 text-sm">
-              <thead>
-                <tr className="text-left text-xs uppercase text-gray-500">
-                  <th className="py-2 pr-4">Reference</th>
-                  <th className="py-2 pr-4">Date</th>
-                  <th className="py-2 pr-4">Payee</th>
-                  <th className="py-2 pr-4">Status</th>
-                  <th className="py-2 text-right">Amount</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {expenses.results.map(e => (
-                  <tr key={e.id}>
-                    <td className="py-2 pr-4">
-                      <EntityLink type="expense" id={e.id} label={e.reference_number} />
-                    </td>
-                    <td className="py-2 pr-4">{formatDate(e.expense_date)}</td>
-                    <td className="py-2 pr-4">{e.payee_name || '—'}</td>
-                    <td className="py-2 pr-4 capitalize">{e.status}</td>
-                    <td className="py-2 text-right">{formatCurrency(e.total_amount)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      {canSeeRelated && (
+        <div className="bg-white rounded-lg shadow p-6">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-lg font-semibold text-gray-900">Recent expenses</h2>
+            <Link to="/expenses" className="text-sm text-blue-600 hover:underline">
+              View all
+            </Link>
           </div>
-        )}
-      </div>
+          {expensesLoading ? (
+            <p className="text-sm text-gray-500">Loading expenses...</p>
+          ) : !expenses?.results?.length ? (
+            <p className="text-sm text-gray-500">No expenses in this category.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-gray-200 text-sm">
+                <thead>
+                  <tr className="text-left text-xs uppercase text-gray-500">
+                    <th className="py-2 pr-4">Reference</th>
+                    <th className="py-2 pr-4">Date</th>
+                    <th className="py-2 pr-4">Payee</th>
+                    <th className="py-2 pr-4">Status</th>
+                    <th className="py-2 text-right">Amount</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {expenses.results.map(e => (
+                    <tr key={e.id}>
+                      <td className="py-2 pr-4">
+                        <EntityLink type="expense" id={e.id} label={e.reference_number} />
+                      </td>
+                      <td className="py-2 pr-4">{formatDate(e.expense_date)}</td>
+                      <td className="py-2 pr-4">{e.payee_name || '—'}</td>
+                      <td className="py-2 pr-4 capitalize">{e.status}</td>
+                      <td className="py-2 text-right">{formatCurrency(e.total_amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

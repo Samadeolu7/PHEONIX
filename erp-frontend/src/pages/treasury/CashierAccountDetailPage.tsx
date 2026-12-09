@@ -8,6 +8,8 @@ import { cashierAccountService } from '../../services/treasuryService';
 import { journalVoucherService } from '../../services/journalVoucherService';
 import { EntityLink, TransactionLink } from '../../components/entities';
 import { naira, formatDay, todayIso } from './treasuryFormat';
+import { usePermission } from '../../hooks/usePermissions';
+import { matchRoutePage } from '../../config/routeToPageMap';
 
 const formatDateTime = (v: string | null | undefined) => (v ? new Date(v).toLocaleString() : '—');
 
@@ -32,6 +34,7 @@ const CashierAccountDetailPage: React.FC = () => {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const [summaryDate, setSummaryDate] = useState(todayIso());
+  const { resolvePageAccess } = usePermission();
 
   const {
     data: till,
@@ -49,6 +52,11 @@ const CashierAccountDetailPage: React.FC = () => {
     enabled: Boolean(id) && Boolean(summaryDate),
   });
 
+  // Postings are GL data: only load/show them when the user may view the ledger page.
+  const ledgerMatch = matchRoutePage(`/accounts/${till?.account ?? 0}/ledger`);
+  const canSeePostings =
+    !ledgerMatch || resolvePageAccess(ledgerMatch.module, ledgerMatch.page, 'view') !== 'deny';
+
   const { data: postings, isLoading: postingsLoading } = useQuery({
     queryKey: ['cashier-account-postings', till?.account],
     queryFn: () =>
@@ -57,7 +65,7 @@ const CashierAccountDetailPage: React.FC = () => {
         page_size: 20,
         ordering: '-date',
       }),
-    enabled: Boolean(till?.account),
+    enabled: Boolean(till?.account) && canSeePostings,
   });
 
   if (isLoading) {
@@ -261,44 +269,46 @@ const CashierAccountDetailPage: React.FC = () => {
           )}
         </div>
 
-        <div className={card}>
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-semibold text-gray-900">Recent GL postings</h3>
-            <EntityLink
-              type="glAccount"
-              id={till.account}
-              label={<span className="text-sm text-blue-600 hover:underline">View all</span>}
-            />
-          </div>
-          {postingsLoading ? (
-            <p className="text-sm text-gray-500">Loading postings...</p>
-          ) : !postings || postings.results.length === 0 ? (
-            <p className="text-sm text-gray-500">No postings found.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-left text-gray-500 border-b">
-                    <th className="py-2 pr-4">Date</th>
-                    <th className="py-2 pr-4">Reference</th>
-                    <th className="py-2">Description</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {postings.results.map(t => (
-                    <tr key={t.id}>
-                      <td className="py-2 pr-4 text-gray-600">{formatDay(t.date)}</td>
-                      <td className="py-2 pr-4">
-                        <TransactionLink id={t.id} label={t.reference_number || `#${t.id}`} />
-                      </td>
-                      <td className="py-2 text-gray-700">{t.description}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+        {canSeePostings && (
+          <div className={card}>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-semibold text-gray-900">Recent GL postings</h3>
+              <EntityLink
+                type="glAccount"
+                id={till.account}
+                label={<span className="text-sm text-blue-600 hover:underline">View all</span>}
+              />
             </div>
-          )}
-        </div>
+            {postingsLoading ? (
+              <p className="text-sm text-gray-500">Loading postings...</p>
+            ) : !postings || postings.results.length === 0 ? (
+              <p className="text-sm text-gray-500">No postings found.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-gray-500 border-b">
+                      <th className="py-2 pr-4">Date</th>
+                      <th className="py-2 pr-4">Reference</th>
+                      <th className="py-2">Description</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {postings.results.map(t => (
+                      <tr key={t.id}>
+                        <td className="py-2 pr-4 text-gray-600">{formatDay(t.date)}</td>
+                        <td className="py-2 pr-4">
+                          <TransactionLink id={t.id} label={t.reference_number || `#${t.id}`} />
+                        </td>
+                        <td className="py-2 text-gray-700">{t.description}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

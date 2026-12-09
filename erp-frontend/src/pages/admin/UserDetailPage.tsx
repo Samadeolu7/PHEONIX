@@ -4,6 +4,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Edit, KeyRound, Mail, Building2, Shield, Calendar, User } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { userManagementService } from '../../services/userManagementService';
+import { usePermission } from '../../hooks/usePermissions';
+import { matchRoutePage } from '../../config/routeToPageMap';
 
 const formatDateTime = (value: string | null | undefined) =>
   value ? new Date(value).toLocaleString() : 'Never';
@@ -11,6 +13,12 @@ const formatDateTime = (value: string | null | undefined) =>
 const UserDetailPage: React.FC = () => {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
+  const { hasPageAccess } = usePermission();
+  const canEditUser = hasPageAccess('users', 'staff-users', 'edit');
+  const overridesMatch = matchRoutePage('/admin/user-overrides');
+  const canOpenOverrides =
+    !overridesMatch ||
+    hasPageAccess(overridesMatch.module, overridesMatch.page, overridesMatch.action);
 
   const {
     data: user,
@@ -68,20 +76,24 @@ const UserDetailPage: React.FC = () => {
             </div>
           </div>
           <div className="flex space-x-3">
-            <Link
-              to="/admin/users"
-              className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors duration-200 flex items-center"
-            >
-              <Edit className="h-4 w-4 mr-2" />
-              Edit
-            </Link>
-            <Link
-              to={`/admin/user-overrides?user=${user.id}`}
-              className="bg-white text-gray-700 border border-gray-300 px-4 py-2 rounded-lg hover:bg-gray-50 transition-colors duration-200 flex items-center"
-            >
-              <KeyRound className="h-4 w-4 mr-2" />
-              Permission overrides
-            </Link>
+            {canEditUser && (
+              <Link
+                to="/admin/users"
+                className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors duration-200 flex items-center"
+              >
+                <Edit className="h-4 w-4 mr-2" />
+                Edit
+              </Link>
+            )}
+            {canOpenOverrides && (
+              <Link
+                to={`/admin/user-overrides?user=${user.id}`}
+                className="bg-white text-gray-700 border border-gray-300 px-4 py-2 rounded-lg hover:bg-gray-50 transition-colors duration-200 flex items-center"
+              >
+                <KeyRound className="h-4 w-4 mr-2" />
+                Permission overrides
+              </Link>
+            )}
           </div>
         </div>
 
