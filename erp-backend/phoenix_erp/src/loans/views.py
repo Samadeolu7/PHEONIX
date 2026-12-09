@@ -777,10 +777,33 @@ class LoanAccountViewSet(ScopedModelViewSet):
                 {'detail': 'A rejection reason is required.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        loan.status = 'rejected'
-        loan.rejection_reason = reason
-        loan.save(update_fields=['status', 'rejection_reason', 'updated_at'])
-        return Response(LoanAccountDetailSerializer(loan, context={'request': request}).data)
+        # Fees already taken for this loan (at registration/approval) must go
+        # back to the client: the loan will never be paid out, and a new
+        # application charges them again. Rejection and refund succeed or
+        # fail together.
+        from django.db import transaction as _reject_tx
+        from .services import refund_loan_fees
+        try:
+            with _reject_tx.atomic():
+                loan.status = 'rejected'
+                loan.rejection_reason = reason
+                loan.save(update_fields=['status', 'rejection_reason', 'updated_at'])
+                refund = refund_loan_fees(
+                    loan, request.user,
+                    reason=f"Loan {loan.loan_number} rejected — fees refunded",
+                )
+        except ValidationError as exc:
+            return Response(
+                {'detail': 'Could not refund this loan\'s fees, so it was not rejected: '
+                           + ' '.join(exc.messages)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        data = dict(LoanAccountDetailSerializer(loan, context={'request': request}).data)
+        data['fees_refunded'] = str(refund['refunded_total'])
+        data['cash_fees_to_refund_at_till'] = [
+            {'description': d, 'amount': str(a)} for d, a in refund['cash_fees']
+        ]
+        return Response(data)
 
     @action(detail=True, methods=['post'])
     def write_off(self, request, pk=None):

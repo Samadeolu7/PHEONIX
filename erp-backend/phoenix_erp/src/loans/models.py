@@ -1295,7 +1295,13 @@ class LoanAccount(TimeStampedModel, BranchScopedModel, SoftDeleteModel):
         # total_outstanding figure already validated against `amount` above,
         # so a full payoff (amount == total_outstanding) still clears the
         # penalty balance in full, it just isn't privileged over the rest.
-        if total_outstanding > 0:
+        # A payment of the whole balance is a payoff: it must clear every
+        # component exactly, however the proportional split below would round.
+        is_full_payoff = total_outstanding > 0 and amount == total_outstanding
+
+        if is_full_payoff:
+            penalty_payment = max(self.outstanding_penalties, Decimal('0.00'))
+        elif total_outstanding > 0:
             penalty_payment = (
                 amount * self.outstanding_penalties / total_outstanding
             ).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
@@ -1367,6 +1373,19 @@ class LoanAccount(TimeStampedModel, BranchScopedModel, SoftDeleteModel):
         principal_payment += remaining
         remaining = Decimal('0.00')
 
+        if is_full_payoff:
+            # The schedule rows don't always add up to the loan's own
+            # outstanding interest/fees (schedule drift), so the loop above can
+            # leave interest/fees owing and push the difference into principal
+            # (driving it below zero). The balances still net to zero, but the
+            # loan then never closed and the daily job kept charging penalties
+            # on a loan the client had paid off. Settle each component at its
+            # actual outstanding amount; principal takes whatever is left, so
+            # the split still adds up to the cash received.
+            interest_payment = max(self.outstanding_interest, Decimal('0.00'))
+            fee_payment = max(self.outstanding_fees, Decimal('0.00'))
+            principal_payment = amount - penalty_payment - interest_payment - fee_payment
+
         self.outstanding_interest -= interest_payment
         self.interest_paid += interest_payment
         self.outstanding_fees -= fee_payment
@@ -1380,8 +1399,14 @@ class LoanAccount(TimeStampedModel, BranchScopedModel, SoftDeleteModel):
         if self.status == 'defaulted' and self.total_outstanding > 0:
             self.status = 'active'
 
-        # Check if fully paid
-        if self.outstanding_principal == 0 and self.total_outstanding == 0:
+        # Check if fully paid. A payoff closes the loan even if a component was
+        # left a few kobo off by older drift: nothing is owed in total, so any
+        # residue is reclassified to zero (no cash or GL effect — it nets out).
+        if is_full_payoff or self.total_outstanding <= 0:
+            self.outstanding_principal = Decimal('0.00')
+            self.outstanding_interest = Decimal('0.00')
+            self.outstanding_fees = Decimal('0.00')
+            self.outstanding_penalties = Decimal('0.00')
             self.status = 'paid_off'
             self.closed_date = payment_date
 
@@ -1736,6 +1761,28 @@ class LoanAccount(TimeStampedModel, BranchScopedModel, SoftDeleteModel):
                     fees_applied=leftover_fees,
                     penalty_applied=leftover_penalty,
                 )
+
+        # A paid-off loan owes nothing, so no installment may stay open: an
+        # open row (left short only by schedule drift) is what the daily
+        # penalty job and the arrears figures read. A zero allocation is
+        # recorded for each row closed here so that reversing this payment
+        # reopens it.
+        if self.status == 'paid_off':
+            for schedule in self.repayment_schedule.filter(
+                status__in=['pending', 'partial', 'overdue'],
+            ):
+                schedule.status = 'paid'
+                schedule.payment_date = payment_date
+                if payment_date and schedule.due_date and payment_date > schedule.due_date:
+                    schedule.days_late = (payment_date - schedule.due_date).days
+                schedule.save()
+                self.installments_paid += 1
+                if journal_entry is not None:
+                    LoanRepaymentAllocation.objects.create(
+                        loan=self, schedule=schedule, journal_entry=journal_entry,
+                        principal_applied=Decimal('0.00'), interest_applied=Decimal('0.00'),
+                        fees_applied=Decimal('0.00'), penalty_applied=Decimal('0.00'),
+                    )
 
     def mark_overdue_installments(self):
         """
