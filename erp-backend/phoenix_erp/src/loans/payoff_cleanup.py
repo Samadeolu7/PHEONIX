@@ -9,15 +9,23 @@ daily job kept charging late penalties on it.
 A loan is caught here when principal + interest + fees net to zero (or less)
 while it is still active/disbursed/defaulted. Closing it:
 
-  1. takes its last standing repayment (LNPMT) journal as the payoff;
-  2. reverses every penalty accrual (LNPEN) posted after that payoff — the
-     client owed nothing then. Client statements hide reversed entries and
-     their reversals, so the client sees only what was really charged;
-  3. if nothing beyond a TOLERANCE rounding residue is then owed, zeroes the
-     balances, marks every open schedule row paid as of the payoff date and
-     marks the loan paid_off with closed_date = payoff date.
+  1. takes its last standing repayment (LNPMT) journal as the payoff. A loan
+     imported from the legacy system with nothing owed may have no repayment
+     here at all (it was repaid before the migration): its payoff date is the
+     last installment payment date the import recorded, else its maturity;
+  2. reverses every penalty accrual (LNPEN) posted after that payoff (for a
+     legacy loan with no repayment here: all of them) — the client owed
+     nothing then. Client statements hide reversed entries and their
+     reversals, so the client sees only what was really charged;
+  3. if what is left on the loan's GL account is a kobo residue (up to
+     TOLERANCE), clears it to the branch's Rounding Differences account
+     (5390, created on first use);
+  4. if nothing beyond TOLERANCE is then owed, zeroes the balances, marks
+     every open schedule row paid as of the payoff date and marks the loan
+     paid_off with closed_date = payoff date.
 
-Anything still owing after step 2 is refused (needs review).
+Refused (needs review): anything still owing after step 2, a GL account that
+still holds more than TOLERANCE, and a native loan with no repayment.
 
 Used by the close_paid_off_loans command and the Loan clean-up page.
 """
@@ -26,6 +34,7 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.db import transaction as db_transaction
 from django.db.models import F, Q
+from django.utils import timezone
 
 OPEN_STATUSES = ('active', 'disbursed', 'defaulted')
 TOLERANCE = Decimal('0.05')
@@ -57,8 +66,11 @@ def plan(loan) -> dict:
     """
     from transactions.models import Transaction
 
-    result = {'eligible': False, 'reason': '', 'payoff': None, 'late_penalties': [],
-              'late_penalty_total': Decimal('0.00'), 'still_owed': Decimal('0.00')}
+    from loans.models import LoanAccount
+
+    result = {'eligible': False, 'reason': '', 'payoff': None, 'payoff_date': None,
+              'late_penalties': [], 'late_penalty_total': Decimal('0.00'),
+              'still_owed': Decimal('0.00'), 'kobo_residue': Decimal('0.00')}
 
     if loan.status not in OPEN_STATUSES:
         result['reason'] = f'Loan is {loan.get_status_display()}, not open.'
@@ -74,17 +86,29 @@ def plan(loan) -> dict:
         Transaction.all_objects.filter(standing, series__code='LNPMT', entries__account=loan.account)
         .distinct().order_by('-date', '-created_at').first()
     )
-    if payoff is None:
+    penalties = Transaction.all_objects.filter(
+        standing, series__code='LNPEN', entries__account=loan.account,
+    )
+    if payoff is not None:
+        result['payoff'] = payoff
+        result['payoff_date'] = payoff.date
+        penalties = penalties.filter(created_at__gt=payoff.created_at)
+    elif loan.origin == LoanAccount.ORIGIN_LEGACY_IMPORT:
+        # Repaid in the legacy system before the migration: no repayment
+        # here, and no penalty here was ever owed.
+        last_paid = (
+            loan.repayment_schedule.filter(payment_date__isnull=False)
+            .order_by('-payment_date').values_list('payment_date', flat=True).first()
+        )
+        result['payoff_date'] = last_paid or loan.maturity_date or loan.disbursement_date
+    else:
         result['reason'] = 'Nothing owed on principal, interest or fees, but no repayment was found.'
         return result
-    result['payoff'] = payoff
+    if result['payoff_date'] is None:
+        result['reason'] = 'No payoff date could be found for this loan.'
+        return result
 
-    late = list(
-        Transaction.all_objects.filter(
-            standing, series__code='LNPEN', entries__account=loan.account,
-            created_at__gt=payoff.created_at,
-        ).distinct().order_by('date', 'created_at')
-    )
+    late = list(penalties.distinct().order_by('date', 'created_at'))
     late_total = sum((_net_debit_on(t, loan.account) for t in late), Decimal('0.00'))
     still_owed = non_penalty + loan.outstanding_penalties - late_total
     result.update(late_penalties=late, late_penalty_total=late_total, still_owed=still_owed)
@@ -95,6 +119,16 @@ def plan(loan) -> dict:
             f'after payoff. Check this loan by hand.'
         )
         return result
+
+    # What the books hold on the loan once those penalties are reversed.
+    gl_after = (loan.account.balance or Decimal('0.00')) - late_total
+    if abs(gl_after) > TOLERANCE:
+        result['reason'] = (
+            f'The loan\'s ledger account still holds ₦{gl_after:,.2f} although the loan shows '
+            f'nothing owed. Check this loan by hand.'
+        )
+        return result
+    result['kobo_residue'] = gl_after
     result['eligible'] = True
     return result
 
@@ -114,7 +148,9 @@ def describe(loan, p=None) -> dict:
         'outstanding_interest': str(loan.outstanding_interest),
         'outstanding_fees': str(loan.outstanding_fees),
         'outstanding_penalties': str(loan.outstanding_penalties),
-        'paid_off_on': p['payoff'].date.isoformat() if p['payoff'] else None,
+        'paid_off_on': p['payoff_date'].isoformat() if p['payoff_date'] else None,
+        'legacy': p['payoff'] is None and p['payoff_date'] is not None,
+        'kobo_residue': str(p['kobo_residue']),
         'late_penalty_count': len(p['late_penalties']),
         'late_penalty_total': str(p['late_penalty_total']),
         'still_owed': str(p['still_owed']),
@@ -123,9 +159,61 @@ def describe(loan, p=None) -> dict:
     }
 
 
+ROUNDING_ACCOUNT_NAME = 'Rounding Differences'
+
+
+def rounding_account_for(loan):
+    """The loan's branch's Rounding Differences account (5390), created if missing."""
+    from accounts.utils.account_creation import get_system_account
+
+    account = get_system_account('rounding_differences', owner=loan.owner, branch=loan.branch)
+    if account.name != ROUNDING_ACCOUNT_NAME:
+        raise ValidationError(
+            f"{loan.loan_number} was not closed: account {account.code} in "
+            f"{getattr(loan.branch, 'name', 'its branch')} is \"{account.name}\", not the "
+            f"{ROUNDING_ACCOUNT_NAME} account kobo balances are cleared to."
+        )
+    return account
+
+
+def _clear_kobo(loan, amount, rounding_account, user, on_date):
+    """Clear a kobo residue on the loan's GL account to the Rounding Differences account."""
+    from transactions.models import (
+        Transaction as JournalEntry,
+        TransactionEntry as JournalEntryLine,
+        TransactionSeries,
+    )
+
+    series, _ = TransactionSeries.objects.get_or_create(
+        code='LNRND', defaults={'description': 'Loan Rounding Balances Cleared'},
+    )
+    journal = JournalEntry.objects.create(
+        series=series,
+        date=on_date,
+        description=f"Rounding balance cleared on loan closure – {loan.loan_number}",
+        owner=loan.owner,
+        branch=loan.branch,
+        created_by=user,
+        tenant=loan.tenant,
+    )
+    # A debit balance left on the loan is cleared by crediting it; a credit
+    # balance by debiting it. The rounding account takes the other side.
+    loan_side, ctrl_side = (
+        (JournalEntryLine.CREDIT, JournalEntryLine.DEBIT) if amount > 0
+        else (JournalEntryLine.DEBIT, JournalEntryLine.CREDIT)
+    )
+    JournalEntryLine.objects.create(transaction=journal, account=loan.account, side=loan_side, amount=abs(amount))
+    JournalEntryLine.objects.create(transaction=journal, account=rounding_account, side=ctrl_side, amount=abs(amount))
+    journal.post()
+    return journal
+
+
 @db_transaction.atomic
 def close(loan, user=None) -> dict:
-    """Close a paid-off loan left open. Raises ValidationError if it isn't one."""
+    """
+    Close a paid-off loan left open. Raises ValidationError if it isn't one.
+    Any kobo left on the loan's GL account goes to Rounding Differences.
+    """
     from common.models import FinancialAuditLog, log_financial_event
     from loans.models import LoanAccount
 
@@ -133,16 +221,21 @@ def close(loan, user=None) -> dict:
     p = plan(loan)
     if not p['eligible']:
         raise ValidationError(f"{loan.loan_number} was not closed: {p['reason']}")
-    payoff = p['payoff']
+    payoff_date = p['payoff_date']
+    payoff_ref = p['payoff'].reference_number if p['payoff'] else None
+
+    kobo = p['kobo_residue']
+    ctrl = rounding_account_for(loan) if kobo else None
 
     for txn in p['late_penalties']:
         txn.reverse(user, reason=REVERSAL_REASON)
+    kobo_journal = _clear_kobo(loan, kobo, ctrl, user, timezone.now().date()) if kobo else None
 
     rows_closed = 0
     for row in loan.repayment_schedule.filter(status__in=['pending', 'partial', 'overdue']):
         row.status = 'paid'
-        row.payment_date = payoff.date
-        row.days_late = max(0, (payoff.date - row.due_date).days) if row.due_date else 0
+        row.payment_date = payoff_date
+        row.days_late = max(0, (payoff_date - row.due_date).days) if row.due_date else 0
         row.save(update_fields=['status', 'payment_date', 'days_late', 'updated_at'])
         rows_closed += 1
 
@@ -161,7 +254,7 @@ def close(loan, user=None) -> dict:
     loan.days_in_arrears = 0
     loan.installments_paid = loan.repayment_schedule.filter(status='paid').count()
     loan.status = 'paid_off'
-    loan.closed_date = payoff.date
+    loan.closed_date = payoff_date
     loan.save(update_fields=[
         'outstanding_principal', 'outstanding_interest', 'outstanding_fees',
         'outstanding_penalties', 'arrears_amount', 'days_in_arrears',
@@ -175,13 +268,18 @@ def close(loan, user=None) -> dict:
         record_id=str(loan.pk),
         amount=-p['late_penalty_total'],
         description=(
-            f'Closed paid-off loan {loan.loan_number}: paid in full on {payoff.date} but left '
+            f'Closed paid-off loan {loan.loan_number}: paid in full on {payoff_date} but left '
             f'open; reversed {len(p["late_penalties"])} penalty charge(s) after payoff '
-            f'({p["late_penalty_total"]:,.2f}), closed {rows_closed} schedule row(s).'
+            f'({p["late_penalty_total"]:,.2f}), closed {rows_closed} schedule row(s)'
+            + (f', cleared ₦{kobo:,.2f} to {ctrl.code}.' if kobo else '.')
         ),
         extra={
             'loan_number': loan.loan_number,
-            'payoff_journal': payoff.reference_number,
+            'payoff_journal': payoff_ref,
+            'legacy_no_repayment': p['payoff'] is None,
+            'kobo_cleared': str(kobo),
+            'kobo_journal': kobo_journal.reference_number if kobo_journal else None,
+            'rounding_account': ctrl.code if ctrl else None,
             'reversed_penalties': [t.reference_number for t in p['late_penalties']],
             'reversed_total': str(p['late_penalty_total']),
             'rows_closed': rows_closed,
@@ -189,5 +287,6 @@ def close(loan, user=None) -> dict:
             'source': 'loans.payoff_cleanup',
         },
     )
-    return {'loan_number': loan.loan_number, 'paid_off_on': payoff.date.isoformat(),
-            'penalties_reversed': str(p['late_penalty_total']), 'rows_closed': rows_closed}
+    return {'loan_number': loan.loan_number, 'paid_off_on': payoff_date.isoformat(),
+            'penalties_reversed': str(p['late_penalty_total']), 'rows_closed': rows_closed,
+            'kobo_cleared': str(kobo)}

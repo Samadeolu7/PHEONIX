@@ -665,6 +665,14 @@ SYSTEM_ACCOUNTS = {
         'name': 'Transfer Shrinkage', 'account_type': 'EXPENSE',
         'parent_name': 'Administrative and General Expenses',
     },
+    # Kobo rounding left on customer balances (e.g. a loan's ledger account
+    # once the loan is fully paid) is cleared here, so every branch books
+    # rounding to the same place. 5390 is free in both chart setups.
+    'rounding_differences': {
+        'parent_code': '5300', 'child_suffix': '090',
+        'name': 'Rounding Differences', 'account_type': 'EXPENSE',
+        'parent_name': 'Administrative and General Expenses',
+    },
     # Asset disposal gain / loss accounts (FIRS: other income 4200, other expenses 5400)
     'asset_disposal': {
         'parent_code': '1900', 'child_suffix': '001',

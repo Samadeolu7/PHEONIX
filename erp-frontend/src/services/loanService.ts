@@ -914,6 +914,14 @@ export const loanService = {
     return api.post(`${BASE}/accounts/${id}/close-paid-off/`);
   },
 
+  /** Close every loan on the list that can be closed; the rest come back in `skipped`. */
+  async closeAllPaidOffLoans(): Promise<{
+    closed: { loan_number: string }[];
+    skipped: { loan_number: string; reason: string }[];
+  }> {
+    return api.post(`${BASE}/accounts/cleanup/close-all-paid-off/`);
+  },
+
   async listRejectedFeeRefunds(): Promise<RejectedFeeRefund[]> {
     const res = await api.get(`${BASE}/accounts/cleanup/fee-refunds/`);
     return Array.isArray(res) ? res : (res?.results ?? []);
@@ -1052,6 +1060,10 @@ export interface PaidOffOpenLoan {
   outstanding_fees: string;
   outstanding_penalties: string;
   paid_off_on: string | null;
+  /** Imported from the legacy system and repaid there (no repayment in this system). */
+  legacy: boolean;
+  /** Kobo left on the loan's ledger account, cleared to Rounding Differences (5390) on closing. */
+  kobo_residue: string;
   late_penalty_count: number;
   late_penalty_total: string;
   still_owed: string;
