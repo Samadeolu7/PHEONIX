@@ -2,7 +2,12 @@ import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ChevronDown, ChevronRight, ExternalLink, Loader2, MapPin } from 'lucide-react';
-import { clockService, StaffLocationGap, StaffLocationRow } from '../../services/clockService';
+import {
+  clockService,
+  StaffLocationGap,
+  StaffLocationRow,
+  StaffTrackingEventRow,
+} from '../../services/clockService';
 import { localDateString } from '../../utils/geolocation';
 
 const InOffice: React.FC<{ value: boolean | null }> = ({ value }) =>
@@ -23,6 +28,106 @@ const GapNote: React.FC<{ gap: StaffLocationGap }> = ({ gap }) => (
     {gap.from}–{gap.ongoing ? 'now' : gap.to} ({gap.minutes} min): {gap.label}
   </span>
 );
+
+/** One line of the condensed app activity. */
+interface ActivityItem {
+  from: string;
+  to: string;
+  label: string;
+  detail?: string;
+  count: number;
+}
+
+const minutes = (hhmm: string) => {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+};
+
+/**
+ * Condenses the raw event list: "in the background" followed by "back in
+ * Phoenix" within a few minutes becomes "in and out of Phoenix", and
+ * repeats of the same thing in a row become one line with a count.
+ */
+function condenseActivity(events: StaffTrackingEventRow[]): ActivityItem[] {
+  const steps: ActivityItem[] = [];
+  for (let i = 0; i < events.length; i++) {
+    const e = events[i];
+    const next = events[i + 1];
+    if (
+      e.event === 'backgrounded' &&
+      next?.event === 'returned' &&
+      minutes(next.time) - minutes(e.time) <= 5
+    ) {
+      steps.push({ from: e.time, to: next.time, label: 'in and out of Phoenix', count: 1 });
+      i++;
+      continue;
+    }
+    steps.push({
+      from: e.time,
+      to: e.time,
+      label: e.label.charAt(0).toLowerCase() + e.label.slice(1),
+      detail: e.detail || undefined,
+      count: 1,
+    });
+  }
+  const out: ActivityItem[] = [];
+  for (const st of steps) {
+    const last = out[out.length - 1];
+    if (last && last.label === st.label && last.detail === st.detail) {
+      last.to = st.to;
+      last.count += 1;
+    } else {
+      out.push({ ...st });
+    }
+  }
+  return out;
+}
+
+const SHOW_FIRST = 12;
+
+const AppActivity: React.FC<{ events: StaffTrackingEventRow[] }> = ({ events }) => {
+  const [all, setAll] = useState(false);
+  const items = condenseActivity(events);
+  const counts = new Map<string, number>();
+  events.forEach(e => counts.set(e.label, (counts.get(e.label) || 0) + 1));
+  const shown = all ? items : items.slice(0, SHOW_FIRST);
+  return (
+    <div className="mb-2 pl-5 text-xs text-gray-600">
+      <p>
+        <span className="font-medium text-gray-700">App activity:</span>{' '}
+        {[...counts.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .map(([label, n]) => `${label} ×${n}`)
+          .join(' · ')}
+      </p>
+      <ul className="mt-1 space-y-0.5">
+        {shown.map((it, i) => (
+          <li key={i}>
+            <span className="tabular-nums text-gray-500">
+              {it.from}
+              {it.to !== it.from && `–${it.to}`}
+            </span>{' '}
+            {it.label}
+            {it.count > 1 && <span className="font-medium"> ×{it.count}</span>}
+            {it.detail && <span className="text-gray-500"> ({it.detail})</span>}
+          </li>
+        ))}
+      </ul>
+      {items.length > SHOW_FIRST && (
+        <button
+          type="button"
+          onClick={ev => {
+            ev.stopPropagation();
+            setAll(a => !a);
+          }}
+          className="mt-1 font-medium text-blue-600 hover:underline"
+        >
+          {all ? 'Show less' : `Show all ${items.length}`}
+        </button>
+      )}
+    </div>
+  );
+};
 
 const distance = (m: number | null) =>
   m == null ? '—' : m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`;
@@ -230,20 +335,7 @@ const StaffLocationsPage: React.FC = () => {
                                 </ul>
                               </div>
                             )}
-                            {(r.events || []).length > 0 && (
-                              <p className="mb-2 pl-5 text-xs text-gray-600">
-                                <span className="font-medium text-gray-700">App activity:</span>{' '}
-                                {r.events!.map((e, i) => (
-                                  <span key={i}>
-                                    {i > 0 && ' · '}
-                                    {e.time} {e.label.toLowerCase()}
-                                    {e.detail && (
-                                      <span className="text-gray-500"> ({e.detail})</span>
-                                    )}
-                                  </span>
-                                ))}
-                              </p>
-                            )}
+                            {(r.events || []).length > 0 && <AppActivity events={r.events!} />}
                             <table className="w-full text-xs">
                               <thead className="text-gray-500">
                                 <tr>
