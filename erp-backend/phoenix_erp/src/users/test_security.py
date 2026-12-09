@@ -1,4 +1,6 @@
 """Self-registration switch and tenant endpoint isolation."""
+import secrets
+
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase, override_settings
@@ -15,7 +17,7 @@ TENANTS_URL = '/api/users/tenants/'
 
 class SelfRegistrationTests(TestCase):
     PAYLOAD = {
-        'username': 'newowner', 'email': 'new@x.com', 'password': 'Str0ng!Passw0rd#42',
+        'username': 'newowner', 'email': 'new@x.com', 'password': 'Aa1!' + secrets.token_urlsafe(16),  # generated per run
         'tenant_name': 'Brand New Co',
     }
 
