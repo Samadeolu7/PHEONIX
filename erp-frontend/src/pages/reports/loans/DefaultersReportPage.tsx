@@ -20,6 +20,7 @@ import {
 import { loanService, LoanAccountList } from '../../../services/loanService';
 import { BRAND } from '../../../constants/brand';
 import { useAutoRefresh } from '../../../hooks/useAutoRefresh';
+import { ClientLink, LoanLink } from '../../../components/entities';
 
 // Background refresh so loan status changes from the daily loan-status cron
 // (arrears/risk/penalties) surface without a manual refresh.
@@ -438,10 +439,10 @@ export default function DefaultersReportPage() {
                 {sorted.map((loan, idx) => (
                     <tr key={loan.id} className={arrearsRowClass(loan.days_in_arrears)}>
                       <td className="px-4 py-3 text-gray-400 tabular-nums">{idx + 1}</td>
-                      <td className="px-4 py-3 font-medium text-gray-900">{loan.client_name}</td>
+                      <td className="px-4 py-3 font-medium text-gray-900"><ClientLink id={loan.client} name={loan.client_name} branchId={loan.branch} /></td>
                       <td className="px-4 py-3 text-gray-600 text-xs">{loan.client_phone || '—'}</td>
                       <td className="px-4 py-3 text-gray-600 text-xs">{loan.group_name || '—'}</td>
-                      <td className="px-4 py-3 font-mono text-xs text-gray-700">{loan.loan_number}</td>
+                      <td className="px-4 py-3 font-mono text-xs text-gray-700"><LoanLink id={loan.id} number={loan.loan_number} branchId={loan.branch} /></td>
                       <td className="px-4 py-3 text-gray-600">{loan.product_name}</td>
                       <td className="px-4 py-3 text-right tabular-nums font-semibold text-red-600">
                         {fmt(loan.arrears_amount)}

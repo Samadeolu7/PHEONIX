@@ -4,11 +4,11 @@
  * the approval/disbursement). Collect takes them from the client's savings.
  */
 import React, { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { loanService, UncollectedFee, UncollectedFeesRow } from '../../services/loanService';
+import { ClientLink, LoanLink } from '../../components/entities';
 
 function fmt(n: string | number): string {
   return Number(n || 0).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -173,12 +173,10 @@ export default function UncollectedLoanFeesPage() {
                 return (
                   <tr key={r.id} className="align-top">
                     <td className="px-4 py-3">
-                      <Link to={`/loans/accounts/${r.id}`} className="font-medium text-blue-600 hover:underline">
-                        {r.loan_number}
-                      </Link>
+                      <LoanLink className="font-medium text-blue-600" id={r.id} number={r.loan_number} />
                       <div className="text-xs text-gray-500">{r.product_name} · {r.status}</div>
                     </td>
-                    <td className="px-4 py-3">{r.client_name}</td>
+                    <td className="px-4 py-3"><ClientLink id={r.client_id} name={r.client_name} /></td>
                     <td className="px-4 py-3">{r.branch_name}</td>
                     <td className="px-4 py-3">
                       {r.fees.map((f) => (

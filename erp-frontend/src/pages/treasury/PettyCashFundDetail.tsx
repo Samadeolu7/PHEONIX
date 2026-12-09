@@ -37,6 +37,7 @@ import Dialog, {
 } from '../../components/ui/Dialog';
 import { Button } from '@/components/ui/Button';
 import { Label } from '../../components/ui/Label';
+import { EntityLink } from '../../components/entities';
 
 /** Safely format a nullable/undefined date string; returns fallback on invalid values. */
 const safeDate = (value: string | null | undefined, fmt: string, fallback = '\u2014'): string => {
@@ -204,7 +205,8 @@ export const PettyCashFundDetail: React.FC = () => {
             </h1>
             <p className="text-gray-600 mt-1 flex items-center gap-2 flex-wrap">
               <span>
-                Custodian: {fund.custodian_name} • Status:{' '}
+                Custodian:{' '}
+                <EntityLink type="user" id={fund.custodian} label={fund.custodian_name} /> • Status:{' '}
                 <span
                   className={`font-semibold ${fund.status === 'active' ? 'text-green-600' : 'text-gray-600'}`}
                 >
@@ -353,7 +355,9 @@ export const PettyCashFundDetail: React.FC = () => {
           </div>
           <div>
             <p className="text-sm text-gray-600">Custodian</p>
-            <p className="font-medium">{fund.custodian_name}</p>
+            <p className="font-medium">
+              <EntityLink type="user" id={fund.custodian} label={fund.custodian_name} />
+            </p>
           </div>
           <div>
             <p className="text-sm text-gray-600">GL Account</p>
@@ -595,9 +599,23 @@ export const PettyCashFundDetail: React.FC = () => {
                           className="hover:bg-gray-50 cursor-pointer"
                         >
                           <td className="px-4 py-3 text-sm font-medium text-blue-600">
-                            {voucher.voucher_number}
+                            <EntityLink
+                              type="pettyCashVoucher"
+                              id={voucher.id}
+                              label={voucher.voucher_number}
+                            />
                           </td>
-                          <td className="px-4 py-3 text-sm">{voucher.payee_name}</td>
+                          <td className="px-4 py-3 text-sm">
+                            {voucher.payee_staff ? (
+                              <EntityLink
+                                type="staff"
+                                id={voucher.payee_staff}
+                                label={voucher.payee_name}
+                              />
+                            ) : (
+                              voucher.payee_name
+                            )}
+                          </td>
                           <td className="px-4 py-3 text-sm font-semibold">
                             ₦{parseFloat(voucher.amount).toLocaleString()}
                           </td>

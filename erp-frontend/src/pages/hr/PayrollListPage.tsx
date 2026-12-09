@@ -23,6 +23,7 @@ import { hrService } from '../../services/hrService';
 import { useToast } from '../../hooks/useToast';
 import { ErrorHandler } from '../../utils/errorHandler';
 import { Payroll, PayrollFilters, PayrollStatus } from '../../types/hr';
+import { EntityLink } from '../../components/entities';
 
 const PayrollListPage: React.FC = () => {
   const toast = useToast();
@@ -512,7 +513,7 @@ const PayrollListPage: React.FC = () => {
                     <tr key={payroll.id} className="hover:bg-gray-50">
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="text-sm font-medium text-gray-900">
-                          {payroll.reference_number}
+                          <EntityLink type="payrollRun" id={payroll.id} label={payroll.reference_number} />
                         </div>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">

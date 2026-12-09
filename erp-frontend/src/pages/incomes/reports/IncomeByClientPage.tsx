@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ClientLink } from '../../../components/entities';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, RefreshCw, AlertCircle, Download, Users, ChevronDown } from 'lucide-react';
 import { IncomeClientRow, ClientSortField } from '../../../services/incomeReportsService';
@@ -307,7 +308,7 @@ const IncomeByClientPage: React.FC = () => {
                     <td className="px-5 py-3">
                       <div className="flex items-center gap-3">
                         <div>
-                          <span className="font-medium text-gray-900">{row.client_name}</span>
+                          <span className="font-medium text-gray-900"><ClientLink id={row.client_id} name={row.client_name} /></span>
                           <div className="mt-1 h-1 bg-gray-200 rounded-full w-32 overflow-hidden">
                             <div
                               className="h-full bg-blue-400 rounded-full"

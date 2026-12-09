@@ -22,6 +22,7 @@ import { loanService, LoanAccountList } from '../../services/loanService';
 import { getSavingsAccounts, SavingsAccount } from '../../services/savingsService';
 import api from '../../services/api';
 import { useAutoRefresh } from '../../hooks/useAutoRefresh';
+import { ClientLink } from '../../components/entities';
 
 // Background refresh so member savings/loan balances updated by backend
 // cron jobs (interest posting, loan status) surface without a manual refresh.
@@ -403,7 +404,7 @@ export default function GroupReportPage() {
                                     {groupData[group.id].members.map(m => (
                                       <tr key={m.client.id} className="hover:bg-blue-100/40">
                                         <td className="px-8 py-2.5 font-medium text-gray-900">
-                                          {m.client.full_name}
+                                          <ClientLink id={m.client.id} name={m.client.full_name} />
                                           <span className="ml-2 text-xs text-gray-400">
                                             {m.client.client_id}
                                           </span>

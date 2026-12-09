@@ -50,6 +50,7 @@ export interface ContributionScheduleItem {
   id: number;
   savings_account: number;
   account_number: string;
+  client: number;
   client_name: string;
   product_name: string;
   contribution_cycle: ContributionCycle | null;
@@ -66,6 +67,7 @@ export interface SmartSavingsAccount {
   id: number;
   savings: number;
   account_number: string;
+  client: number;
   client_name: string;
   is_active: boolean;
   start_date: string;
@@ -146,8 +148,10 @@ export interface SmartSaverRow {
   id: number;            // savings account id
   smart_id: number;
   account_number: string;
+  client: number;
   client_name: string;
   client_phone: string | null;
+  branch: number | null;
   branch_name: string | null;
   balance: string;
   is_active: boolean;
@@ -349,6 +353,7 @@ export interface SavingsWithdrawalRequest {
   /** Branch the withdrawal belongs to — the paying bank account must be this branch's. */
   branch?: number | null;
   account_number?: string;
+  client?: number;
   client_name?: string;
   client_phone?: string | null;
   client_bank_name?: string | null;

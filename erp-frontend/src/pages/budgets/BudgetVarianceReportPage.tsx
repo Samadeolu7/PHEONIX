@@ -8,6 +8,7 @@ import { useNavigate, useParams, Link } from 'react-router-dom';
 import { ArrowLeft, AlertTriangle, TrendingDown, TrendingUp, Minus } from 'lucide-react';
 import { useBudgetVarianceReport } from '../../hooks/useBudgets';
 import type { VarianceReportFilters, AccountType } from '../../types/budgets';
+import { EntityLink } from '../../components/entities';
 
 const fmt = (val?: string | number | null): string => {
   if (val === null || val === undefined) return '—';
@@ -354,7 +355,11 @@ const BudgetVarianceReportPage: React.FC = () => {
                   <tr key={line.id} className="hover:bg-gray-50">
                     <td className="px-4 py-2">
                       <div className="font-medium text-gray-900">
-                        {line.account_name ?? `Account #${line.account}`}
+                        <EntityLink
+                          type="glAccount"
+                          id={line.account}
+                          label={line.account_name ?? `Account #${line.account}`}
+                        />
                       </div>
                       {line.account_code && (
                         <div className="text-xs text-gray-400">{line.account_code}</div>

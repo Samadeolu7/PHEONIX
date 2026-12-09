@@ -11,6 +11,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { ClientLink, SavingsAccountLink } from '../../components/entities';
 import { ChevronLeft, Loader2, AlertCircle, CheckCircle, Save, Search } from 'lucide-react';
 import { api as apiClient } from '../../api';
 import { useSavingsAccounts, useBulkSetContributionAmounts } from '../../hooks/useSavings';
@@ -222,8 +223,12 @@ export default function SavingsProductContributionsPage() {
               <tbody className="divide-y divide-gray-100">
                 {filtered.map(acc => (
                   <tr key={acc.id} className={isDirty(acc) ? 'bg-amber-50' : undefined}>
-                    <td className="px-4 py-2.5 text-gray-900 font-medium">{acc.account_number}</td>
-                    <td className="px-4 py-2.5 text-gray-700">{acc.client_name}</td>
+                    <td className="px-4 py-2.5 text-gray-900 font-medium">
+                      <SavingsAccountLink id={acc.id} number={acc.account_number} branchId={acc.branch} />
+                    </td>
+                    <td className="px-4 py-2.5 text-gray-700">
+                      <ClientLink id={acc.client} name={acc.client_name} branchId={acc.branch} />
+                    </td>
                     <td className="px-4 py-2.5 text-right text-gray-400">
                       {acc.product_contribution_amount ? `₦${fmt(acc.product_contribution_amount)}` : '—'}
                     </td>

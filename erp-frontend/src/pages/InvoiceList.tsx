@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { EntityLink, ClientLink } from '../components/entities';
 import { useNavigate } from 'react-router-dom';
 import {
   Receipt,
@@ -21,7 +22,9 @@ interface Invoice {
   invoice_number: string;
   invoice_date: string;
   due_date: string;
+  client?: number;
   client_name: string;
+  branch_id?: number;
   total_amount: number;
   paid_amount: number;
   amount_due: number;
@@ -471,11 +474,11 @@ const InvoiceList = () => {
                   >
                     <td style={{ padding: '16px' }}>
                       <span style={{ fontWeight: '500', color: '#1f2937' }}>
-                        {invoice.invoice_number}
+                        <EntityLink type="invoice" id={invoice.id} label={invoice.invoice_number} branchId={invoice.branch_id} />
                       </span>
                     </td>
                     <td style={{ padding: '16px' }}>
-                      <span style={{ color: '#374151' }}>{invoice.client_name}</span>
+                      <span style={{ color: '#374151' }}><ClientLink id={invoice.client} name={invoice.client_name} branchId={invoice.branch_id} /></span>
                     </td>
                     <td style={{ padding: '16px' }}>
                       <span style={{ color: '#6b7280', fontSize: '14px' }}>

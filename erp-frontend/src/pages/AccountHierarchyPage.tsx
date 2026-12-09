@@ -1,5 +1,6 @@
 ﻿import React, { useState, useEffect } from 'react';
 import { ChevronDown, ChevronRight, BookOpen, Search, Plus } from 'lucide-react';
+import { EntityLink } from '../components/entities';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
 
@@ -270,7 +271,7 @@ const AccountHierarchyPage: React.FC = () => {
           <div
             className={`flex-1 text-sm ${isParent ? 'font-semibold text-gray-900' : 'text-gray-700'}`}
           >
-            {account.name}
+            <EntityLink type="glAccount" id={account.id} label={account.name} />
           </div>
 
           <div className="hidden md:block w-24 text-center flex-shrink-0 mr-4">

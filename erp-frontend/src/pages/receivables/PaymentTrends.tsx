@@ -1,4 +1,5 @@
 // src/pages/receivables/PaymentTrends.tsx
+import { ClientLink } from '../../components/entities';
 import React, { useState, useEffect } from 'react';
 import { receivablesService } from '../../services/receivablesService';
 import { useToast } from '../../hooks/useToast';
@@ -610,7 +611,7 @@ const PaymentTrends: React.FC = () => {
                         <tr key={customer.client_id} className="hover:bg-gray-50">
                           <td className="px-6 py-4 whitespace-nowrap">
                             <div className="text-sm font-medium text-gray-900">
-                              {customer.client_name}
+                              <ClientLink id={customer.client_id} name={customer.client_name} />
                             </div>
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap">

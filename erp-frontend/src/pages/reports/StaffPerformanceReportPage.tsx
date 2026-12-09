@@ -50,6 +50,7 @@ import {
 } from '../../services/portfolioPerformanceService';
 import { BRAND } from '../../constants/brand';
 import { useAutoRefresh } from '../../hooks/useAutoRefresh';
+import { StaffLink } from '../../components/entities';
 
 // Background refresh so cron-driven loan status/collection changes surface
 // without a manual refresh.
@@ -277,7 +278,7 @@ export default function StaffPerformanceReportPage() {
                               {expanded.has(row.staff_id) ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                             </td>
                             <td className="px-4 py-2 text-gray-600">{row.label}</td>
-                            <td className="px-4 py-2 font-medium text-gray-800">{row.name}</td>
+                            <td className="px-4 py-2 font-medium text-gray-800"><StaffLink id={row.staff_id} name={row.name} /></td>
                             <td className="px-4 py-2 text-right text-gray-600">{formatNaira(row.disbursed_amount)}</td>
                             <td className="px-4 py-2 text-right text-gray-600">{formatNaira(row.amount_due)}</td>
                             <td className="px-4 py-2 text-right text-gray-600">{formatNaira(row.collections_received)}</td>

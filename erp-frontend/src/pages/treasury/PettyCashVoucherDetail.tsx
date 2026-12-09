@@ -40,6 +40,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { bankService } from '../../services/bankService';
 import type { BankAccount } from '../../types/banks';
 import { bankAccountsForBranch } from '../../utils/bankAccounts';
+import { EntityLink } from '../../components/entities';
 
 const STATUS_INFO = {
   draft: { color: 'bg-gray-100 text-gray-800', icon: ClockIcon, label: 'Draft' },
@@ -362,7 +363,11 @@ export const PettyCashVoucherDetail: React.FC = () => {
               <div>
                 <p className="text-sm text-gray-600">Payee</p>
                 <p className="font-medium">
-                  {voucher.payee_name}
+                  {voucher.payee_staff ? (
+                    <EntityLink type="staff" id={voucher.payee_staff} label={voucher.payee_name} />
+                  ) : (
+                    voucher.payee_name
+                  )}
                   {voucher.payee_staff_name && (
                     <span className="text-gray-500 font-normal"> ({voucher.payee_staff_name})</span>
                   )}
@@ -416,7 +421,9 @@ export const PettyCashVoucherDetail: React.FC = () => {
                           <td className="py-1.5 pr-3">
                             {line.staff_name ? (
                               <>
-                                <span className="text-gray-900">{line.staff_name}</span>
+                                <span className="text-gray-900">
+                                  <EntityLink type="staff" id={line.staff} label={line.staff_name} />
+                                </span>
                                 {isBankTransferVoucher && line.staff_bank_account_number && (
                                   <span className="block text-xs text-gray-500">
                                     {line.staff_bank_name || '—'} — {line.staff_bank_account_number}
@@ -514,7 +521,7 @@ export const PettyCashVoucherDetail: React.FC = () => {
                 <div className="flex-1 pb-4">
                   <p className="font-medium">Requested</p>
                   <p className="text-sm text-gray-600">
-                    By {voucher.requested_by_name} on{' '}
+                    By <EntityLink type="user" id={voucher.requested_by} label={voucher.requested_by_name} /> on{' '}
                     {format(new Date(voucher.voucher_date), 'MMM dd, yyyy HH:mm')}
                   </p>
                 </div>
@@ -536,7 +543,7 @@ export const PettyCashVoucherDetail: React.FC = () => {
                     <div className="flex-1 pb-4">
                       <p className="font-medium">Approved</p>
                       <p className="text-sm text-gray-600">
-                        By {voucher.approved_by_name} on{' '}
+                        By <EntityLink type="user" id={voucher.approved_by} label={voucher.approved_by_name} /> on{' '}
                         {format(new Date(voucher.approved_at), 'MMM dd, yyyy HH:mm')}
                       </p>
                       {voucher.approval_notes && (
@@ -559,7 +566,7 @@ export const PettyCashVoucherDetail: React.FC = () => {
                   <div className="flex-1">
                     <p className="font-medium">Rejected</p>
                     <p className="text-sm text-gray-600">
-                      By {voucher.approved_by_name} on{' '}
+                      By <EntityLink type="user" id={voucher.approved_by} label={voucher.approved_by_name} /> on{' '}
                       {format(new Date(voucher.approved_at), 'MMM dd, yyyy HH:mm')}
                     </p>
                     {voucher.approval_notes && (
@@ -590,7 +597,7 @@ export const PettyCashVoucherDetail: React.FC = () => {
                           : 'Cash Disbursed'}
                       </p>
                       <p className="text-sm text-gray-600">
-                        By {voucher.disbursed_by_name} on{' '}
+                        By <EntityLink type="user" id={voucher.disbursed_by} label={voucher.disbursed_by_name} /> on{' '}
                         {format(new Date(voucher.disbursed_at), 'MMM dd, yyyy HH:mm')}
                       </p>
                       {voucher.disbursement_account && (

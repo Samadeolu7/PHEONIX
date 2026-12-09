@@ -10,6 +10,7 @@
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ClientLink } from '../../components/entities';
 import { ArrowLeft, CheckCircle, Globe, RefreshCw, XCircle } from 'lucide-react';
 import { api } from '../../services/api';
 
@@ -147,9 +148,7 @@ export default function OnlineWithdrawalsPage() {
             <div className="flex flex-wrap justify-between gap-2">
               <div>
                 <div className="font-medium">
-                  <Link to={`/clients/${r.client_id}`} className="hover:underline">
-                    {r.client_name}
-                  </Link>{' '}
+                  <ClientLink id={r.client_id} name={r.client_name} />{' '}
                   <span className="text-xs text-gray-500">({r.client_code})</span>
                 </div>
                 <div className="text-xs text-gray-500">

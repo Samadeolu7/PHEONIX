@@ -275,8 +275,8 @@ class AllocationSummarySerializer(serializers.ModelSerializer):
     class Meta:
         model = InventoryAllocation
         fields = [
-            'id', 'allocation_number', 'client_name', 'client_id_display',
-            'allocation_type', 'type_display',
+            'id', 'allocation_number', 'client', 'client_name', 'client_id_display',
+            'branch', 'allocation_type', 'type_display',
             'allocated_amount', 'consumed_amount', 'remaining_amount',
             'status', 'valid_from', 'valid_until',
             'created_at'
@@ -305,6 +305,7 @@ class RedemptionItemSerializer(serializers.ModelSerializer):
 class AllocationRedemptionSerializer(TenantModelSerializer):
     """Redemption serializer with nested items"""
     allocation_number = serializers.CharField(source='allocation.allocation_number', read_only=True)
+    client = serializers.IntegerField(source='allocation.client_id', read_only=True)
     client_name = serializers.CharField(source='allocation.client.name', read_only=True)
     authorized_by_name = serializers.CharField(source='authorized_by.username', read_only=True)
     location_name = serializers.CharField(source='location.name', read_only=True)
@@ -314,7 +315,7 @@ class AllocationRedemptionSerializer(TenantModelSerializer):
         model = AllocationRedemption
         fields = [
             'id', 'redemption_number', 'allocation', 'allocation_number',
-            'client_name', 'redemption_date', 'redemption_time', 'amount_redeemed',
+            'client', 'client_name', 'redemption_date', 'redemption_time', 'amount_redeemed',
             'location', 'location_name', 'authorized_by', 'authorized_by_name',
             'status', 'asset', 'meter_reading',
             'is_posted', 'posted_at', 'transaction_entry',

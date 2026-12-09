@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { ClientLink } from '../../components/entities';
 import { useNavigate } from 'react-router-dom';
 import { clientService, Client } from '../../services/clientService';
 import { useToast } from '../../hooks/useToast';
@@ -217,7 +218,9 @@ const ProspectListPage: React.FC = () => {
                             </span>
                           </div>
                           <div className="ml-4">
-                            <div className="text-sm font-medium text-gray-900">{p.full_name}</div>
+                            <div className="text-sm font-medium text-gray-900">
+                              <ClientLink id={p.id} name={p.full_name} branchId={p.branch} />
+                            </div>
                             <div className="text-sm text-gray-500">ID: {p.client_id}</div>
                           </div>
                         </div>

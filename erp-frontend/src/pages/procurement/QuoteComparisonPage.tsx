@@ -26,6 +26,7 @@ import {
   useSelectQuote,
   usePurchaseRequisition,
 } from '../../hooks/useProcurement';
+import { EntityLink } from '../../components/entities';
 import { useToast } from '../../hooks/useToast';
 import { ErrorDisplay } from '../../components/error/ErrorDisplay';
 import { LoadingOverlay } from '../../components/ui/LoadingOverlay';
@@ -408,7 +409,7 @@ const QuoteComparisonPage: React.FC = () => {
                     <div className="space-y-2">
                       <div className="flex items-center justify-center">
                         <Building className="h-4 w-4 mr-2" />
-                        {quote.supplier_name}
+                        <EntityLink type="supplier" id={quote.supplier} label={quote.supplier_name} />
                       </div>
                       {totalsComparison?.lowestQuoteId === quote.id && !isQuoteExpired(quote) && (
                         <div className="flex items-center justify-center">
@@ -605,7 +606,7 @@ const QuoteComparisonPage: React.FC = () => {
                       key={quote.id}
                       className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider"
                     >
-                      {quote.supplier_name}
+                      <EntityLink type="supplier" id={quote.supplier} label={quote.supplier_name} />
                     </th>
                   ))}
                 </tr>
@@ -617,7 +618,8 @@ const QuoteComparisonPage: React.FC = () => {
                       <div className="flex items-center">
                         <Package className="h-4 w-4 text-gray-400 mr-3" />
                         <div>
-                          <div className="text-sm font-medium text-gray-900">{row.item_name}</div>
+                          <div className="text-sm font-medium text-gray-900"><EntityLink type="inventoryItem" id={row.item_id} label={row.item_name} />
+                          </div>
                         </div>
                       </div>
                     </td>

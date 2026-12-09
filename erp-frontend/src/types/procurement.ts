@@ -566,6 +566,9 @@ export interface PurchaseOrder {
 // GRN Item Interface with quality inspection fields
 export interface GRNItem {
   id?: number;
+  item?: number | null;
+  item_name?: string;
+  item_sku?: string;
   po_item_id: number;
   po_item: PurchaseOrderItem;
   quantity_received: number;

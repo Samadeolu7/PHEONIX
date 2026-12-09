@@ -2296,7 +2296,7 @@ class PayrollViewSet(ScopedModelViewSet):
         if branch:
             leave_requests = leave_requests.filter(branch=branch)
         leave_requests = leave_requests.select_related('staff', 'leave_type').values(
-            'id', 'staff__first_name', 'staff__last_name',
+            'id', 'staff__id', 'staff__first_name', 'staff__last_name',
             'leave_type__name', 'start_date', 'end_date', 'num_days'
         )
 

@@ -15,6 +15,7 @@ import {
 } from '../../hooks/useBanks';
 import type { BankTransfer, TransferFilters } from '../../types/banks';
 import TransactionEntriesModal from '../../components/ledger/TransactionEntriesModal';
+import { EntityLink } from '../../components/entities';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -348,18 +349,34 @@ const BankTransferListPage: React.FC = () => {
 
                     {/* From */}
                     <td className="px-4 py-3 text-gray-700 max-w-[160px] truncate">
-                      {transfer.source_display ||
-                        transfer.source_cashier_name ||
-                        transfer.source_bank_account_number ||
-                        '—'}
+                      {transfer.source_bank_account ? (
+                        <EntityLink
+                          type="bankAccount"
+                          id={transfer.source_bank_account}
+                          label={
+                            transfer.source_display || transfer.source_bank_account_number || '—'
+                          }
+                        />
+                      ) : (
+                        transfer.source_display || transfer.source_cashier_name || '—'
+                      )}
                     </td>
 
                     {/* To */}
                     <td className="px-4 py-3 text-gray-700 max-w-[160px] truncate">
-                      {transfer.destination_display ||
-                        transfer.destination_bank_account_number ||
-                        transfer.destination_cashier_name ||
-                        '—'}
+                      {transfer.destination_bank_account ? (
+                        <EntityLink
+                          type="bankAccount"
+                          id={transfer.destination_bank_account}
+                          label={
+                            transfer.destination_display ||
+                            transfer.destination_bank_account_number ||
+                            '—'
+                          }
+                        />
+                      ) : (
+                        transfer.destination_display || transfer.destination_cashier_name || '—'
+                      )}
                     </td>
 
                     {/* Amount */}
@@ -378,7 +395,11 @@ const BankTransferListPage: React.FC = () => {
 
                     {/* Initiated By */}
                     <td className="px-4 py-3 text-gray-600 text-xs">
-                      {transfer.initiated_by_name || `#${transfer.initiated_by}`}
+                      <EntityLink
+                        type="user"
+                        id={transfer.initiated_by}
+                        label={transfer.initiated_by_name || `#${transfer.initiated_by}`}
+                      />
                       <div className="text-gray-400">{formatDate(transfer.initiated_at)}</div>
                     </td>
 

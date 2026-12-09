@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 
 import { useQuotes, useSelectQuote, useAllProcurementSuppliers } from '../../hooks/useProcurement';
+import { EntityLink } from '../../components/entities';
 import { useToast } from '../../hooks/useToast';
 import { ErrorDisplay } from '../../components/error/ErrorDisplay';
 import { LoadingOverlay } from '../../components/ui/LoadingOverlay';
@@ -306,7 +307,7 @@ const QuoteListPage: React.FC = () => {
                       <FileText className="h-5 w-5 text-gray-400 mr-3" />
                       <div>
                         <div className="text-sm font-medium text-gray-900">
-                          {quote.quote_number}
+                          <EntityLink type="quote" id={quote.id} label={quote.quote_number} />
                         </div>
                         <div className="text-sm text-gray-500">{formatDate(quote.quote_date)}</div>
                       </div>
@@ -315,7 +316,9 @@ const QuoteListPage: React.FC = () => {
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="flex items-center">
                       <Building className="h-4 w-4 text-gray-400 mr-2" />
-                      <div className="text-sm text-gray-900">{quote.supplier_name}</div>
+                      <div className="text-sm text-gray-900">
+                        <EntityLink type="supplier" id={quote.supplier} label={quote.supplier_name} />
+                      </div>
                     </div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">

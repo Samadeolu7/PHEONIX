@@ -28,6 +28,7 @@ import {
   useSecondApproveRepaymentReversal,
   useRejectRepaymentReversal,
 } from '../../hooks/useLoans';
+import { ClientLink, LoanLink } from '../../components/entities';
 
 function fmt(v: string | number | null | undefined): string {
   const n = parseFloat(String(v ?? '0'));
@@ -117,8 +118,8 @@ function Row({ req, currentUserId, onFirstApprove, onSecondApprove, onReject }: 
     <tr className="hover:bg-gray-50 align-top">
       <td className="px-4 py-3 font-mono text-xs text-gray-500">{req.reference_number}</td>
       <td className="px-4 py-3">
-        <div className="text-sm text-gray-900">{req.client_name}</div>
-        <div className="text-xs text-gray-400">{req.loan_number}</div>
+        <div className="text-sm text-gray-900"><ClientLink id={req.client} name={req.client_name} branchId={req.branch} /></div>
+        <div className="text-xs text-gray-400"><LoanLink id={req.loan} number={req.loan_number} branchId={req.branch} /></div>
         <div className="text-xs text-gray-400 font-mono">{req.journal_entry_reference}</div>
       </td>
       <td className="px-4 py-3 text-sm text-gray-900">₦{fmt(req.amount)}</td>

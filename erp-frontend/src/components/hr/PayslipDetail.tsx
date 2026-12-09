@@ -2,6 +2,7 @@
 import React from 'react';
 import { Download, User, Calendar, DollarSign, FileText, Building } from 'lucide-react';
 import { Payslip } from '../../types/hr';
+import { StaffLink } from '../entities';
 
 interface PayslipDetailProps {
   payslip: Payslip;
@@ -36,7 +37,7 @@ export const PayslipDetail: React.FC<PayslipDetailProps> = ({
                 <User className="h-6 w-6 text-blue-600" />
               </div>
               <div>
-                <h2 className="text-xl font-semibold text-gray-900">{payslip.staff_name}</h2>
+                <h2 className="text-xl font-semibold text-gray-900"><StaffLink id={payslip.staff} name={payslip.staff_name} /></h2>
                 <p className="text-gray-600">
                   Staff #{payslip.staff_number} • Payslip #{payslip.payslip_number}
                 </p>

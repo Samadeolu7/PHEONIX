@@ -1,4 +1,5 @@
 ﻿// src/pages/clients/ClientListPage.tsx
+import { ClientLink } from '../../components/entities';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { clientService, Client, ClientFilters } from '../../services/clientService';
@@ -337,7 +338,7 @@ const ClientListPage: React.FC = () => {
                           </div>
                           <div className="ml-4">
                             <div className="text-sm font-medium text-gray-900">
-                              {client.full_name}
+                              <ClientLink id={client.id} name={client.full_name} branchId={client.branch} />
                             </div>
                             <div className="text-sm text-gray-500">
                               ID: {client.client_id}

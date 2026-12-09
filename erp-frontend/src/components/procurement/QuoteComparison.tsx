@@ -1,3 +1,4 @@
+import { EntityLink } from '../entities';
 import React, { useState } from 'react';
 import {
   CheckCircle,
@@ -175,7 +176,7 @@ const QuoteComparison: React.FC<QuoteComparisonProps> = ({
                     }}
                   >
                     <h4 style={{ margin: 0, fontSize: '16px', fontWeight: 600, color: '#1f2937' }}>
-                      {quote.supplier_name}
+                      <EntityLink type="supplier" id={quote.supplier} label={quote.supplier_name} />
                     </h4>
                     <div
                       style={{

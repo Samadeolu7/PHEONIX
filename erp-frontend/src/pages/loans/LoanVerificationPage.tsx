@@ -27,6 +27,7 @@ import {
   DollarSign,
   Activity,
 } from 'lucide-react';
+import { ClientLink } from '../../components/entities';
 
 const VERDICT_LABELS: Record<VerificationVerdict, string> = {
   pending: 'Pending Review',
@@ -120,7 +121,7 @@ const LoanVerificationPage: React.FC = () => {
             <Shield className="w-6 h-6 text-blue-600" />
             NIN Verification — {vr.loan_number}
           </h1>
-          <p className="text-sm text-gray-500 mt-0.5">{vr.client_name} — Cross-branch exposure check</p>
+          <p className="text-sm text-gray-500 mt-0.5"><ClientLink id={vr.client} name={vr.client_name} branchId={vr.branch} /> — Cross-branch exposure check</p>
         </div>
         <div className="ml-auto">
           <span className={`px-3 py-1 rounded-full text-sm font-medium border ${VERDICT_COLORS[vr.verdict]}`}>

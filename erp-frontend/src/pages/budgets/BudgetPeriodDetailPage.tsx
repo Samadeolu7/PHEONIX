@@ -28,6 +28,7 @@ import {
 import { useApprovalGuard } from '../../hooks/useApprovalGuard';
 import { accountService } from '../../services/accountService';
 import type { BudgetLineFormData } from '../../types/budgets';
+import { EntityLink } from '../../components/entities';
 
 type TabId = 'overview' | 'lines';
 
@@ -413,7 +414,11 @@ const BudgetPeriodDetailPage: React.FC = () => {
                         <tr key={line.id} className="hover:bg-gray-50">
                           <td className="px-3 py-2">
                             <div className="font-medium text-gray-900">
-                              {line.account_name ?? `Account #${line.account}`}
+                              <EntityLink
+                                type="glAccount"
+                                id={line.account}
+                                label={line.account_name ?? `Account #${line.account}`}
+                              />
                             </div>
                             {line.account_code && (
                               <div className="text-xs text-gray-400">{line.account_code}</div>

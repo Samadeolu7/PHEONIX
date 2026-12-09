@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { usePettyCashVouchers, usePettyCashFunds } from '../../hooks/usePettyCash';
 import { PettyCashVoucherFilters } from '../../types/pettyCash';
+import { EntityLink } from '../../components/entities';
 
 const STATUS_COLORS = {
   draft: 'bg-gray-100 text-gray-800',
@@ -268,13 +269,35 @@ export const PettyCashVoucherList: React.FC = () => {
                       className="hover:bg-gray-50 cursor-pointer transition-colors"
                     >
                       <td className="px-6 py-4 whitespace-nowrap">
-                        <span className="font-medium text-blue-600">{voucher.voucher_number}</span>
+                        <span className="font-medium text-blue-600">
+                          <EntityLink
+                            type="pettyCashVoucher"
+                            id={voucher.id}
+                            label={voucher.voucher_number}
+                          />
+                        </span>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
-                        <span className="text-sm text-gray-900">{voucher.fund_name}</span>
+                        <span className="text-sm text-gray-900">
+                          <EntityLink
+                            type="pettyCashFund"
+                            id={voucher.fund}
+                            label={voucher.fund_name}
+                          />
+                        </span>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
-                        <span className="text-sm text-gray-900">{voucher.payee_name}</span>
+                        <span className="text-sm text-gray-900">
+                          {voucher.payee_staff ? (
+                            <EntityLink
+                              type="staff"
+                              id={voucher.payee_staff}
+                              label={voucher.payee_name}
+                            />
+                          ) : (
+                            voucher.payee_name
+                          )}
+                        </span>
                       </td>
                       <td className="px-6 py-4">
                         <span className="text-sm text-gray-900 line-clamp-2">

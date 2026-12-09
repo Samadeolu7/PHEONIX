@@ -1,5 +1,6 @@
 // src/pages/accounting/JournalVoucherListPage.tsx
 import React, { useState } from 'react';
+import { EntityLink } from '../../components/entities';
 import { useNavigate } from 'react-router-dom';
 import {
   Plus,
@@ -302,7 +303,11 @@ const JournalVoucherListPage: React.FC = () => {
                     }`}
                   >
                     <td className="px-4 py-3 font-mono text-xs text-blue-600 font-medium">
-                      {jv.reference_number}
+                      <EntityLink
+                        type="journalVoucher"
+                        id={jv.id}
+                        label={jv.reference_number}
+                      />
                     </td>
                     <td className="px-4 py-3 text-gray-700 whitespace-nowrap">
                       <span className="flex items-center gap-1">

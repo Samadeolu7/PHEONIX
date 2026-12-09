@@ -15,6 +15,7 @@ import {
 import { AttendanceStatusBadge } from '../../components/hr/AttendanceStatusBadge';
 import { useAttendanceRecord, useDeleteAttendance } from '../../hooks/useHR';
 import { AttendanceStatus } from '../../types/hr';
+import { StaffLink } from '../../components/entities';
 
 const AttendanceDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -189,7 +190,9 @@ const AttendanceDetailPage: React.FC = () => {
             <div className="p-6 space-y-4">
               <div>
                 <label className="block text-sm font-medium text-gray-500">Staff Member</label>
-                <p className="mt-1 text-sm text-gray-900">{attendance.staff_name}</p>
+                <p className="mt-1 text-sm text-gray-900">
+                  <StaffLink id={attendance.staff} name={attendance.staff_name} />
+                </p>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-500">Staff ID</label>

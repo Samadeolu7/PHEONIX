@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useElevationLog } from '../../hooks/useRolePermissions';
+import { EntityLink } from '../../components/entities';
 
 interface ElevationLogEntry {
   id: number;
@@ -217,7 +218,7 @@ export default function PermissionElevationLogPage() {
                       <div className="text-xs text-gray-400 font-mono">#{e.record_id}</div>
                     </td>
                     <td className="px-4 py-3 text-xs text-gray-500">
-                      {e.branch_name ?? '—'}
+                      <EntityLink type="branch" id={e.branch} label={e.branch_name} />
                     </td>
                     <td className="px-4 py-3">
                       {e.scope_used ? (

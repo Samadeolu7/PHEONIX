@@ -32,6 +32,7 @@ import {
 } from '../../services/dailyOpsReportService';
 import { BRAND } from '../../constants/brand';
 import { useAutoRefresh } from '../../hooks/useAutoRefresh';
+import { ClientLink, LoanLink, StaffLink } from '../../components/entities';
 
 // Background refresh so cron-driven disbursement/collection activity for the
 // selected period surfaces without a manual refresh.
@@ -406,9 +407,9 @@ export default function DisbursementMasterRollPage() {
                             <td className="px-4 py-2.5 text-gray-400">
                               {expanded.has(d.loan_id) ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                             </td>
-                            <td className="px-4 py-2.5 font-mono text-xs text-gray-700">{d.loan_number}</td>
-                            <td className="px-4 py-2.5 font-medium text-gray-900">{d.client_name}</td>
-                            <td className="px-4 py-2.5 text-gray-600">{d.officer_name}</td>
+                            <td className="px-4 py-2.5 font-mono text-xs text-gray-700"><LoanLink id={d.loan_id} number={d.loan_number} /></td>
+                            <td className="px-4 py-2.5 font-medium text-gray-900"><ClientLink id={d.client_id} name={d.client_name} /></td>
+                            <td className="px-4 py-2.5 text-gray-600"><StaffLink id={d.officer_id} name={d.officer_name} /></td>
                             <td className="px-4 py-2.5 text-gray-500 text-xs">{d.disbursement_date}</td>
                             <td className="px-4 py-2.5 text-right font-semibold text-gray-900">₦{fmt(d.amount)}</td>
                           </tr>
@@ -457,7 +458,7 @@ export default function DisbursementMasterRollPage() {
                     <tbody className="divide-y divide-gray-100">
                       {data.officer_breakdown.map((row) => (
                         <tr key={row.officer_id} className="hover:bg-gray-50">
-                          <td className="px-4 py-2.5 font-medium text-gray-900">{row.officer_name}</td>
+                          <td className="px-4 py-2.5 font-medium text-gray-900"><StaffLink id={row.officer_id} name={row.officer_name} /></td>
                           <td className="px-4 py-2.5 text-right text-gray-900">₦{fmt(row.disbursed_total)}</td>
                           <td className="px-4 py-2.5 text-right text-gray-900">₦{fmt(row.collections_total)}</td>
                           <td className="px-4 py-2.5 text-right text-gray-900">₦{fmt(row.savings_total)}</td>

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useExpenseCategories, useDeleteExpenseCategory } from '../../hooks/useExpenseCategories';
 import { ExpenseCategoryFilters } from '../../types/expenseCategory';
+import { EntityLink } from '../../components/entities';
 
 const ExpenseCategoryListPage: React.FC = () => {
   const navigate = useNavigate();
@@ -301,14 +302,22 @@ const ExpenseCategoryListPage: React.FC = () => {
                         <div className="text-sm">
                           <span className="font-medium text-gray-700">Expense:</span>
                           <span className="ml-1 text-gray-900">
-                            {category.expense_account_name}
+                            <EntityLink
+ type="glAccount"
+ id={category.expense_account}
+ label={category.expense_account_name}
+ />
                           </span>
                         </div>
                         {category.prepaid_account_name && (
                           <div className="text-sm">
                             <span className="font-medium text-gray-700">Prepaid:</span>
                             <span className="ml-1 text-gray-900">
-                              {category.prepaid_account_name}
+                              <EntityLink
+ type="glAccount"
+ id={category.prepaid_account}
+ label={category.prepaid_account_name}
+ />
                             </span>
                           </div>
                         )}
