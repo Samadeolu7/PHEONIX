@@ -225,7 +225,7 @@ class WorkflowErrorHandlingTest(TestCase):
         self.assertEqual(run.status, 'failed')
     
     def test_script_with_security_violation(self):
-        """Test: Script step blocks dangerous operations"""
+        """Test: Script steps are disabled and never execute anything"""
         workflow_def = {
             "steps": [
                 {
@@ -261,7 +261,7 @@ class WorkflowErrorHandlingTest(TestCase):
         success = executor.execute()
         
         run.refresh_from_db()
-        # Script should fail due to security restrictions
+        # Script steps are refused outright (disabled for security reasons)
         self.assertFalse(success)
         self.assertEqual(run.status, 'failed')
     

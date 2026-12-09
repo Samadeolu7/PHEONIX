@@ -662,6 +662,7 @@ def process_withdrawal_approval(
     return wr
 
 
+@db_transaction.atomic
 def disburse_withdrawal(
     wr: SavingsWithdrawalRequest,
     disbursed_by: User,
@@ -675,11 +676,22 @@ def disburse_withdrawal(
       Director just confirms — no bank account selection needed.
 
     Bank withdrawals: Director must supply destination_bank_account at disbursal time.
+
+    Atomic and row-locked: a second, concurrent disburse (double-click) waits
+    for the first, then sees the request is no longer APPROVED and stops. If
+    anything fails, the cycle-break penalty is rolled back with the rest.
     """
-    if wr.status != SavingsWithdrawalRequest.STATUS_APPROVED:
+    locked = (
+        SavingsWithdrawalRequest.objects
+        .select_for_update()
+        .get(pk=wr.pk)
+    )
+    if locked.status != SavingsWithdrawalRequest.STATUS_APPROVED:
         raise ValidationError(
-            "Withdrawal must be fully approved before it can be disbursed."
+            "Withdrawal must be fully approved before it can be disbursed "
+            "(it may already have been disbursed)."
         )
+    wr.refresh_from_db()
 
     if not wr.payment_method:
         raise ValidationError(
@@ -778,7 +790,11 @@ def _execute_withdrawal(
         destination_bank_account: BankAccount chosen by the disburser at payout time.
             Takes precedence over the one stored on the request (which may be None).
     """
-    savings_account = wr.savings_account
+    # Lock the savings account so concurrent postings can't race the
+    # balance check inside withdraw().
+    savings_account = (
+        SavingsAccount.objects.select_for_update().get(pk=wr.savings_account_id)
+    )
 
     # Apply cycle-break penalty if applicable
     penalty_amount, _ = apply_cycle_break_penalty(
@@ -804,6 +820,7 @@ def _execute_withdrawal(
     try:
         smart = savings_account.smart_account
         if smart.is_active:
+            savings_account.refresh_from_db()
             smart.opening_balance = savings_account.current_balance
             smart.save(update_fields=['opening_balance'])
     except SmartSavingsAccount.DoesNotExist:

@@ -720,8 +720,24 @@ class PayrollSerializer(TenantModelSerializer):
             'first_approved_at', 'first_approver', 'first_approver_name',
             'second_approved_at', 'second_approver', 'second_approver_name',
             'approved_at', 'approved_by',
+            # Status only moves through the calculate / approve / process /
+            # mark_paid actions; writing it let a paid payroll be set back to
+            # "approved" and paid again.
+            'status',
             'created_at', 'updated_at'
         ]
+
+    def validate(self, data):
+        data = super().validate(data)
+        # Period and pay date are fixed once the payroll has been calculated.
+        if self.instance is not None and self.instance.status != 'draft':
+            locked = [f for f in ('period_start', 'period_end', 'pay_date')
+                      if f in data and data[f] != getattr(self.instance, f)]
+            if locked:
+                raise serializers.ValidationError(
+                    {f: f"Cannot change once the payroll is '{self.instance.status}'." for f in locked}
+                )
+        return data
     
     def get_payslips_count(self, obj):
         return obj.payslips.count()
@@ -792,10 +808,20 @@ class PensionRemittanceSerializer(TenantModelSerializer):
             'owner', 'branch', 'created_at', 'updated_at'
         ]
         read_only_fields = [
-            'reference_number', 'total_amount',
+            'reference_number', 'total_amount', 'status',
             'journal_entry', 'remitted_by', 'remitted_by_name',
             'created_at', 'updated_at'
         ]
+
+    def get_fields(self):
+        fields = super().get_fields()
+        # Once remitted, the linked payrolls and amounts are final.
+        if self.instance is not None and getattr(self.instance, 'status', 'draft') != 'draft':
+            for name in ('payrolls', 'payment_account', 'total_employee_pension',
+                         'total_employer_pension', 'period_start', 'period_end'):
+                if name in fields:
+                    fields[name].read_only = True
+        return fields
 
     def get_remitted_by_name(self, obj):
         return obj.remitted_by.get_full_name() if obj.remitted_by else None

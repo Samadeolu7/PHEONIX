@@ -1,4 +1,5 @@
 import calendar
+import logging
 from cash_management.services.cash_custody import acting_branch as cash_acting_branch
 from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
@@ -117,6 +118,9 @@ def _generate_month_schedule(savings_account, year, month):
 # ---------------------------------------------------------------------------
 # ViewSets
 # ---------------------------------------------------------------------------
+
+
+logger = logging.getLogger(__name__)
 
 class SavingsAccountViewSet(ScopedModelViewSet):
     permission_module = 'savings'
@@ -718,9 +722,19 @@ class ContributionScheduleViewSet(ScopedModelViewSet):
                     status=status.HTTP_403_FORBIDDEN,
                 )
         except Exception:
-            pass  # Fail-open during rollout
+            logger.exception('Permission check failed for contribution mark-paid')
+            return Response(
+                {'detail': 'Could not verify your permission to mark contributions as paid.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
         schedule = self.get_object()
+        # Lock the row: a double-click waits here, then sees PAID and stops.
+        schedule = (
+            ContributionSchedule.objects.select_for_update()
+            .select_related('savings_account', 'savings_account__product')
+            .get(pk=schedule.pk)
+        )
         if schedule.status == ContributionSchedule.PAID:
             return Response(
                 {'detail': 'Already paid.'},
@@ -1239,7 +1253,8 @@ class SavingsWithdrawalRequestViewSet(ScopedModelViewSet):
                 from banks.models import BankAccount
                 try:
                     destination_bank = BankAccount.objects.get(
-                        pk=request.data['destination_bank_account']
+                        pk=request.data['destination_bank_account'],
+                        tenant_id=wr.tenant_id,
                     )
                 except Exception:
                     return Response(
@@ -1251,10 +1266,15 @@ class SavingsWithdrawalRequestViewSet(ScopedModelViewSet):
                     status=400,
                 )
 
+        from django.db import transaction as db_txn
         try:
             disburse_withdrawal(wr, request.user, destination_bank_account=destination_bank)
         except Exception as exc:
-            return Response({'detail': str(exc)}, status=400)
+            # ATOMIC_REQUESTS would otherwise commit anything posted before
+            # the failure (e.g. the cycle-break penalty).
+            db_txn.set_rollback(True)
+            msg = exc.messages[0] if hasattr(exc, 'messages') and exc.messages else str(exc)
+            return Response({'detail': msg}, status=400)
         return Response(
             SavingsWithdrawalRequestSerializer(wr, context={'request': request}).data
         )

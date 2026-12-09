@@ -396,6 +396,10 @@ SIMPLE_JWT = {
 
 AUTHENTICATION_BACKENDS = ['users.authentication.ActiveUserModelBackend']
 
+# Anonymous self-registration (creates a new Tenant owned by the caller).
+# Off by default; enable only for deliberate public sign-up deployments.
+ALLOW_SELF_REGISTRATION = os.environ.get('ALLOW_SELF_REGISTRATION', 'False').lower() == 'true'
+
 # ==================================================
 # TEMPLATES CONFIGURATION
 # ==================================================

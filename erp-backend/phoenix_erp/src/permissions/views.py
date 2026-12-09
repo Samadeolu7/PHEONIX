@@ -144,23 +144,12 @@ class UserPermissionOverrideViewSet(TenantScopedMixin, viewsets.ModelViewSet):
         granter = self.request.user
         serializer.save(granted_by=granter)
 
-    def create(self, request, *args, **kwargs):
-        """
-        Before creating, check the delegation constraint:
-        granter may not confer permissions they themselves don't have.
-        """
-        self._check_delegation_allowed(request)
-        return super().create(request, *args, **kwargs)
+    # ── Authorisation helpers ────────────────────────────────────────────────
 
-    def _check_delegation_allowed(self, request):
-        """
-        Validate that the granting user holds (or exceeds) every permission
-        they are about to confer.
-        """
-        data = request.data
-        granter = request.user
+    _FLAGS = ('can_view', 'can_create', 'can_edit', 'can_delete', 'can_approve', 'can_export')
 
-        # Only staff / admins may grant overrides
+    def _require_can_manage_overrides(self, granter):
+        """Only staff / admins / holders of the grant permission may manage overrides."""
         if not (
             getattr(granter, 'is_staff', False)
             or getattr(granter, 'is_system_admin', False)
@@ -168,6 +157,83 @@ class UserPermissionOverrideViewSet(TenantScopedMixin, viewsets.ModelViewSet):
         ):
             raise PermissionDenied('You do not have permission to grant user overrides.')
 
+    def _forbid_self_override(self, granter, target_user_id):
+        """Non-wildcard granters may not touch overrides on their own account."""
+        if PermissionResolver._is_wildcard(granter):
+            return
+        if target_user_id is not None and str(target_user_id) == str(granter.pk):
+            raise PermissionDenied('You cannot change your own permission overrides.')
+
+    @staticmethod
+    def _require_same_tenant(granter, target_user_id):
+        """An override may only be granted to a user of the granter's own tenant."""
+        if getattr(granter, 'is_system_admin', False) or target_user_id in (None, ''):
+            return
+        from django.contrib.auth import get_user_model
+        if not get_user_model().objects.filter(
+            pk=target_user_id, tenant_id=getattr(granter, 'tenant_id', None),
+        ).exists():
+            raise PermissionDenied('You can only grant overrides to users in your organisation.')
+
+    @staticmethod
+    def _instance_data(instance):
+        """The override's current values in the shape _check_delegation_limits expects."""
+        return {
+            'module': instance.module_id,
+            'page': instance.page_id,
+            'action': instance.action_id,
+            'can_view': instance.can_view,
+            'can_create': instance.can_create,
+            'can_edit': instance.can_edit,
+            'can_delete': instance.can_delete,
+            'can_approve': instance.can_approve,
+            'can_export': instance.can_export,
+            'scope': instance.scope,
+            'approval_limit': instance.approval_limit,
+            'target_branch': instance.target_branch_id,
+        }
+
+    def _effective_data(self, instance, request):
+        data = self._instance_data(instance)
+        data.update({k: v for k, v in request.data.items()})
+        return data
+
+    def create(self, request, *args, **kwargs):
+        """
+        Before creating, check the delegation constraint:
+        granter may not confer permissions they themselves don't have.
+        """
+        granter = request.user
+        self._require_can_manage_overrides(granter)
+        self._forbid_self_override(granter, request.data.get('user'))
+        self._require_same_tenant(granter, request.data.get('user'))
+        self._check_delegation_limits(granter, request.data)
+        return super().create(request, *args, **kwargs)
+
+    def update(self, request, *args, **kwargs):
+        """PUT / PATCH (partial_update routes through here)."""
+        granter = request.user
+        self._require_can_manage_overrides(granter)
+        instance = self.get_object()
+        self._forbid_self_override(granter, instance.user_id)
+        # Overlay the request on the stored values: fields omitted from the
+        # request keep their stored value, so the *resulting* override is what
+        # gets checked against the granter's own permissions.
+        self._check_delegation_limits(granter, self._effective_data(instance, request))
+        return super().update(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        granter = request.user
+        self._require_can_manage_overrides(granter)
+        instance = self.get_object()
+        self._forbid_self_override(granter, instance.user_id)
+        return super().destroy(request, *args, **kwargs)
+
+    def _check_delegation_limits(self, granter, data):
+        """
+        Validate that the granting user holds (or exceeds) every permission
+        the override described by ``data`` would confer.
+        """
         # Wildcard users (owners/system-admins) can grant anything
         if PermissionResolver._is_wildcard(granter):
             return
@@ -185,8 +251,11 @@ class UserPermissionOverrideViewSet(TenantScopedMixin, viewsets.ModelViewSet):
         from decimal import Decimal
 
         # Check each flag the override would set to True
-        for flag in ['can_view', 'can_create', 'can_edit', 'can_delete', 'can_approve', 'can_export']:
-            if data.get(flag) is True and not getattr(granter_eff, flag):
+        for flag in self._FLAGS:
+            value = data.get(flag)
+            if isinstance(value, str):
+                value = value.strip().lower() in ('true', '1')
+            if value is True and not getattr(granter_eff, flag):
                 raise PermissionDenied(
                     f'You cannot grant "{flag}" — you do not hold that permission yourself.'
                 )
@@ -238,10 +307,18 @@ class UserPermissionOverrideViewSet(TenantScopedMixin, viewsets.ModelViewSet):
                         'You cannot grant access to a branch you cannot yourself reach.'
                     )
 
+    def _guard_state_change(self, request, override, check_limits=False):
+        granter = request.user
+        self._require_can_manage_overrides(granter)
+        self._forbid_self_override(granter, override.user_id)
+        if check_limits:
+            self._check_delegation_limits(granter, self._instance_data(override))
+
     @action(detail=True, methods=['post'], url_path='revoke')
     def revoke(self, request, pk=None):
         """Revoke an override — sets is_active=False and records who/why."""
         override = self.get_object()
+        self._guard_state_change(request, override)
         if not override.is_active:
             return Response({'detail': 'Override is already inactive.'}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -257,6 +334,7 @@ class UserPermissionOverrideViewSet(TenantScopedMixin, viewsets.ModelViewSet):
     def suspend(self, request, pk=None):
         """Suspend an override without revoking — admin must re-activate manually."""
         override = self.get_object()
+        self._guard_state_change(request, override)
         override.is_suspended = True
         override.save(update_fields=['is_suspended', 'is_elevated'])
         return Response(UserPermissionOverrideSerializer(override).data)
@@ -265,6 +343,7 @@ class UserPermissionOverrideViewSet(TenantScopedMixin, viewsets.ModelViewSet):
     def reinstate(self, request, pk=None):
         """Re-activate a suspended override."""
         override = self.get_object()
+        self._guard_state_change(request, override, check_limits=True)
         if not override.is_active:
             return Response(
                 {'detail': 'Cannot reinstate a revoked override.'},

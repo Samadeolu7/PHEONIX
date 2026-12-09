@@ -111,32 +111,15 @@ class BaseStepHandler(ABC):
     
     def _evaluate_expression(self, expression: str, context: Dict) -> Any:
         """
-        Safely evaluate a simple mathematical expression
-        Replaces variables with their values and evaluates
+        Safely evaluate a simple expression with common.safe_eval
+        (no code execution; unknown variables count as 0)
         
         Example: "item.amount * 1.1" with context={'item': {'amount': 100}} -> 110.0
         """
-        # Replace variable references with their values
-        import re
-        pattern = r'\b([a-zA-Z_][a-zA-Z0-9_]*(?:\.[a-zA-Z_][a-zA-Z0-9_]*)*)\b'
-        
-        def replace_var(match):
-            var_path = match.group(1)
-            # Skip if it's a number
-            if var_path.replace('.', '').isdigit():
-                return var_path
-            value = self._get_nested_value(context, var_path)
-            if value is None:
-                return '0'
-            return str(value)
-        
-        expr_str = re.sub(pattern, replace_var, expression)
-        
-        # Evaluate safely (only allow basic math operators)
+        from common.safe_eval import safe_eval
+
         try:
-            # Use eval with restricted builtins for safety
-            result = eval(expr_str, {"__builtins__": {}}, {})
-            return result
+            return safe_eval(expression, context, missing=0)
         except Exception as e:
             logger.warning(f"Failed to evaluate expression '{expression}': {e}")
             return None

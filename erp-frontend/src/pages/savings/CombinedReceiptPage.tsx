@@ -4,7 +4,8 @@
  *
  * Business logic:
  *   - Cash >= loan_due  →  loan gets loan_due, savings gets (cash - loan_due)
- *   - Cash < loan_due AND savings_balance >= gap  →  loan gets loan_due (gap drawn from savings), savings net = 0 - gap
+ *   - Cash < loan_due AND savings_balance >= gap  →  loan gets the cash received; the gap is sent as a
+ *     savings-repayment request (Director approval, 10% cover rule) — it is never booked as cash
  *   - Cash < loan_due AND savings_balance < gap  →  BLOCKED (insufficient funds)
  *
  * Route: /savings/combined-receipt
@@ -64,6 +65,11 @@ interface PaymentBreakdown {
   message: string;
 }
 
+/** Round to kobo so float artefacts (e.g. 1000.0000001) never reach the API. */
+function money(n: number): string {
+  return (Math.round((n + Number.EPSILON) * 100) / 100).toFixed(2);
+}
+
 function computeBreakdown(
   cashReceived: number,
   loanDue: number,
@@ -92,13 +98,13 @@ function computeBreakdown(
       const remaining = savingsBalance - deficit;
       return {
         cashReceived, loanDue, savingsBalance,
-        loanPayment: loanDue,
-        savingsCredit: -deficit,
+        loanPayment: cashReceived,
+        savingsCredit: 0,
         gapFromSavings: deficit,
         surplus: 0,
         savingsBalanceAfter: remaining,
         status: 'warn',
-        message: `₦${fmt(deficit)} short — will be drawn from savings (remaining: ₦${fmt(remaining)}).`,
+        message: `₦${fmt(deficit)} short — a request to cover it from savings will be sent for Director approval (savings after approval: ₦${fmt(remaining)}).`,
       };
     } else {
       const shortfall = deficit - savingsBalance;
@@ -197,7 +203,7 @@ function Receipt({
           </div>
           {gapFromSavings > 0 && (
             <div className="flex justify-between">
-              <span className="text-gray-500">→ Drawn from Savings</span>
+              <span className="text-gray-500">→ From Savings (awaiting approval)</span>
               <span className="font-semibold text-amber-700">₦{fmt(gapFromSavings)}</span>
             </div>
           )}
@@ -406,25 +412,40 @@ export default function CombinedReceiptPage() {
     setSubmitError(null);
 
     try {
-      // 1) Post loan repayment
+      if (breakdown.gapFromSavings > 0 && (!savingsAccount || !nextInstallment)) {
+        setSubmitError('A savings account and an unpaid instalment are needed to cover the shortfall from savings.');
+        return;
+      }
+
+      // 1) Post loan repayment — only the money actually received.
       await loanService.repayLoan(selectedLoan.id, {
-        amount: String(breakdown.loanPayment),
+        amount: money(breakdown.loanPayment),
         payment_date: paymentDate,
         payment_mode: paymentMode,
         bank_reference: paymentMode === 'bank_transfer' ? bankReference : undefined,
         bank_account_id: paymentMode === 'bank_transfer' ? Number(bankAccountId) : undefined,
       });
 
-      // 2) Post savings deposit (only if there's a net positive to savings)
-      //    If gap drawn from savings, deposit the cash surplus (which may be 0)
-      //    and the backend handles the gap via the loan repayment overpayment logic.
-      //    We explicitly deposit surplus to savings if > 0.
+      // 2) Shortfall: ask for it to be taken from savings. This goes through the
+      //    Director-approved repayment-request flow (savings debit → loan), so it
+      //    is never booked as cash in the till. After the cash above has posted,
+      //    the instalment's remaining balance is exactly the gap.
+      if (breakdown.gapFromSavings > 0 && savingsAccount && nextInstallment) {
+        await loanService.requestSavingsRepayment(selectedLoan.id, {
+          installment_ids: [nextInstallment.id],
+          savings_account_id: savingsAccount.id,
+          payment_date: paymentDate,
+          notes: `Combined receipt — shortfall of ₦${money(breakdown.gapFromSavings)} after cash payment`,
+        });
+      }
+
+      // 3) Post savings deposit for any cash surplus.
       //    NOTE: the savings deposit endpoint reads `payment_method` ('cash'|'bank') and
       //    `bank_account_id`, not the `payment_mode`/`bank_reference` convention used by
       //    loan repayments — sending the wrong keys silently falls back to a cash posting.
       if (breakdown.surplus > 0 && savingsAccount) {
         await depositToSavings(savingsAccount.id, {
-          amount: String(breakdown.surplus),
+          amount: money(breakdown.surplus),
           date: paymentDate,
           description: `Combined receipt — surplus from loan repayment`,
           payment_method: paymentMode === 'bank_transfer' ? 'bank' : 'cash',
@@ -799,7 +820,7 @@ export default function CombinedReceiptPage() {
                     </div>
                     {breakdown.gapFromSavings > 0 && (
                       <div className="flex justify-between">
-                        <span className="text-gray-600">→ Drawn from Savings</span>
+                        <span className="text-gray-600">→ From Savings (needs approval)</span>
                         <span className="font-bold text-amber-700">₦{fmt(breakdown.gapFromSavings)}</span>
                       </div>
                     )}

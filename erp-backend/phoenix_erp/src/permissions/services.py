@@ -374,9 +374,9 @@ class PermissionResolver:
                     result[f] = ov
             if o.scope is not None:
                 scope = o.scope
-            if o.approval_limit is not None or (
-                o.approval_limit is None and o.expiry_type != UserPermissionOverride.EXPIRY_PERMANENT
-            ):
+            # NULL on an override means "inherit the role limit" (see the
+            # model's help text), never "unlimited".
+            if o.approval_limit is not None:
                 limit = o.approval_limit
         return result, scope, limit
 
@@ -423,11 +423,10 @@ class PermissionResolver:
             if override_rank > baseline_rank:
                 return True
 
-        # Check approval limit (None = unlimited → higher than any finite limit)
-        if override.approval_limit is not None or baseline.approval_limit is not None:
-            if override.approval_limit is None and baseline.approval_limit is not None:
-                # Override is unlimited while role has a cap → elevated
-                return True
+        # (NULL on an override inherits the role limit, so it never elevates.)
+        if override.approval_limit is not None:
+            if baseline.approval_limit is None:
+                return False  # role is already unlimited
             if (
                 override.approval_limit is not None
                 and baseline.approval_limit is not None
@@ -692,16 +691,13 @@ class PermissionResolver:
                 result_scope = override.scope
                 result_ajo_group = getattr(override.scope_ajo_group, 'id', None)
 
-            if override.approval_limit is not None or (
-                override.approval_limit is None and override.expiry_type != UserPermissionOverride.EXPIRY_PERMANENT
-            ):
-                # explicit None on a non-permanent override means unlimited
-                # compare with baseline
-                if override.approval_limit is None and baseline.approval_limit is not None:
-                    elevated_fields.append('approval_limit')
-                elif (
-                    override.approval_limit is not None
-                    and baseline.approval_limit is not None
+            # NULL on an override means "inherit the role limit" (see the
+            # model's help text), never "unlimited". Previously a NULL on any
+            # non-permanent override (e.g. a temporary branch grant) silently
+            # removed the user's approval limit on every page.
+            if override.approval_limit is not None:
+                if (
+                    baseline.approval_limit is not None
                     and override.approval_limit > baseline.approval_limit
                 ):
                     elevated_fields.append('approval_limit')

@@ -66,6 +66,9 @@ class PayrollAccountingService:
         Raises:
             ValidationError: If payroll cannot be approved
         """
+        # Lock the payroll row so a double-submitted approve can't post twice.
+        self.payroll = type(self.payroll).objects.select_for_update().get(pk=self.payroll.pk)
+
         # Validate
         if self.payroll.status not in ['calculated', 'draft', 'approved']:
             raise ValidationError("Payroll must be calculated before creating liability entry")
@@ -194,9 +197,16 @@ class PayrollAccountingService:
         Raises:
             ValidationError: If payroll cannot be processed
         """
+        # Lock the payroll row so a double-submitted process / mark_paid can't
+        # post the disbursement twice.
+        self.payroll = type(self.payroll).objects.select_for_update().get(pk=self.payroll.pk)
+
         # Validate
         if self.payroll.status != 'approved':
             raise ValidationError("Only approved payroll can be processed")
+
+        if self.payroll.journal_entry_id:
+            raise ValidationError("This payroll has already been paid")
         
         if not self.payroll.liabilities_journal_entry:
             raise ValidationError("Liability entry must exist before processing payment")
@@ -416,8 +426,23 @@ class PayrollAccountingService:
         """
         from hr.models import PensionRemittance
 
+        # Lock the remittance row so a double-submitted remit can't post twice.
+        remittance = PensionRemittance.objects.select_for_update().get(pk=remittance.pk)
+
         if remittance.status != 'draft':
             raise ValidationError("Only draft pension remittances can be processed")
+
+        if remittance.journal_entry_id:
+            raise ValidationError("This pension remittance has already been remitted")
+
+        # Every journal entry stays inside one branch (CLAUDE.md): all linked
+        # payrolls must belong to the remittance's branch.
+        other_branch = remittance.payrolls.exclude(branch_id=remittance.branch_id)
+        if other_branch.exists():
+            refs = ', '.join(other_branch.values_list('reference_number', flat=True)[:5])
+            raise ValidationError(
+                f"Payrolls from another branch cannot be in this remittance: {refs}"
+            )
 
         employee_pension_account = self._get_employee_pension_payable_account()
         employer_pension_account = self._get_employer_pension_payable_account()
