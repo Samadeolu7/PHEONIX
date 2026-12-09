@@ -691,7 +691,7 @@ const PurchaseOrderDetailPage: React.FC = () => {
                       color: '#1f2937',
                     }}
                   >
-                    {purchaseOrder.location_name}
+                    <EntityLink type="stockLocation" id={purchaseOrder.delivery_location} label={purchaseOrder.location_name} />
                   </p>
                   {purchaseOrder.expected_delivery_date && (
                     <p style={{ margin: '0 0 4px 0', color: '#6b7280', fontSize: '14px' }}>

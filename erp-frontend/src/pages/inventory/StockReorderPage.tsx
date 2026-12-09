@@ -118,7 +118,7 @@ const StockReorderPage: React.FC = () => {
                         )}
                       </td>
                       <td className="px-4 py-3 font-mono text-xs text-gray-600">{item.sku}</td>
-                      <td className="px-4 py-3 text-gray-600">{item.category_name}</td>
+                      <td className="px-4 py-3 text-gray-600"><EntityLink type="inventoryCategory" id={item.category} label={item.category_name} /></td>
                       <td className="px-4 py-3 text-right">
                         <span className="font-semibold text-red-600">{fmt(item.total_stock)}</span>
                       </td>

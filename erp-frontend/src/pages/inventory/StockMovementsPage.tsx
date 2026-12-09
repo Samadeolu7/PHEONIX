@@ -245,12 +245,12 @@ export default function StockMovementsPage() {
                       <div>
                         {movement.from_location_name && (
                           <div className="text-xs text-gray-500">
-                            From: {movement.from_location_name}
+                            From: <EntityLink type="stockLocation" id={movement.from_location!} label={movement.from_location_name} />
                           </div>
                         )}
                         {movement.to_location_name && (
                           <div className="text-xs text-gray-500">
-                            To: {movement.to_location_name}
+                            To: <EntityLink type="stockLocation" id={movement.to_location!} label={movement.to_location_name} />
                           </div>
                         )}
                         {!movement.from_location_name && !movement.to_location_name && '-'}

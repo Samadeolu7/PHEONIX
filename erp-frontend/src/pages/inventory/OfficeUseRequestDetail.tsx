@@ -353,7 +353,7 @@ const OfficeUseRequestDetail: React.FC = () => {
                 <dt className="flex items-center gap-1.5 text-gray-500 font-medium mb-0.5">
                   <Package className="w-4 h-4" /> Issue Location
                 </dt>
-                <dd className="text-gray-900">{request.delivery_location_name}</dd>
+                <dd className="text-gray-900"><EntityLink type="stockLocation" id={request.delivery_location} label={request.delivery_location_name} /></dd>
               </div>
               <div className="sm:col-span-2">
                 <dt className="flex items-center gap-1.5 text-gray-500 font-medium mb-0.5">

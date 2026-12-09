@@ -302,7 +302,7 @@ export default function StockAdjustmentsListPage() {
                             {<EntityLink type="inventoryItem" id={adjustment.item} label={adjustment.item_name} />}
                           </div>
                           <div className="text-xs text-gray-500">SKU: {adjustment.item_sku}</div>
-                          <div className="text-xs text-gray-500">📍 {adjustment.location_name}</div>
+                          <div className="text-xs text-gray-500">📍 <EntityLink type="stockLocation" id={adjustment.location} label={adjustment.location_name} /></div>
                         </div>
                       </td>
 

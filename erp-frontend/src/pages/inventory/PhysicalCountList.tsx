@@ -290,7 +290,7 @@ const PhysicalCountList: React.FC = () => {
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="flex items-center gap-2 text-gray-600">
                         <MapPin className="w-4 h-4" />
-                        {count.location_name || 'N/A'}
+                        {count.location_name ? <EntityLink type="stockLocation" id={count.location} label={count.location_name} /> : 'N/A'}
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
