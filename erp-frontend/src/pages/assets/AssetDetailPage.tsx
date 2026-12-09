@@ -46,6 +46,7 @@ import {
   Zap,
 } from 'lucide-react';
 import type { AssetStatus, AssetTransfer, AssetAssignment } from '../../types/assets';
+import { EntityLink } from '../../components/entities';
 
 const AssetDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -511,14 +512,21 @@ const AssetDetailPage: React.FC = () => {
                       <div>
                         <p className="text-sm text-gray-600">Cost Account</p>
                         <p className="font-medium font-mono text-sm">
-                          {asset.account_code} — {asset.account_name}
+                          <EntityLink
+ type="glAccount"
+ id={asset.account}
+ label={`${asset.account_code} — ${asset.account_name}`}
+ />
                         </p>
                       </div>
                       <div>
                         <p className="text-sm text-gray-600">Accumulated Depreciation Account</p>
                         <p className="font-medium font-mono text-sm">
-                          {asset.accumulated_depreciation_account_code} —{' '}
-                          {asset.accumulated_depreciation_account_name}
+                          <EntityLink
+ type="glAccount"
+ id={asset.accumulated_depreciation_account}
+ label={`${asset.accumulated_depreciation_account_code} — ${asset.accumulated_depreciation_account_name}`}
+ />
                         </p>
                       </div>
                     </div>
@@ -773,7 +781,7 @@ const AssetDetailPage: React.FC = () => {
                             <td className="px-4 py-3 text-sm">{t.from_location || '—'}</td>
                             <td className="px-4 py-3 text-sm font-medium">{t.to_location}</td>
                             <td className="px-4 py-3 text-sm text-gray-500">{t.reason || '—'}</td>
-                            <td className="px-4 py-3 text-sm">{t.transferred_by_name || '—'}</td>
+                            <td className="px-4 py-3 text-sm"><EntityLink type="user" id={t.transferred_by} label={t.transferred_by_name || '—'} /></td>
                             <td className="px-4 py-3">
                               <span
                                 className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${
@@ -833,7 +841,9 @@ const AssetDetailPage: React.FC = () => {
                             <td className="px-4 py-3">
                               <div className="flex items-center gap-2">
                                 <UserCheck className="h-4 w-4 text-gray-400" />
-                                <span className="text-sm font-medium">{a.staff_name}</span>
+                                <span className="text-sm font-medium">
+                                  <EntityLink type="staff" id={a.staff} label={a.staff_name} />
+                                </span>
                               </div>
                             </td>
                             <td className="px-4 py-3 text-sm text-gray-700">{a.location || '—'}</td>
@@ -883,7 +893,12 @@ const AssetDetailPage: React.FC = () => {
                       <div className="text-lg">{asset.current_location || 'Not set'}</div>
                       {asset.assigned_to && (
                         <div className="text-sm text-gray-600 mt-2">
-                          Assigned to: {asset.assigned_to}
+                          Assigned to:{' '}
+                          <EntityLink
+                            type="staff"
+                            id={asset.assigned_to_staff}
+                            label={asset.assigned_to}
+                          />
                         </div>
                       )}
                     </AlertDescription>

@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Calculator, Save, AlertTriangle, DollarSign } from 'lucide-react';
 import { usePrepaidExpense, useAmortizePrepaidExpense } from '../../hooks/usePrepaidExpenses';
 import { AmortizePrepaidExpense, ValidationError } from '../../types/prepaidExpense';
+import { EntityLink } from '../../components/entities';
 
 const PrepaidExpenseAmortizePage: React.FC = () => {
   const navigate = useNavigate();
@@ -223,7 +224,13 @@ const PrepaidExpenseAmortizePage: React.FC = () => {
           {prepaidExpense.supplier_name && (
             <div>
               <span className="text-gray-600">Supplier:</span>
-              <span className="ml-2">{prepaidExpense.supplier_name}</span>
+              <span className="ml-2">
+                <EntityLink
+                  type="supplier"
+                  id={prepaidExpense.supplier}
+                  label={prepaidExpense.supplier_name}
+                />
+              </span>
             </div>
           )}
         </div>

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { usePrepaidExpenses, useDeletePrepaidExpense } from '../../hooks/usePrepaidExpenses';
 import { PrepaidExpenseFilters } from '../../types/prepaidExpense';
+import { EntityLink } from '../../components/entities';
 
 const PrepaidExpenseListPage: React.FC = () => {
   const navigate = useNavigate();
@@ -258,7 +259,12 @@ const PrepaidExpenseListPage: React.FC = () => {
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div>
                       <div className="text-sm font-medium text-gray-900">
-                        {expense.reference_number}
+                        <EntityLink
+ type="prepaidExpense"
+ id={expense.id}
+ label={expense.reference_number}
+ branchId={expense.branch}
+ />
                       </div>
                       <div className="text-sm text-gray-500">{expense.category_name}</div>
                       {expense.purchase_date && (
@@ -313,7 +319,11 @@ const PrepaidExpenseListPage: React.FC = () => {
                     {expense.is_posted && <div className="text-xs text-green-600 mt-1">Posted</div>}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="text-sm text-gray-900">{expense.supplier_name || 'N/A'}</div>
+                    <div className="text-sm text-gray-900"><EntityLink
+ type="supplier"
+ id={expense.supplier}
+ label={expense.supplier_name || 'N/A'}
+ /></div>
                     {expense.supplier_invoice && (
                       <div className="text-xs text-gray-500">{expense.supplier_invoice}</div>
                     )}

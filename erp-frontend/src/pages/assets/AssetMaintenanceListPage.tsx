@@ -19,6 +19,7 @@ import {
   useDeleteMaintenance,
 } from '../../hooks/useAssets';
 import type { AssetMaintenance } from '../../types/assets';
+import { EntityLink } from '../../components/entities';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -81,7 +82,7 @@ const MaintenanceRow: React.FC<RowProps> = ({ record, onView, onPost, onDelete, 
           {record.asset_number || `Asset #${record.asset}`}
         </button>
       </td>
-      <td className="px-4 py-3 text-sm text-gray-700">{record.asset_name || '—'}</td>
+      <td className="px-4 py-3 text-sm text-gray-700"><EntityLink type="asset" id={record.asset} label={record.asset_name || '—'} /></td>
       <td className="px-4 py-3 text-sm text-gray-600">
         {MAINTENANCE_TYPE_LABELS[record.maintenance_type] || record.maintenance_type}
       </td>
@@ -98,7 +99,11 @@ const MaintenanceRow: React.FC<RowProps> = ({ record, onView, onPost, onDelete, 
         )}
       </td>
       <td className="px-4 py-3 text-sm">
-        {record.performed_by_staff_name || record.performed_by || '—'}
+        <EntityLink
+ type="staff"
+ id={record.performed_by_staff}
+ label={record.performed_by_staff_name || record.performed_by || '—'}
+ />
       </td>
       <td className="px-4 py-3 text-sm">
         <StatusBadge posted={record.is_posted} />

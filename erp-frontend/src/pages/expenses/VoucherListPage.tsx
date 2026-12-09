@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useVouchers, useDeleteVoucher, useCancelVoucher } from '../../hooks/usePrepaidVouchers';
 import { VoucherFilters } from '../../types/vouchers';
+import { EntityLink } from '../../components/entities';
 
 const VoucherListPage: React.FC = () => {
   const navigate = useNavigate();
@@ -325,7 +326,12 @@ const VoucherListPage: React.FC = () => {
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div>
                       <div className="text-sm font-medium text-gray-900">
-                        {voucher.voucher_number}
+                        <EntityLink
+ type="expenseVoucher"
+ id={voucher.id}
+ label={voucher.voucher_number}
+ branchId={voucher.branch}
+ />
                       </div>
                       <div className="text-sm text-gray-500">
                         {voucher.issue_date && new Date(voucher.issue_date).toLocaleDateString()}
@@ -347,7 +353,11 @@ const VoucherListPage: React.FC = () => {
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="text-sm font-medium text-gray-900">
-                      {voucher.prepaid_expense_name}
+                      <EntityLink
+ type="prepaidExpense"
+ id={voucher.prepaid_expense}
+ label={voucher.prepaid_expense_name}
+ />
                     </div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
@@ -357,7 +367,15 @@ const VoucherListPage: React.FC = () => {
                       </span>
                       <div>
                         <div className="text-sm font-medium text-gray-900">
-                          {voucher.beneficiary_name}
+                          {voucher.beneficiary_type === 'employee' && voucher.beneficiary_staff ? (
+ <EntityLink
+ type="staff"
+ id={voucher.beneficiary_staff}
+ label={voucher.beneficiary_name}
+ />
+ ) : (
+ voucher.beneficiary_name
+ )}
                         </div>
                         <div className="text-sm text-gray-500">{voucher.beneficiary_reference}</div>
                       </div>

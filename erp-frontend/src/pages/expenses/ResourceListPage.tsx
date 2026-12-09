@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useResources, useDeleteResource } from '../../hooks/useResources';
 import { ResourceFilters } from '../../types/resources';
+import { EntityLink } from '../../components/entities';
 
 const ResourceListPage: React.FC = () => {
   const navigate = useNavigate();
@@ -251,7 +252,8 @@ const ResourceListPage: React.FC = () => {
                 <tr key={resource.id} className="hover:bg-gray-50">
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div>
-                      <div className="text-sm font-medium text-gray-900">{resource.name}</div>
+                      <div className="text-sm font-medium text-gray-900"><EntityLink type="resource" id={resource.id} label={resource.name} branchId={resource.branch} />
+ </div>
                       <div className="text-sm text-gray-500">{resource.resource_code}</div>
                       {resource.description && (
                         <div className="text-xs text-gray-400 mt-1">{resource.description}</div>

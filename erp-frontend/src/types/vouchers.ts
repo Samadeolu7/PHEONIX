@@ -13,6 +13,7 @@ export interface PrepaidVoucher {
   beneficiary_type: 'asset' | 'employee' | 'department' | 'other';
   beneficiary_name: string;
   beneficiary_reference: string;
+  beneficiary_staff?: number | null;
   asset_name: string;
   employee_name: string;
 

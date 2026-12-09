@@ -24,6 +24,8 @@ import {
   ResourceConsumption,
   ConsumptionStatus,
 } from '../../types/consumption';
+import { EntityLink } from '../../components/entities';
+import { ConsumptionBeneficiaryLink } from '../../components/expenses/ConsumptionBeneficiaryLink';
 
 const ResourceConsumptionListPage: React.FC = () => {
   const navigate = useNavigate();
@@ -392,7 +394,7 @@ const ResourceConsumptionListPage: React.FC = () => {
                     <div className="flex items-center">
                       <div>
                         <div className="text-sm font-medium text-gray-900">
-                          {consumption.consumption_number}
+                          <EntityLink type="resourceConsumption" id={consumption.id} label={consumption.consumption_number} branchId={consumption.branch} />
                         </div>
                         <div className="text-sm text-gray-500 flex items-center gap-1">
                           <Calendar size={14} />
@@ -406,13 +408,18 @@ const ResourceConsumptionListPage: React.FC = () => {
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="text-sm font-medium text-gray-900">
-                      {consumption.resource_name}
+                      <EntityLink type="resource" id={consumption.resource} label={consumption.resource_name} />
                     </div>
                     <div className="text-sm text-gray-500">{consumption.resource_type}</div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="text-sm font-medium text-gray-900">
-                      {consumption.beneficiary_name}
+                      <ConsumptionBeneficiaryLink
+ beneficiaryType={consumption.beneficiary_type}
+ beneficiaryName={consumption.beneficiary_name}
+ assetId={consumption.asset}
+ employeeId={consumption.employee}
+ />
                     </div>
                     <div className="text-sm text-gray-500">{consumption.beneficiary_reference}</div>
                   </td>

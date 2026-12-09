@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useAssetAcquisitions, useDeleteAssetAcquisition } from '../../hooks/useAssets';
 import type { AssetAcquisition } from '../../types/assets';
+import { EntityLink } from '../../components/entities';
 
 // ─── Status helpers ──────────────────────────────────────────────────────────
 
@@ -216,9 +217,13 @@ const AssetAcquisitionListPage: React.FC = () => {
                 {acquisitions.map(acq => (
                   <tr key={acq.id} className="hover:bg-gray-50 transition-colors">
                     <td className="px-4 py-3 font-mono font-medium text-blue-700">
-                      {acq.reference_number}
+                      <EntityLink
+                        type="assetPurchase"
+                        id={acq.id}
+                        label={acq.reference_number}
+                      />
                     </td>
-                    <td className="px-4 py-3 text-gray-900">{acq.supplier_name ?? '—'}</td>
+                    <td className="px-4 py-3 text-gray-900"><EntityLink type="supplier" id={acq.supplier} label={acq.supplier_name ?? '—'} /></td>
                     <td className="px-4 py-3 text-gray-600">
                       {new Date(acq.purchase_date).toLocaleDateString()}
                     </td>
@@ -229,7 +234,11 @@ const AssetAcquisitionListPage: React.FC = () => {
                       {formatCurrency(acq.total_amount)}
                     </td>
                     <td className="px-4 py-3 text-gray-500 font-mono text-xs">
-                      {acq.purchase_order_number ?? <span className="text-gray-300">—</span>}
+                      <EntityLink
+ type="purchaseOrder"
+ id={acq.purchase_order}
+ label={acq.purchase_order_number ?? <span className="text-gray-300">—</span>}
+ />
                     </td>
                     <td className="px-4 py-3 text-center">
                       <StatusBadge status={acq.status} />
