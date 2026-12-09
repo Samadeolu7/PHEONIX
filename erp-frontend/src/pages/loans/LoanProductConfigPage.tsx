@@ -93,6 +93,7 @@ function FeeLineForm({ productId, initial, onSaved, onCancel, incomeAccounts, li
   const [debitDest, setDebitDest] = useState<'cashier' | 'savings' | 'user_choice'>(initial?.debit_destination ?? 'cashier');
   const [defaultSavingsProduct, setDefaultSavingsProduct] = useState<string>(String(initial?.default_savings_product ?? ''));
   const [isActive, setIsActive] = useState(initial?.is_active ?? true);
+  const [isRefundable, setIsRefundable] = useState(initial?.is_refundable ?? true);
   const [order, setOrder] = useState(initial?.order ?? 1);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -114,6 +115,7 @@ function FeeLineForm({ productId, initial, onSaved, onCancel, incomeAccounts, li
         posting_trigger: trigger,
         debit_destination: debitDest,
         default_savings_product: (debitDest === 'savings' && defaultSavingsProduct) ? Number(defaultSavingsProduct) : null,
+        is_refundable: isRefundable,
         is_active: isActive,
         order,
       };
@@ -288,6 +290,22 @@ function FeeLineForm({ productId, initial, onSaved, onCancel, incomeAccounts, li
             className="rounded border-gray-300"
           />
           <label htmlFor="fee-active" className="text-sm text-gray-700">Active</label>
+        </div>
+        {/* Refundable toggle */}
+        <div className="col-span-2 flex items-start gap-2">
+          <input
+            type="checkbox"
+            id="fee-refundable"
+            checked={isRefundable}
+            onChange={e => setIsRefundable(e.target.checked)}
+            className="rounded border-gray-300 mt-0.5"
+          />
+          <label htmlFor="fee-refundable" className="text-sm text-gray-700">
+            Refundable
+            <span className="block text-xs text-gray-400">
+              Given back to the client if the loan is rejected or cancelled before it is paid out.
+            </span>
+          </label>
         </div>
       </div>
       <div className="flex gap-2 mt-4">
@@ -496,7 +514,9 @@ export default function LoanProductConfigPage() {
         processing_fee_type: product.processing_fee_type,
         processing_fee_amount: product.processing_fee_amount,
         processing_fee_percentage: product.processing_fee_percentage,
+        processing_fee_refundable: product.processing_fee_refundable ?? true,
         insurance_rate: product.insurance_rate,
+        insurance_refundable: product.insurance_refundable ?? true,
         late_payment_penalty_type: product.late_payment_penalty_type,
         late_payment_penalty: product.late_payment_penalty,
         penalty_income_account: product.penalty_income_account,
@@ -933,6 +953,25 @@ export default function LoanProductConfigPage() {
                     className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-gray-400"
                   />
                 </div>
+                <div className="col-span-2 flex flex-wrap gap-x-6 gap-y-2">
+                  <label className="flex items-center gap-2 text-sm text-gray-700">
+                    <input type="checkbox" className="rounded border-gray-300"
+                      checked={settingsForm.processing_fee_refundable ?? true}
+                      onChange={e => setSettingsForm(p => ({ ...p, processing_fee_refundable: e.target.checked }))}
+                    />
+                    Processing fee refundable
+                  </label>
+                  <label className="flex items-center gap-2 text-sm text-gray-700">
+                    <input type="checkbox" className="rounded border-gray-300"
+                      checked={settingsForm.insurance_refundable ?? true}
+                      onChange={e => setSettingsForm(p => ({ ...p, insurance_refundable: e.target.checked }))}
+                    />
+                    Insurance refundable
+                  </label>
+                  <p className="w-full text-xs text-gray-400">
+                    Refundable charges are given back to the client if the loan is rejected or cancelled before it is paid out.
+                  </p>
+                </div>
               </div>
             </div>
 
@@ -1116,6 +1155,7 @@ export default function LoanProductConfigPage() {
                       <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase">GL Account</th>
                       <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Post At</th>
                       <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Debit To</th>
+                      <th className="text-center px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Refundable</th>
                       <th className="text-center px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Active</th>
                       <th className="px-4 py-3" />
                     </tr>
@@ -1161,6 +1201,9 @@ export default function LoanProductConfigPage() {
                               <span className="bg-amber-100 text-amber-700 rounded px-1.5 py-0.5">User Chooses</span>
                             )}
                           </td>
+                          <td className="px-4 py-3 text-center text-xs text-gray-600">
+                            {fee.is_refundable === false ? 'No' : 'Yes'}
+                          </td>
                           <td className="px-4 py-3 text-center">
                             <span className={`inline-block w-2 h-2 rounded-full ${fee.is_active ? 'bg-green-500' : 'bg-gray-300'}`} />
                           </td>
@@ -1188,7 +1231,7 @@ export default function LoanProductConfigPage() {
                         </tr>
                         {editingFee?.id === fee.id && (
                           <tr>
-                            <td colSpan={9} className="px-4 py-2">
+                            <td colSpan={10} className="px-4 py-2">
                               <FeeLineForm
                                 productId={productId}
                                 initial={editingFee}

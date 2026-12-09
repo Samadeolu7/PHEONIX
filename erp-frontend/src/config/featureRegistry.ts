@@ -2282,6 +2282,17 @@ export const FEATURE_REGISTRY: FeatureCard[] = [
     isNew: true,
   },
   {
+    id: 'loans-mod-cleanup',
+    title: '🧹 Loan Clean-up',
+    description: 'Close loans paid off but left open; refund fees held on rejected loans',
+    path: '/loans/cleanup',
+    icon: AlertTriangle,
+    requiredPermission: 'loan-accounts-view',
+    moduleId: 'loans',
+    category: 'Reports',
+    isNew: true,
+  },
+  {
     id: 'loans-mod-defaulters',
     title: '⚠️ Defaulters Report',
     description: 'Clients in default — overdue balance, days past due, and assigned officer',

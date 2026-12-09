@@ -32,7 +32,9 @@ export interface LoanProduct {
   processing_fee_type: 'fixed' | 'percentage';
   processing_fee_amount: string;
   processing_fee_percentage: string;
+  processing_fee_refundable: boolean;
   insurance_rate: string;
+  insurance_refundable: boolean;
   insurance_income_account: number | null;
   insurance_income_account_name: string | null;
   late_payment_penalty_type: 'fixed' | 'percentage';
@@ -901,6 +903,26 @@ export const loanService = {
     return api.get(`${BASE}/accounts/savings-shortfalls/`);
   },
 
+  // ===== LOAN CLEAN-UP (/loans/cleanup) =====
+
+  async listPaidOffOpenLoans(): Promise<PaidOffOpenLoan[]> {
+    const res = await api.get(`${BASE}/accounts/cleanup/paid-off-open/`);
+    return Array.isArray(res) ? res : (res?.results ?? []);
+  },
+
+  async closePaidOffLoan(id: number): Promise<{ loan_number: string; penalties_reversed: string }> {
+    return api.post(`${BASE}/accounts/${id}/close-paid-off/`);
+  },
+
+  async listRejectedFeeRefunds(): Promise<RejectedFeeRefund[]> {
+    const res = await api.get(`${BASE}/accounts/cleanup/fee-refunds/`);
+    return Array.isArray(res) ? res : (res?.results ?? []);
+  },
+
+  async refundRejectedLoanFees(id: number): Promise<RejectedFeeRefund> {
+    return api.post(`${BASE}/accounts/${id}/refund-fees/`);
+  },
+
   async listUncollectedFees(): Promise<UncollectedFeesRow[]> {
     const res = await api.get(`${BASE}/accounts/uncollected-fees/`);
     return Array.isArray(res) ? res : (res?.results ?? []);
@@ -1009,10 +1031,49 @@ export interface LoanProductFee {
   debit_destination: 'cashier' | 'savings' | 'user_choice';
   default_savings_product: number | null;
   default_savings_product_name?: string | null;
+  is_refundable: boolean;
   is_active: boolean;
   order: number;
   created_at: string;
   updated_at: string;
+}
+
+/** A loan the client paid off in full that was left open (Loan clean-up page). */
+export interface PaidOffOpenLoan {
+  id: number;
+  loan_number: string;
+  client_id: number;
+  client_name: string;
+  branch_name: string;
+  product_name: string;
+  status: string;
+  outstanding_principal: string;
+  outstanding_interest: string;
+  outstanding_fees: string;
+  outstanding_penalties: string;
+  paid_off_on: string | null;
+  late_penalty_count: number;
+  late_penalty_total: string;
+  still_owed: string;
+  eligible: boolean;
+  reason: string;
+}
+
+export interface FeeLine { description: string; amount: string }
+
+/** A rejected/cancelled loan still holding refundable fees (Loan clean-up page). */
+export interface RejectedFeeRefund {
+  id: number;
+  loan_number: string;
+  client_id: number;
+  client_name: string;
+  branch_name: string;
+  product_name: string;
+  status: string;
+  refund_total: string;
+  refunds: FeeLine[];
+  cash_fees: FeeLine[];
+  kept: FeeLine[];
 }
 
 export interface LoanProductSavingsRequirement {

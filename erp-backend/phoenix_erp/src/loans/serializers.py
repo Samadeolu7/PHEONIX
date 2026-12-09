@@ -61,7 +61,9 @@ class LoanProductSerializer(TenantModelSerializer):
             'default_interest_rate', 'interest_calculation_method',
             'allowed_repayment_frequencies',
             'processing_fee_type', 'processing_fee_amount', 'processing_fee_percentage',
-            'insurance_rate', 'insurance_income_account', 'insurance_income_account_name',
+            'processing_fee_refundable',
+            'insurance_rate', 'insurance_refundable',
+            'insurance_income_account', 'insurance_income_account_name',
             'late_payment_penalty_type', 'late_payment_penalty', 'grace_period_days',
             'requires_collateral', 'collateral_percentage',
             'requires_guarantor', 'min_guarantors',
@@ -623,7 +625,7 @@ class LoanProductFeeSerializer(TenantModelSerializer):
             'fixed_amount', 'percentage', 'gl_income_account', 'gl_income_account_name',
             'posting_trigger', 'debit_destination',
             'default_savings_product', 'default_savings_product_name',
-            'is_active', 'order',
+            'is_refundable', 'is_active', 'order',
             'owner', 'branch', 'created_at', 'updated_at',
         ]
         read_only_fields = ['id', 'owner', 'branch', 'created_at', 'updated_at']

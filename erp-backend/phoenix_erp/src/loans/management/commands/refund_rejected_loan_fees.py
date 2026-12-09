@@ -9,9 +9,9 @@ rejecting an already-approved loan kept the processing fee/insurance and any
 other fees taken from the client's savings. When the client applied again the
 new loan charged them a second time.
 
-For each rejected/cancelled loan that never disbursed, every fee journal that
-took money from the client's savings is reversed, which puts it back in that
-savings account. Client statements hide reversed entries, so the client sees
+For each rejected/cancelled loan that never disbursed, every refundable fee
+(as set on the loan product) taken from the client's savings is put back in
+that savings account; non-refundable fees are kept and listed. Client statements hide reversed entries, so the client sees
 no charge for the rejected loan. Fees paid in cash at a till are only listed:
 a cashier in the client's branch has to hand that cash back.
 
@@ -57,7 +57,7 @@ class Command(BaseCommand):
                 result = refund_loan_fees(
                     loan, None, reason=f"Loan {loan.loan_number} was {loan.status} — fees refunded",
                 )
-                if not result['refunded'] and not result['cash_fees']:
+                if not result['refunded'] and not result['cash_fees'] and not result['kept']:
                     db_transaction.savepoint_rollback(sid)
                     continue
                 loans_hit += 1
@@ -65,6 +65,8 @@ class Command(BaseCommand):
                 self.stdout.write(f'[{loan.loan_number}] {loan.client} ({loan.status})')
                 for desc, amount in result['refunded']:
                     self.stdout.write(f'    refund to savings {amount:,.2f}  {desc}')
+                for desc, amount in result['kept']:
+                    self.stdout.write(f'    kept (non-refundable) {amount:,.2f}  {desc}')
                 for desc, amount in result['cash_fees']:
                     self.stdout.write(self.style.WARNING(
                         f'    paid in cash — refund at the till {amount:,.2f}  {desc}'
