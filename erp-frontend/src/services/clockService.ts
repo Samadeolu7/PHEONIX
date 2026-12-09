@@ -125,6 +125,8 @@ export interface StaffTrackingEventRow {
   time: string;
   event: string;
   label: string;
+  /** What the phone reported, for location events. */
+  detail?: string;
 }
 
 /** A stretch of office hours with no reading, and why. */

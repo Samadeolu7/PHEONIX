@@ -610,6 +610,24 @@ class OfficeHoursLocationLogTests(TestCase):
         self.assertEqual(self._event(at(2026, 12, 7, 19, 0), 'closed')['reason'], 'outside_office_hours')
         self.assertEqual(StaffTrackingEvent.objects.filter(staff=self.staff).count(), 1)
 
+    def test_location_events_carry_what_the_phone_reported(self):
+        when = at(2026, 12, 7, 10, 0)
+        with patch('hr.services.attendance_clock.timezone.now', return_value=when):
+            post = lambda d: self.client.post('/api/hr/attendance/tracking-event/', d, format='json').data
+            self.assertTrue(post({'event': 'location_retry', 'detail': 'Blocked for this site in the browser'})['recorded'])
+            # Same event, different outcome: kept (it's a new attempt with a new result).
+            self.assertTrue(post({'event': 'location_retry', 'detail': 'Blocked for Chrome in phone settings'})['recorded'])
+            self.assertEqual(post({'event': 'location_retry', 'detail': 'Blocked for Chrome in phone settings'})['reason'], 'duplicate')
+        r = self._log(self.director, at(2026, 12, 7, 11, 0), date='2026-12-07')
+        row = next(s for s in r.data['staff'] if s['staff_id'] == self.staff.pk)
+        self.assertEqual(
+            [(e['event'], e['detail']) for e in row['events']],
+            [('location_retry', 'Blocked for this site in the browser'),
+             ('location_retry', 'Blocked for Chrome in phone settings')],
+        )
+        # A tap on the button is not a reason for a gap.
+        self.assertEqual(row['gaps'], [])
+
     def test_gaps_are_labelled_with_what_happened(self):
         self._ping(at(2026, 12, 7, 9, 0), INSIDE)
         self._ping(at(2026, 12, 7, 9, 3), INSIDE)

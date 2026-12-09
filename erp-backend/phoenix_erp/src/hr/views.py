@@ -1311,6 +1311,7 @@ class AttendanceViewSet(ScopedModelViewSet):
             staff=staff,
             branch=self._clock_branch(request, staff),
             event=str(request.data.get('event') or ''),
+            detail=str(request.data.get('detail') or ''),
         )
         return Response({'recorded': event is not None, 'reason': reason})
 
@@ -1433,7 +1434,7 @@ class AttendanceViewSet(ScopedModelViewSet):
                 'last_in_office': office_readings[last.pk][0] if last else None,
                 'last_distance_meters': office_readings[last.pk][1] if last else None,
                 'events': [
-                    {'time': fmt(e.recorded_at), 'event': e.event, 'label': event_labels.get(e.event, e.event)}
+                    {'time': fmt(e.recorded_at), 'event': e.event, 'label': event_labels.get(e.event, e.event), 'detail': e.detail}
                     for e in events_by_staff.get(sid, [])
                 ],
                 'gaps': _gaps(

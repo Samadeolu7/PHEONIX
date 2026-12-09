@@ -18,7 +18,8 @@ export type TrackingEvent =
   | 'returned'
   | 'logged_out'
   | 'location_blocked'
-  | 'location_unavailable';
+  | 'location_unavailable'
+  | 'location_retry';
 
 export interface QueuedReading {
   latitude: number;
@@ -44,14 +45,14 @@ function authHeaders(): Record<string, string> | null {
   return headers;
 }
 
-export function sendTrackingEvent(event: TrackingEvent): void {
+export function sendTrackingEvent(event: TrackingEvent, detail?: string): void {
   const headers = authHeaders();
   if (!headers) return;
   try {
     fetch(`${API_BASE}/hr/attendance/tracking-event/`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ event }),
+      body: JSON.stringify(detail ? { event, detail } : { event }),
       keepalive: true,
     }).catch(() => {});
   } catch {

@@ -237,6 +237,9 @@ const StaffLocationsPage: React.FC = () => {
                                   <span key={i}>
                                     {i > 0 && ' · '}
                                     {e.time} {e.label.toLowerCase()}
+                                    {e.detail && (
+                                      <span className="text-gray-500"> ({e.detail})</span>
+                                    )}
                                   </span>
                                 ))}
                               </p>
