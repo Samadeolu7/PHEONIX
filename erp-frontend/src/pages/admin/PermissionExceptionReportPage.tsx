@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useExceptionReport } from '../../hooks/useRolePermissions';
 import { UserPermissionOverride } from '../../services/rolePermissionService';
+import { EntityLink } from '../../components/entities';
 
 const SCOPE_LABELS: Record<string, string> = {
   global:           'Global',
@@ -183,7 +184,7 @@ export default function PermissionExceptionReportPage() {
                 {filtered.map((o: UserPermissionOverride) => (
                   <tr key={o.id} className="hover:bg-amber-50/30">
                     <td className="px-4 py-3">
-                      <div className="font-medium text-gray-800">{o.user_display ?? `#${o.user}`}</div>
+                      <div className="font-medium text-gray-800"><EntityLink type="user" id={o.user} label={o.user_display ?? `#${o.user}`} /></div>
                       <Link
                         to={`/admin/user-overrides?user=${o.user}`}
                         className="text-xs text-blue-500 hover:underline"

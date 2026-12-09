@@ -27,6 +27,7 @@ import {
 } from '../../services/dailyOpsReportService';
 import { BRAND } from '../../constants/brand';
 import { useAutoRefresh } from '../../hooks/useAutoRefresh';
+import { ClientLink, StaffLink } from '../../components/entities';
 
 // Background refresh so savings/loan collections posted by backend cron jobs
 // surface without a manual refresh.
@@ -368,7 +369,7 @@ export default function DailyCollectionReportPage() {
                               {i === 0 && o.totalCollection > 0 && (
                                 <Award size={14} style={{ color: BRAND.colors.gold }} />
                               )}
-                              {o.officer_name}
+                              <StaffLink id={o.officer_id} name={o.officer_name} />
                             </div>
                             <div className="mt-1 h-1 w-32 overflow-hidden rounded-full bg-gray-100">
                               <div
@@ -439,8 +440,8 @@ export default function DailyCollectionReportPage() {
                   <tr key={`${r.client_id}-${r.date}`} className="hover:bg-gray-50">
                     <td className="border-r px-3 py-2 text-gray-500">{r.date}</td>
                     <td className="border-r px-3 py-2 text-gray-700">{r.group_name || '—'}</td>
-                    <td className="border-r px-3 py-2 text-gray-700">{r.officer_name || '—'}</td>
-                    <td className="border-r px-3 py-2 font-medium text-gray-900">{r.client_name}</td>
+                    <td className="border-r px-3 py-2 text-gray-700"><StaffLink id={r.officer_id} name={r.officer_name || '—'} /></td>
+                    <td className="border-r px-3 py-2 font-medium text-gray-900"><ClientLink id={r.client_id} name={r.client_name} /></td>
                     <td className="border-r px-3 py-2 text-right text-gray-700">{fmt(r.savings)}</td>
                     <td className="px-3 py-2 text-right text-gray-700">{fmt(r.registration)}</td>
                     <td className="px-3 py-2 text-right text-gray-700">{fmt(r.risk_premium)}</td>

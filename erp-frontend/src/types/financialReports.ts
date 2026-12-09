@@ -3,6 +3,8 @@
 
 // Base account structure
 export interface AccountBalance {
+  /** GL account id (read-only). */
+  id?: number;
   code: string;
   name: string;
   account_type: 'ASSET' | 'LIABILITY' | 'EQUITY' | 'INCOME' | 'EXPENSE' | 'SAVINGS' | 'LOAN';

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Download, RefreshCw, Loader2, AlertCircle, PiggyBank } from 'lucide-react';
 import { api } from '../../services/api';
 import { useAutoRefresh } from '../../hooks/useAutoRefresh';
+import { ClientLink, SavingsAccountLink } from '../../components/entities';
 
 // Background refresh so account balances updated by backend cron jobs
 // (interest posting) surface without a manual refresh.
@@ -10,6 +11,8 @@ const AUTO_REFRESH_MS = 3 * 60_000;
 interface ThriftAccount {
   id: number;
   account_number: string;
+  client: number;
+  branch?: number | null;
   client_name: string;
   client_id_code: string;
   current_balance: string;
@@ -155,8 +158,8 @@ export default function ThriftReportPage() {
                   {filtered.map((item, idx) => (
                     <tr key={item.id} className="hover:bg-gray-50">
                       <td className="px-4 py-3 text-gray-500">{idx + 1}</td>
-                      <td className="px-4 py-3 font-medium text-gray-900">{item.client_name}</td>
-                      <td className="px-4 py-3 font-mono text-xs text-gray-600">{item.account_number}</td>
+                      <td className="px-4 py-3 font-medium text-gray-900"><ClientLink id={item.client} name={item.client_name} branchId={item.branch} /></td>
+                      <td className="px-4 py-3 font-mono text-xs text-gray-600"><SavingsAccountLink id={item.id} number={item.account_number} branchId={item.branch} /></td>
                       <td className="px-4 py-3 text-right font-mono">₦{fmt(item.current_balance)}</td>
                       <td className="px-4 py-3 text-gray-600">{item.product_name}</td>
                       <td className="px-4 py-3 text-gray-500">{item.opened_on}</td>

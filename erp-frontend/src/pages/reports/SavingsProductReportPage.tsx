@@ -3,6 +3,7 @@ import { Download, RefreshCw, Loader2, AlertCircle, PiggyBank, TrendingUp, Users
 import { api } from '../../services/api';
 import { getSavingsAccounts, getSavingsProductConfig, type SavingsAccount, type SavingsProductConfig } from '../../services/savingsService';
 import { useAutoRefresh } from '../../hooks/useAutoRefresh';
+import { ClientLink, SavingsAccountLink } from '../../components/entities';
 
 // Background refresh so account balances updated by backend cron jobs
 // (interest posting) surface without a manual refresh.
@@ -253,8 +254,8 @@ export default function SavingsProductReportPage() {
                         </tr>
                       ) : filtered.map(a => (
                         <tr key={a.id} className="hover:bg-gray-50 transition-colors">
-                          <td className="px-4 py-3 font-medium text-gray-900">{a.client_name}</td>
-                          <td className="px-4 py-3 font-mono text-gray-700">{a.account_number}</td>
+                          <td className="px-4 py-3 font-medium text-gray-900"><ClientLink id={a.client} name={a.client_name} branchId={a.branch} /></td>
+                          <td className="px-4 py-3 font-mono text-gray-700"><SavingsAccountLink id={a.id} number={a.account_number} branchId={a.branch} /></td>
                           <td className="px-4 py-3 text-right font-semibold text-gray-900">₦{fmt(a.current_balance)}</td>
                           <td className="px-4 py-3">
                             <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium capitalize ${STATUS_BADGE[a.status] ?? 'bg-gray-100 text-gray-600'}`}>
