@@ -129,7 +129,9 @@ jobs:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
-          source: "erp-backend/phoenix_erp/docker-compose.yml"
+          # osrm/setup-osrm.sh is run by hand on the server (street routing
+          # for the Staff Location Map); it only needs to be there.
+          source: "erp-backend/phoenix_erp/docker-compose.yml,erp-backend/phoenix_erp/osrm/setup-osrm.sh"
           target: "/opt/phoenix-kti/"
           strip_components: 2
 
