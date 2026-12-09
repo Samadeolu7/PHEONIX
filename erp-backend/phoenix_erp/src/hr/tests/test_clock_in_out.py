@@ -610,6 +610,42 @@ class OfficeHoursLocationLogTests(TestCase):
         self.assertEqual(self._event(at(2026, 12, 7, 19, 0), 'closed')['reason'], 'outside_office_hours')
         self.assertEqual(StaffTrackingEvent.objects.filter(staff=self.staff).count(), 1)
 
+    def test_visiting_staff_with_location_blocked_are_listed(self):
+        """Someone from another branch working here on a temporary grant shows
+        up for this branch even with no readings (location blocked)."""
+        from permissions.models import UserPermissionOverride
+        from hr.models import StaffTrackingEvent
+        other = Branch.objects.create(name='Ikeja', code='IK9', tenant=self.tenant)
+        visitor = User.objects.create_user(
+            username='visitor', email='v@x.com', password='pw12345678',
+            tenant=self.tenant, branch=other,
+        )
+        v_staff, _ = Staff.objects.update_or_create(
+            user=visitor,
+            defaults=dict(first_name='Tola', last_name='Visit', department='Ops', position='Teller',
+                          branch=other, tenant=self.tenant, owner=visitor),
+        )
+        now = at(2026, 12, 7, 10, 0)
+
+        def rows():
+            return self._log(self.director, now, date='2026-12-07', branch=self.branch.pk).data['staff']
+
+        self.assertNotIn(v_staff.pk, {r['staff_id'] for r in rows()})
+        # On a temporary grant to this branch: listed (today).
+        g = UserPermissionOverride.objects.create(
+            user=visitor, target_branch=self.branch, expiry_type='permanent', grant_reason='cover',
+        )
+        self.assertIn(v_staff.pk, {r['staff_id'] for r in rows()})
+        # Grant gone, but "location blocked" was reported from here today: still listed.
+        g.delete()
+        StaffTrackingEvent.objects.create(
+            staff=v_staff, branch=self.branch, event='location_blocked', detail='x',
+            recorded_at=now, date=now.date(),
+        )
+        row = next(r for r in rows() if r['staff_id'] == v_staff.pk)
+        self.assertEqual(row['branch_name'], 'Ikeja')
+        self.assertEqual([e['event'] for e in row['events']], ['location_blocked'])
+
     def test_location_events_carry_what_the_phone_reported(self):
         when = at(2026, 12, 7, 10, 0)
         with patch('hr.services.attendance_clock.timezone.now', return_value=when):
