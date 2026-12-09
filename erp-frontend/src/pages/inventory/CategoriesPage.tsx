@@ -1,16 +1,5 @@
 import React, { useState } from 'react';
-import {
-  Plus,
-  Search,
-  Edit,
-  Trash2,
-  Tag,
-  Package,
-  DollarSign,
-  AlertCircle,
-  Save,
-  X,
-} from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Tag, AlertCircle, Save, X } from 'lucide-react';
 import {
   useInventoryCategories,
   useCreateInventoryCategory,
@@ -18,7 +7,8 @@ import {
   useDeleteInventoryCategory,
 } from '../../hooks/useInventory';
 import { useToast } from '../../hooks/useToast';
-import { InventoryCategory } from '../../services/inventoryService';
+import { EntityLink } from '../../components/entities';
+import type { InventoryCategory } from '../../types/inventory';
 
 interface CategoryFormData {
   name: string;
@@ -66,7 +56,7 @@ const CategoriesPage: React.FC = () => {
     sales_account: '',
   });
 
-  const [errors, setErrors] = useState<Partial<CategoryFormData>>({});
+  const [errors, setErrors] = useState<Partial<Record<keyof CategoryFormData, string>>>({});
 
   const resetForm = () => {
     setFormData({
@@ -112,7 +102,7 @@ const CategoriesPage: React.FC = () => {
   };
 
   const validateForm = (): boolean => {
-    const newErrors: Partial<CategoryFormData> = {};
+    const newErrors: Partial<Record<keyof CategoryFormData, string>> = {};
 
     if (!formData.name.trim()) newErrors.name = 'Name is required';
     if (!formData.code.trim()) newErrors.code = 'Code is required';
@@ -128,7 +118,7 @@ const CategoriesPage: React.FC = () => {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
     if (!validateForm()) {
@@ -453,7 +443,9 @@ const CategoriesPage: React.FC = () => {
                     <Tag className="w-5 h-5 text-blue-600" />
                   </div>
                   <div>
-                    <h3 className="font-semibold text-gray-900">{category.name}</h3>
+                    <h3 className="font-semibold text-gray-900">
+                      <EntityLink type="inventoryCategory" id={category.id} label={category.name} />
+                    </h3>
                     <p className="text-sm text-gray-500">Code: {category.code}</p>
                   </div>
                 </div>

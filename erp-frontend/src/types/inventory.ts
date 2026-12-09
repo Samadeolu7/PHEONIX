@@ -102,6 +102,8 @@ export interface InventoryCategory {
   cogs_account_name: string; // Required
   sales_account: number; // Required - Income account for sales
   sales_account_name: string; // Required
+  branch?: number | null;
+  branch_name?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -113,6 +115,8 @@ export interface Location {
   location_type?: 'warehouse' | 'store' | 'vehicle' | 'other';
   address?: string;
   is_active?: boolean;
+  branch?: number | null;
+  branch_name?: string | null;
   created_at: string;
   updated_at: string;
 }

@@ -213,7 +213,7 @@ const WriteOffListPage: React.FC = () => {
                     return (
                       <tr key={r.id} className="hover:bg-gray-50 transition-colors">
                         <td className="px-4 py-3 font-mono text-xs text-gray-700">
-                          {r.request_number}
+                          <EntityLink type="writeOff" id={r.id} label={r.request_number} />
                         </td>
                         <td className="px-4 py-3">
                           <div className="font-medium text-gray-900"><EntityLink type="inventoryItem" id={r.item} label={r.item_name} /></div>

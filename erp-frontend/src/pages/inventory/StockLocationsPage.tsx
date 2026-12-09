@@ -6,8 +6,9 @@ import {
   useUpdateInventoryLocation,
   useDeleteInventoryLocation,
 } from '../../hooks/useInventory';
+import { EntityLink } from '../../components/entities';
 import { useToast } from '../../hooks/useToast';
-import type { Location, CreateLocation } from '../../services/inventoryService';
+import type { Location, CreateLocation } from '../../types/inventory';
 
 interface LocationFormData {
   name: string;
@@ -44,7 +45,7 @@ export default function StockLocationsPage() {
   const locations = locationsData?.results || [];
   const totalPages = Math.ceil((locationsData?.count || 0) / 20);
 
-  const handleCreateLocation = async (e: React.FormEvent) => {
+  const handleCreateLocation = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     try {
       await createLocationMutation.mutateAsync(formData);
@@ -58,7 +59,7 @@ export default function StockLocationsPage() {
     }
   };
 
-  const handleUpdateLocation = async (e: React.FormEvent) => {
+  const handleUpdateLocation = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!editingLocation) return;
 
@@ -292,7 +293,9 @@ export default function StockLocationsPage() {
                       <div className="flex items-center">
                         <MapPin className="w-4 h-4 text-gray-400 mr-3" />
                         <div>
-                          <div className="text-sm font-medium text-gray-900">{location.name}</div>
+                          <div className="text-sm font-medium text-gray-900">
+                            <EntityLink type="stockLocation" id={location.id} label={location.name} />
+                          </div>
                           <div className="text-sm text-gray-500">ID: {location.id}</div>
                         </div>
                       </div>
