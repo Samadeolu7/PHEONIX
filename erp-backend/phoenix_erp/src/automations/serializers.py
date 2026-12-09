@@ -25,6 +25,28 @@ class WorkflowTemplateSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['id', 'code', 'created_at', 'updated_at']
     
+    DISABLED_STEP_TYPES = ('script', 'execute_script')
+
+    def validate_workflow_definition(self, value):
+        """Reject script steps (disabled for security), including nested ones."""
+        def walk(node):
+            if isinstance(node, dict):
+                if node.get('type') in self.DISABLED_STEP_TYPES and (
+                    'config' in node or 'id' in node or 'name' in node
+                ):
+                    raise serializers.ValidationError(
+                        'Script steps are disabled for security reasons. '
+                        'Use calculation, variable or condition steps instead.'
+                    )
+                for v in node.values():
+                    walk(v)
+            elif isinstance(node, list):
+                for v in node:
+                    walk(v)
+
+        walk(value)
+        return value
+
     def get_required_inputs(self, obj):
         """Extract required inputs from workflow definition"""
         return self._extract_required_inputs(obj)
@@ -318,7 +340,27 @@ class ApprovalDelegationSerializer(serializers.ModelSerializer):
             'created_at',
             'updated_at',
         ]
-        read_only_fields = ['id', 'created_at', 'updated_at']
+        # The delegator is always the signed-in user (set in create): accepting
+        # it from the request let anyone redirect another user's approvals
+        # (e.g. the MD's) to themselves.
+        read_only_fields = ['id', 'delegator', 'created_at', 'updated_at']
+
+    def validate_delegate(self, delegate):
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        if user is None:
+            return delegate
+        if delegate == user:
+            raise serializers.ValidationError('You cannot delegate approvals to yourself.')
+        if not getattr(user, 'is_system_admin', False) and delegate.tenant_id != user.tenant_id:
+            raise serializers.ValidationError('The delegate must be in your organisation.')
+        if not delegate.is_active:
+            raise serializers.ValidationError('The delegate account is inactive.')
+        return delegate
+
+    def create(self, validated_data):
+        validated_data['delegator'] = self.context['request'].user
+        return super().create(validated_data)
     
     def get_is_currently_active(self, obj):
         """Check if delegation is active right now"""

@@ -946,9 +946,21 @@ class PurchaseOrderViewSet(ScopedModelViewSet):
                     status=status.HTTP_403_FORBIDDEN,
                 )
         except Exception:
-            pass  # Fail-open during rollout
+            logger.exception('PO approve: permission check failed')
+            return Response(
+                {'detail': 'Could not verify your approval permission.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
         po = self.get_object()
+
+        # Maker-checker: nobody approves a PO they raised.
+        # (owner is the scope user — often the org owner — so only created_by counts.)
+        if po.created_by_id and request.user.pk == po.created_by_id:
+            return Response(
+                {'detail': 'You cannot approve a purchase order you raised.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
         # Approval limit check against PO total amount
         try:
@@ -965,7 +977,11 @@ class PurchaseOrderViewSet(ScopedModelViewSet):
                         status=status.HTTP_403_FORBIDDEN,
                     )
         except Exception:
-            pass
+            logger.exception('PO approve: approval-limit check failed')
+            return Response(
+                {'detail': 'Could not verify your approval limit.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
 
         if po.status != 'submitted':
             return Response(
@@ -1026,6 +1042,12 @@ class PurchaseOrderViewSet(ScopedModelViewSet):
     def acknowledge(self, request, pk=None):
         """Supplier acknowledges PO"""
         po = self.get_object()
+        
+        if po.status != 'sent':
+            return Response(
+                {'error': 'Only a PO that has been sent to the supplier can be acknowledged'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
         
         po.status = 'acknowledged'
         po.acknowledged_at = timezone.now()

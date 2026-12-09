@@ -110,6 +110,8 @@ class ApprovalStepHandler:
             created_approvals = self._create_parallel_approvals(
                 step, run, approvers, config, context, validation_result
             )
+            if not created_approvals:
+                raise ValueError("No eligible approver for this run (the initiator cannot approve it)")
             
             # Mark run as awaiting approval
             run.status = 'awaiting_approval'
@@ -255,7 +257,9 @@ class ApprovalStepHandler:
             approver_id = config.get('approver_id')
             if not approver_id:
                 raise ValueError("approver_id required for approver_type=user")
-            return User.objects.get(id=approver_id)
+            return self._checked_approver(
+                User.objects.get(id=approver_id, tenant_id=run.tenant_id), run
+            )
         
         elif approver_type == 'role':
             # User with specific role
@@ -263,10 +267,30 @@ class ApprovalStepHandler:
             if not role_name:
                 raise ValueError("approver_role required for approver_type=role")
             
-            # Find user with this role (implementation depends on your role system)
-            # Example: return User.objects.filter(role__name=role_name).first()
-            # For now, return run owner's manager (simplified)
-            return run.owner
+            # An active holder of the role in the run's tenant, preferring the
+            # run's branch, never the person who started the run. (This used
+            # to return run.owner, i.e. the initiator approved their own run.)
+            initiator_ids = self._initiator_ids(run)
+            holders = (
+                User.objects.filter(
+                    tenant_id=run.tenant_id,
+                    is_active=True,
+                    roles__name=role_name,
+                    roles__is_active=True,
+                )
+                .exclude(pk__in=initiator_ids)
+                .distinct()
+                .order_by('pk')
+            )
+            approver = None
+            if run.branch_id:
+                approver = holders.filter(branch_id=run.branch_id).first()
+            approver = approver or holders.first()
+            if approver is None:
+                raise ValueError(
+                    f"No active user with role '{role_name}' (other than the initiator) can approve this run"
+                )
+            return approver
         
         elif approver_type == 'dynamic':
             # Approver specified in form data
@@ -279,11 +303,23 @@ class ApprovalStepHandler:
             if not approver_id:
                 raise ValueError(f"Could not resolve approver from {approver_field}")
             
-            return User.objects.get(id=approver_id)
+            return self._checked_approver(
+                User.objects.get(id=approver_id, tenant_id=run.tenant_id), run
+            )
         
         else:
             raise ValueError(f"Unknown approver_type: {approver_type}")
     
+    @staticmethod
+    def _initiator_ids(run):
+        return {uid for uid in (run.owner_id, run.created_by_id) if uid}
+
+    def _checked_approver(self, approver, run):
+        """Nobody may approve a run they started."""
+        if approver.pk in self._initiator_ids(run):
+            raise ValueError("The person who started this run cannot approve it")
+        return approver
+
     def _check_delegation(self, original_approver, run, context: Dict[str, Any]):
         """
         Check if approver has delegated their approval authority (Phase 2B feature)
@@ -304,6 +340,13 @@ class ApprovalStepHandler:
                 amount=amount
             )
             
+            if delegate and delegate.pk in self._initiator_ids(run):
+                # A delegation must never route a run back to its initiator.
+                logger.warning(
+                    f"Ignoring delegation to {delegate.username}: they started run {run.run_reference}"
+                )
+                delegate = None
+
             if delegate:
                 logger.info(
                     f"Approval delegated from {original_approver.username} to {delegate.username} "
@@ -344,7 +387,12 @@ class ApprovalStepHandler:
         for approver_id in approvers:
             try:
                 # Get approver user
-                approver = User.objects.get(id=approver_id)
+                approver = User.objects.get(id=approver_id, tenant_id=run.tenant_id)
+                if approver.pk in self._initiator_ids(run):
+                    logger.warning(
+                        f"Skipping parallel approver {approver.username}: they started run {run.run_reference}"
+                    )
+                    continue
                 
                 # Check for delegation (Phase 2B)
                 original_approver = approver

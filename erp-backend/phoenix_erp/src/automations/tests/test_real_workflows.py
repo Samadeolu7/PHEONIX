@@ -658,40 +658,46 @@ class RealWorkflowIntegrationTest(TestCase):
                 {
                     "id": "apply_bulk_discount",
                     "name": "Apply 15% Bulk Discount",
-                    "type": "script",
+                    "type": "variable",
                     "config": {
-                        "script": """
-discount_rate = 0.15
-discount_amount = subtotal * discount_rate
-final_total = subtotal - discount_amount
-result = {
-    'discount_rate': discount_rate,
-    'discount_amount': discount_amount,
-    'final_total': final_total,
-    'discount_type': 'Bulk Discount (15%)'
-}
-""",
-                        "result_variable": "discount_result"
+                        "mode": "set",
+                        "variables": {
+                            "discount_rate": 0.15,
+                            "discount_type": "Bulk Discount (15%)"
+                        }
+                    },
+                    "next": "calculate_bulk_total"
+                },
+                {
+                    "id": "calculate_bulk_total",
+                    "name": "Bulk Discounted Total",
+                    "type": "calculation",
+                    "config": {
+                        "formula": "${subtotal} * 0.85",
+                        "result_name": "discount_final_total"
                     },
                     "next": "create_sale_transaction"
                 },
                 {
                     "id": "apply_regular_discount",
                     "name": "Apply 5% Regular Discount",
-                    "type": "script",
+                    "type": "variable",
                     "config": {
-                        "script": """
-discount_rate = 0.05
-discount_amount = subtotal * discount_rate
-final_total = subtotal - discount_amount
-result = {
-                    'discount_rate': discount_rate,
-    'discount_amount': discount_amount,
-    'final_total': final_total,
-    'discount_type': 'Regular Discount (5%)'
-}
-""",
-                        "result_variable": "discount_result"
+                        "mode": "set",
+                        "variables": {
+                            "discount_rate": 0.05,
+                            "discount_type": "Regular Discount (5%)"
+                        }
+                    },
+                    "next": "calculate_regular_total"
+                },
+                {
+                    "id": "calculate_regular_total",
+                    "name": "Regular Discounted Total",
+                    "type": "calculation",
+                    "config": {
+                        "formula": "${subtotal} * 0.95",
+                        "result_name": "discount_final_total"
                     },
                     "next": "create_sale_transaction"
                 },
@@ -701,19 +707,19 @@ result = {
                     "type": "transaction",
                     "config": {
                         "transaction_type": "journal",
-                        "description": "Sale with ${discount_result.discount_type}",
+                        "description": "Sale with ${discount_type}",
                         "date": "${sale_date}",
                         "entries": [
                             {
                                 "account_id": "${cash_account_id}",
                                 "side": "DR",
-                                "amount": "${discount_result.final_total}",
+                                "amount": "${discount_final_total}",
                                 "description": "Cash received"
                             },
                             {
                                 "account_id": "${income_account_id}",
                                 "side": "CR",
-                                "amount": "${discount_result.final_total}",
+                                "amount": "${discount_final_total}",
                                 "description": "Sales income"
                             }
                         ]
@@ -754,8 +760,8 @@ result = {
         run_bulk.refresh_from_db()
         self.assertEqual(run_bulk.status, 'completed')
         self.assertEqual(run_bulk.context['subtotal'], 6000)
-        self.assertEqual(run_bulk.context['discount_result']['discount_rate'], 0.15)
-        self.assertEqual(run_bulk.context['discount_result']['final_total'], 5100.0)  # 6000 * 0.85
+        self.assertEqual(run_bulk.context['discount_rate'], 0.15)
+        self.assertEqual(float(run_bulk.context['discount_final_total']), 5100.0)  # 6000 * 0.85
         
         # Test regular discount path (quantity < 50)
         run_regular = WorkflowRun.objects.create(
@@ -779,8 +785,8 @@ result = {
         run_regular.refresh_from_db()
         self.assertEqual(run_regular.status, 'completed')
         self.assertEqual(run_regular.context['subtotal'], 3000)
-        self.assertEqual(run_regular.context['discount_result']['discount_rate'], 0.05)
-        self.assertEqual(run_regular.context['discount_result']['final_total'], 2850.0)  # 3000 * 0.95
+        self.assertEqual(run_regular.context['discount_rate'], 0.05)
+        self.assertEqual(float(run_regular.context['discount_final_total']), 2850.0)  # 3000 * 0.95
     
     def test_filter_and_aggregate_accounts(self):
         """Test filtering and aggregating account balances"""

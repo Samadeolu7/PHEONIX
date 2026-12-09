@@ -116,6 +116,14 @@ class UserSerializer(serializers.ModelSerializer):
         else:
             self.fields['branch'].queryset = Branch.objects.none()
 
+        # Roles must belong to the request user's tenant (system admins: any).
+        if request and hasattr(request, 'user') and getattr(request.user, 'is_system_admin', False):
+            self.fields['roles'].child_relation.queryset = Role.objects.all()
+        elif request and hasattr(request, 'user') and getattr(request.user, 'tenant', None):
+            self.fields['roles'].child_relation.queryset = Role.objects.filter(tenant=request.user.tenant)
+        else:
+            self.fields['roles'].child_relation.queryset = Role.objects.none()
+
         # Make `tenant` writable for system admins so they can create users under any tenant.
         # For non-admins, `tenant` remains effectively read-only and will be assigned from the request user.
         try:

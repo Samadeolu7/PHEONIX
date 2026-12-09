@@ -169,8 +169,8 @@ class WorkflowExecutionIntegrationTest(TestCase):
         self.assertEqual(run.context['total'], 600)
         self.assertEqual(run.context['item_count'], 3)
     
-    def test_workflow_with_validation_and_script(self):
-        """Test workflow with validation followed by script execution"""
+    def test_workflow_with_validation_and_calculation(self):
+        """Test workflow with validation followed by calculation"""
         steps = [
             {
                 'id': 'validate_input',
@@ -192,16 +192,10 @@ class WorkflowExecutionIntegrationTest(TestCase):
             },
             {
                 'id': 'process_data',
-                'type': 'script',
+                'type': 'calculation',
                 'config': {
-                    'script': '''
-result = {
-    'processed_amount': amount * 1.1,
-    'fee': amount * 0.02,
-    'total': amount * 1.12
-}
-''',
-                    'result_variable': 'calculation_result'
+                    'formula': '${amount} * 1.12',
+                    'result_name': 'calculation_result'
                 }
             }
         ]
@@ -337,16 +331,10 @@ result = {
             },
             {
                 'id': 'high_processing',
-                'type': 'script',
+                'type': 'calculation',
                 'config': {
-                    'script': '''
-result = {
-    'category': 'high',
-    'discount': total * 0.05,
-    'final_amount': total * 0.95
-}
-''',
-                    'result_variable': 'processing_result'
+                    'formula': '${total} * 0.95',
+                    'result_name': 'processing_result'
                 }
             },
             {

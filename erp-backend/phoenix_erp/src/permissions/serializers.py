@@ -75,8 +75,15 @@ class UserPermissionOverrideSerializer(serializers.ModelSerializer):
         read_only_fields = [
             'id', 'is_elevated', 'is_currently_active', 'is_expired',
             'effective_expires_at', 'hours_until_expiry',
-            'granted_at', 'revoked_at',
+            'granted_at', 'revoked_at', 'granted_by', 'revoked_by',
         ]
+
+    def get_fields(self):
+        fields = super().get_fields()
+        # `user` may be chosen on create but never re-pointed afterwards.
+        if self.instance is not None and 'user' in fields:
+            fields['user'].read_only = True
+        return fields
 
     def get_user_display(self, obj):
         return str(obj.user)

@@ -522,31 +522,42 @@ class Transaction(TimeStampedModel, BranchScopedModel, SoftDeleteModel):
             
             return reversal_txn
     
-    def void(self, user, reason=''):
+    @txt.atomic
+    def void(self, user, reason='', _from_parent=False):
         """
         Void this transaction (mark as invalid without creating reversal).
-        
+
         WARNING: Only use this for transactions that haven't been posted yet
         or in special circumstances. Regular reversal is preferred.
-        
-        This approach:
-        1. Marks transaction as voided
-        2. Reverses the account balance changes
-        3. Does NOT create a reversal transaction
+
+        - A transaction with no posted entries is simply deleted.
+        - Otherwise every posted entry's balance effect is undone exactly as
+          TransactionEntry.post() applied it (account type aware, parent
+          rollup included) and the transaction is marked reversed.
+        - Inter-branch legs are voided together with the main transaction,
+          all in one database transaction; a leg cannot be voided on its own.
         """
         if self.is_reversed:
             raise ValidationError("This transaction has already been reversed")
 
-        # Void the other branches' legs of this event along with it.
-        for leg in self.interbranch_legs.all():
-            leg.void(user, reason)
+        if self.interbranch_parent_id and not _from_parent:
+            raise ValidationError(
+                "This is another branch's side of an inter-branch entry. Void "
+                f"the main transaction ({self.interbranch_parent.reference_number}) "
+                "instead, so both branches are voided together."
+            )
 
-        if not self.approved:
-            # If not approved yet, just delete it
+        # "Never posted" is decided by the entries, not by `approved`: some
+        # callers post entries without setting approved, and deleting those
+        # would leave their balance effect behind with no journal.
+        if not self.entries.filter(posted=True).exists():
+            for leg in self.interbranch_legs.all():
+                leg.void(user, reason, _from_parent=True)
             self.delete()
             return
 
-        # Check period closure — same guard as reverse()
+        # Check period closure — same guard as reverse(), before touching
+        # anything (legs included).
         Period = get_period_model()
         _today = timezone.now().date()
         if Period.objects.for_owner(self.owner).filter(
@@ -558,51 +569,59 @@ class Transaction(TimeStampedModel, BranchScopedModel, SoftDeleteModel):
         ).exists():
             raise ValidationError("Cannot void: current month is closed")
 
-        with txt.atomic():
-            # Reverse all entry postings
-            Account = get_account_model()
-            for entry in self.entries.all():
-                # Post opposite amount to reverse the effect. Same SAVINGS-only,
-                # overdraft-aware floor guard as TransactionEntry.post(): a
-                # savings account currently >= its allowed floor may never be
-                # pushed below it; already-negative accounts are exempt.
-                delta = -entry.signed_amount()
-                floor = None
-                if entry.account.account_type == Account.SAVINGS:
-                    SavingsAccount = apps.get_model('savings', 'SavingsAccount')
-                    overdraft_limit = SavingsAccount.objects.all_tenants().filter(
-                        account_id=entry.account_id
-                    ).values_list('overdraft_limit', flat=True).first() or Decimal('0.00')
-                    floor = -overdraft_limit
-                    floor_guard = models.Q(balance__lt=floor) | models.Q(balance__gte=floor - delta)
-                else:
-                    floor_guard = models.Q()
-                updated = Account.objects.filter(pk=entry.account_id).filter(
-                    floor_guard
-                ).update(
+        for leg in self.interbranch_legs.all():
+            leg.void(user, reason, _from_parent=True)
+
+        Account = get_account_model()
+        for entry in self.entries.filter(posted=True).select_related('account'):
+            account = Account.objects.all_tenants().get(pk=entry.account_id)
+            # Exact opposite of what post() added (account-type aware).
+            delta = -entry.get_balance_effect()
+
+            # Same SAVINGS-only, overdraft-aware floor guard as post(): a
+            # savings account currently >= its allowed floor may never be
+            # pushed below it; already-negative accounts are exempt.
+            floor = None
+            if account.account_type == Account.SAVINGS:
+                SavingsAccount = apps.get_model('savings', 'SavingsAccount')
+                overdraft_limit = SavingsAccount.objects.all_tenants().filter(
+                    account_id=entry.account_id
+                ).values_list('overdraft_limit', flat=True).first() or Decimal('0.00')
+                floor = -overdraft_limit
+                floor_guard = models.Q(balance__lt=floor) | models.Q(balance__gte=floor - delta)
+            else:
+                floor_guard = models.Q()
+
+            updated = Account.objects.all_tenants().filter(pk=entry.account_id).filter(
+                floor_guard
+            ).update(balance=models.F('balance') + delta)
+            if not updated:
+                account.refresh_from_db(fields=['balance'])
+                if floor is not None and account.balance >= floor and account.balance + delta < floor:
+                    raise ValidationError(
+                        f"Cannot void: account {account.code} ({account.name}) "
+                        f"would go below the allowed floor ({floor}) "
+                        f"(balance {account.balance}, delta {delta})."
+                    )
+                raise ValidationError(
+                    f"Failed to update account balance while voiding "
+                    f"(account_id={entry.account_id})."
+                )
+
+            # Undo the parent rollup post() applied.
+            if account.parent_id:
+                Account.objects.all_tenants().filter(pk=account.parent_id).update(
                     balance=models.F('balance') + delta
                 )
-                if not updated:
-                    account = Account.objects.get(pk=entry.account_id)
-                    if floor is not None and account.balance >= floor and account.balance + delta < floor:
-                        raise ValidationError(
-                            f"Cannot void: account {account.code} ({account.name}) "
-                            f"would go below the allowed floor ({floor}) "
-                            f"(balance {account.balance}, delta {delta})."
-                        )
-                    raise ValidationError(
-                        f"Failed to update account balance while voiding "
-                        f"(account_id={entry.account_id})."
-                    )
-            
-            # Mark as reversed (voided)
-            self.is_reversed = True
-            self.reversed_at = timezone.now()
-            self.reversed_by = user
-            self.reversal_reason = f"VOIDED: {reason}"
-            self.save(update_fields=[
-                'is_reversed', 'reversed_at', 'reversed_by', 'reversal_reason'
-            ])
+
+        # Mark as reversed (voided)
+        self.is_reversed = True
+        self.reversed_at = timezone.now()
+        self.reversed_by = user
+        self.reversal_reason = f"VOIDED: {reason}"
+        self.save(update_fields=[
+            'is_reversed', 'reversed_at', 'reversed_by', 'reversal_reason'
+        ])
 
 class TransactionEntry(models.Model):
     """

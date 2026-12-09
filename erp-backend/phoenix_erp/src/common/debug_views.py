@@ -5,13 +5,13 @@ Temporary migration-comparison endpoints.
 
 REMOVE THESE ENDPOINTS ONCE THE MIGRATION IS VERIFIED.
 
-Security: JWT required, caller must be is_staff / is_superuser.
+Security: JWT required, caller must be a system admin (is_system_admin).
 """
 
 from decimal import Decimal
 
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 
@@ -25,7 +25,7 @@ def _d(val):
 
 
 @api_view(["GET"])
-@permission_classes([AllowAny])
+@permission_classes([IsAuthenticated])
 def migration_snapshot(request):
     """
     GET /api/debug/migration-snapshot/?tenant=<slug>&branch=<code>
@@ -34,6 +34,9 @@ def migration_snapshot(request):
     given branch, plus per-client savings and loan balances keyed by client_id
     so they can be compared directly against the old Krystartust system's
     equivalent endpoint.
+
+    System admins only (403 otherwise).  ``tenant`` is optional and defaults
+    to the caller's own tenant.
     """
     from accounts.models import Account
     from branches.models import Branch
@@ -41,19 +44,28 @@ def migration_snapshot(request):
     from savings.models import SavingsAccount
     from users.models import Tenant
 
+    if not getattr(request.user, "is_system_admin", False):
+        return Response({"error": "System administrator access required."}, status=403)
+
     tenant_slug = request.query_params.get("tenant")
     branch_code = request.query_params.get("branch")
 
-    if not tenant_slug or not branch_code:
-        return Response(
-            {"error": "Both ?tenant=<slug> and ?branch=<code> are required."},
-            status=400,
-        )
+    if not branch_code:
+        return Response({"error": "?branch=<code> is required."}, status=400)
 
-    try:
-        tenant = Tenant.objects.get(slug=tenant_slug)
-    except Tenant.DoesNotExist:
-        return Response({"error": f"Tenant '{tenant_slug}' not found."}, status=404)
+    if tenant_slug:
+        try:
+            tenant = Tenant.objects.get(slug=tenant_slug)
+        except Tenant.DoesNotExist:
+            return Response({"error": f"Tenant '{tenant_slug}' not found."}, status=404)
+    else:
+        tenant = getattr(request.user, "tenant", None)
+        if tenant is None:
+            return Response(
+                {"error": "No tenant: pass ?tenant=<slug> or use a tenant-bound account."},
+                status=400,
+            )
+        tenant_slug = tenant.slug
 
     try:
         branch = Branch.objects.get(code=branch_code, tenant=tenant)

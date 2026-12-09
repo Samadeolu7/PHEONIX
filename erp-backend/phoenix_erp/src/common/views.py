@@ -1018,7 +1018,7 @@ class MenuItemViewSet(ScopedModelViewSet):
         
 #health check endpoint
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 
 
 @api_view(['GET'])
@@ -1029,10 +1029,11 @@ def health_check(request):
 
 
 @api_view(['GET'])
-@permission_classes([AllowAny])
+@permission_classes([IsAuthenticated])
 def migration_diagnostics(request):
     """
-    Public diagnostic endpoint — no authentication required.
+    Diagnostic endpoint — authentication required and restricted to system
+    administrators (403 for everyone else).
 
     Returns a snapshot of Phoenix's current GL state for migration debugging
     and RAG ingestion.  Covers:
@@ -1042,7 +1043,8 @@ def migration_diagnostics(request):
       - Suspense and OBE account balances (key migration health signals)
 
     Query params:
-        tenant_id (int) — restrict to a specific tenant (default: first tenant)
+        tenant_id (int) — system admins may target a specific tenant
+                        (default: the caller's own tenant; 400 if none)
     """
     from decimal import Decimal
     from django.db.models import Sum, Count, Case, When, F, DecimalField
@@ -1059,15 +1061,25 @@ def migration_diagnostics(request):
     InventoryItem     = apps.get_model("inventory",    "InventoryItem")
     InventoryStock    = apps.get_model("inventory",    "InventoryStock")
 
-    # Tenant scoping
+    if not getattr(request.user, "is_system_admin", False):
+        return Response({"error": "System administrator access required."}, status=403)
+
+    # Tenant scoping — never fall back to an arbitrary tenant.
     tenant_id = request.GET.get("tenant_id")
     if tenant_id:
-        tenant = Tenant.objects.filter(pk=tenant_id).first()
+        try:
+            tenant = Tenant.objects.filter(pk=tenant_id).first()
+        except (ValueError, TypeError):
+            tenant = None
+        if not tenant:
+            return Response({"error": "No tenant found."}, status=404)
     else:
-        tenant = Tenant.objects.order_by("pk").first()
-
-    if not tenant:
-        return Response({"error": "No tenant found."}, status=404)
+        tenant = getattr(request.user, "tenant", None)
+        if tenant is None:
+            return Response(
+                {"error": "No tenant: pass ?tenant_id=<id> or use a tenant-bound account."},
+                status=400,
+            )
 
     acct_filter = dict(tenant=tenant, is_deleted=False)
 
