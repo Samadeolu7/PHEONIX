@@ -391,6 +391,8 @@ class PurchaseOrderItemSerializer(serializers.ModelSerializer):
             'total_price', 'quantity_received', 'quantity_pending',
             'is_fully_received', 'expected_delivery_date', 'notes'
         ]
+        # Received quantities are maintained by GRN posting only.
+        read_only_fields = ['total_price', 'quantity_received']
 
 
 class PurchaseOrderSerializer(serializers.ModelSerializer):
@@ -428,12 +430,36 @@ class PurchaseOrderSerializer(serializers.ModelSerializer):
             'created_at', 'updated_at'
         ]
         read_only_fields = [
-            'po_number', 'subtotal', 'total_amount',
-            'approved_by', 'approved_at', 'created_at', 'updated_at'
+            'po_number', 'subtotal', 'total_amount', 'requires_approval',
+            'approved_by', 'approved_at', 'acknowledged_at',
+            'created_at', 'updated_at'
         ]
         extra_kwargs = {
             'attachment': {'required': False, 'allow_null': True}
         }
+
+    # Statuses a client may set directly. Everything after "submitted"
+    # (approved, sent, acknowledged, received, cancelled) happens only
+    # through the approve / send_to_supplier / acknowledge / cancel actions
+    # and GRN posting, so a PO can't be approved by writing its status.
+    CLIENT_STATUSES = ('draft', 'submitted')
+    EDITABLE_STATUSES = ('draft', 'submitted')
+
+    def validate_status(self, value):
+        if value not in self.CLIENT_STATUSES:
+            raise serializers.ValidationError(
+                "Use the approve, send, acknowledge or cancel actions to change this status."
+            )
+        return value
+
+    def validate(self, data):
+        data = super().validate(data)
+        # Once approved, the PO's supplier, items and amounts are final.
+        if self.instance is not None and self.instance.status not in self.EDITABLE_STATUSES:
+            raise serializers.ValidationError(
+                f"A purchase order with status '{self.instance.status}' can no longer be edited."
+            )
+        return data
 
 
 class PurchaseOrderDetailSerializer(PurchaseOrderSerializer):

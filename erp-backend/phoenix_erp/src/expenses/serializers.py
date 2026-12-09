@@ -83,14 +83,28 @@ class ExpenseSerializer(serializers.ModelSerializer):
             'branch', 'owner', 'created_by', 'created_by_name',
             'created_at', 'updated_at'
         ]
+        # approved / requires_approval / status / approval_chain are set only by
+        # the server (validate() and the submit/approve/reject actions):
+        # accepting them let a user create an expense already "approved" and
+        # post it with no approver.
         read_only_fields = [
-            'reference_number', 'approved_by', 'approved_at',
+            'reference_number', 'approved', 'approved_by', 'approved_at',
+            'requires_approval', 'status', 'approval_chain', 'workflow_run',
             'is_posted', 'posted_at', 'branch', 'owner',
             'created_by', 'created_at', 'updated_at'
         ]
     
     def validate(self, data):
         """Validate expense data"""
+        # Only draft / submitted expenses may be edited: once approved,
+        # rejected, posted or paid, the approved figures are final.
+        if self.instance is not None and (
+            self.instance.is_posted or self.instance.status not in ('draft', 'submitted')
+        ):
+            raise serializers.ValidationError(
+                f"An expense with status '{self.instance.status}' can no longer be edited."
+            )
+
         # Ensure amounts are consistent
         subtotal = data.get('subtotal', 0)
         tax_amount = data.get('tax_amount_field', 0)
@@ -107,29 +121,21 @@ class ExpenseSerializer(serializers.ModelSerializer):
             data['subtotal'] = data['amount']
             data['total_amount'] = data['amount'] + data.get('tax_amount_field', 0)
         
-        # Check approval threshold
+        # Approval requirement is decided here, server-side, from the category.
         category = data.get('category') or (self.instance.category if self.instance else None)
-        if category and category.requires_approval:
-            amount = data.get('total_amount', 0)
-            if amount > category.approval_threshold:
-                data['requires_approval'] = True
-        
-        # Validate status transitions
-        if self.instance:
-            old_status = self.instance.status
-            new_status = data.get('status', old_status)
-            
-            # Can't directly set to 'approved' - must use approval action
-            if old_status != 'approved' and new_status == 'approved':
-                raise serializers.ValidationError({
-                    'status': 'Use the approve endpoint to approve expenses'
-                })
-            
-            # Can't post if not approved (when approval is required)
-            if new_status == 'paid' and self.instance.requires_approval and not self.instance.approved:
-                raise serializers.ValidationError({
-                    'status': 'Expense must be approved before payment'
-                })
+        amount = data.get(
+            'total_amount',
+            self.instance.total_amount if self.instance is not None else 0,
+        ) or 0
+        data['requires_approval'] = bool(
+            category
+            and category.requires_approval
+            and amount > (category.approval_threshold or 0)
+        )
+        # Any edit invalidates an earlier approval (only drafts/submitted
+        # expenses get here, but be explicit).
+        if self.instance is not None and self.instance.approved:
+            data['approved'] = False
         
         return data
     
@@ -201,6 +207,10 @@ class ExpenseApproveSerializer(serializers.Serializer):
         if not expense.requires_approval:
             raise serializers.ValidationError("This expense does not require approval")
         
+        # Maker-checker: nobody approves an expense they raised.
+        if expense.created_by_id and user.pk == expense.created_by_id:
+            raise serializers.ValidationError("You cannot approve an expense you raised.")
+        
         return data
 
 
@@ -236,13 +246,15 @@ class ExpensePostSerializer(serializers.Serializer):
         if expense.is_posted:
             raise serializers.ValidationError("Expense is already posted to accounting")
         
-        if expense.status not in ['approved', 'paid']:
+        if expense.requires_approval:
+            if not expense.approved or expense.status not in ['approved', 'paid']:
+                raise serializers.ValidationError(
+                    f"Expense must be approved before posting (current status: {expense.status})"
+                )
+        elif expense.status not in ['draft', 'submitted', 'approved', 'paid']:
             raise serializers.ValidationError(
-                f"Expense must be approved before posting (current status: {expense.status})"
+                f"Cannot post an expense with status '{expense.status}'"
             )
-        
-        if expense.requires_approval and not expense.approved:
-            raise serializers.ValidationError("Expense must be approved before posting")
         
         return data
 

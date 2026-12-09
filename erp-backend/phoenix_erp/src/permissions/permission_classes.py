@@ -54,6 +54,12 @@ _APPROVE_ACTIONS = frozenset({
 # Field names that carry the transaction amount (tried in order)
 _AMOUNT_FIELDS = ('amount', 'loan_amount', 'principal', 'disbursement_amount', 'total')
 
+# Attributes that carry the amount of the record being approved (tried in order)
+_OBJECT_AMOUNT_FIELDS = (
+    'total_amount', 'amount', 'requested_amount', 'loan_amount', 'approved_amount',
+    'principal', 'disbursement_amount', 'net_amount', 'total',
+)
+
 
 class HasActionPermission(BasePermission):
     """
@@ -159,6 +165,9 @@ class HasActionPermission(BasePermission):
                 )
                 return True
 
+            # Remember the resolved permission for has_object_permission.
+            request._phx_effective_permission = (flag, effective)
+
             # Check the primary flag
             if not getattr(effective, flag, True):
                 self.message = f'You do not have {flag} permission for this resource.'
@@ -185,7 +194,35 @@ class HasActionPermission(BasePermission):
             )
             return True
 
+    @staticmethod
+    def _get_object_amount(obj) -> Optional[Decimal]:
+        """The monetary amount of the record being approved, if it has one."""
+        for field in _OBJECT_AMOUNT_FIELDS:
+            val = getattr(obj, field, None)
+            if val is None or callable(val):
+                continue
+            try:
+                return Decimal(str(val))
+            except (InvalidOperation, ValueError, TypeError):
+                continue
+        return None
+
     def has_object_permission(self, request: Request, view, obj) -> bool:
         # Object-level: re-use has_permission (scope filtering is handled by
         # ScopedModelViewSet.get_queryset, not here).
-        return self.has_permission(request, view)
+        if not self.has_permission(request, view):
+            return False
+
+        # Approval limits must apply to the record's own amount: the request
+        # body of an approve call usually carries no amount at all, so the
+        # body-only check in has_permission let any approver exceed their
+        # limit by simply not sending one.
+        flag, effective = getattr(request, '_phx_effective_permission', (None, None))
+        if flag == 'can_approve' and effective is not None and effective.approval_limit is not None:
+            amount = self._get_object_amount(obj)
+            if amount is not None:
+                limit = Decimal(str(effective.approval_limit))
+                if amount > limit:
+                    self.message = f'Amount {amount} exceeds your approval limit of {limit}.'
+                    return False
+        return True

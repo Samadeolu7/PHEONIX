@@ -1,3 +1,4 @@
+from django.db import transaction as django_db_transaction
 import logging
 
 from cash_management.services.cash_custody import acting_branch as cash_acting_branch
@@ -2756,6 +2757,7 @@ class LoanRepaymentRequestViewSet(ScopedModelViewSet):
         return qs
 
     @action(detail=True, methods=['post'])
+    @django_db_transaction.atomic
     def approve(self, request, pk=None):
         """
         Director approves the request: posts the savings debit + loan repayment
@@ -2768,6 +2770,10 @@ class LoanRepaymentRequestViewSet(ScopedModelViewSet):
         from .models import LoanRepaymentRequest
 
         req = self.get_object()
+        # Row-lock the request, then the loan and savings account it touches,
+        # so a double-click waits and then sees the request is no longer
+        # pending instead of posting the repayment twice.
+        req = LoanRepaymentRequest.objects.select_for_update().get(pk=req.pk)
 
         if req.status != LoanRepaymentRequest.STATUS_PENDING:
             return Response(
@@ -2775,8 +2781,15 @@ class LoanRepaymentRequestViewSet(ScopedModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        loan = req.loan
-        savings_account = req.savings_account
+        if req.requested_by_id and req.requested_by_id == request.user.pk:
+            return Response(
+                {'detail': 'You cannot approve a repayment request you submitted.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        from savings.models import SavingsAccount
+        loan = LoanAccount.objects.select_for_update().get(pk=req.loan_id)
+        savings_account = SavingsAccount.objects.select_for_update().get(pk=req.savings_account_id)
         covered = list(req.covered_installments.all().order_by('due_date'))
         # Schedule-driven requests: recompute from current remaining balances
         # rather than trusting the amount stored at request time, in case
@@ -2870,6 +2883,7 @@ class LoanRepaymentRequestViewSet(ScopedModelViewSet):
                 req.journal_entry = journal
                 req.save(update_fields=['status', 'reviewed_by', 'reviewed_at', 'journal_entry'])
         except Exception as exc:
+            django_db_transaction.set_rollback(True)
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
         return Response(
@@ -3089,6 +3103,7 @@ class OfflinePaymentRecordViewSet(ScopedModelViewSet):
         )
 
     @action(detail=True, methods=['post'])
+    @django_db_transaction.atomic
     def approve(self, request, pk=None):
         """
         Supervisor approves: resolves payment GL account and posts
@@ -3102,6 +3117,8 @@ class OfflinePaymentRecordViewSet(ScopedModelViewSet):
         from django.utils import timezone
 
         rec = self.get_object()
+        # Row-lock so a double-click can't post the same field payment twice.
+        rec = OfflinePaymentRecord.objects.select_for_update().get(pk=rec.pk)
 
         if rec.status != OfflinePaymentRecord.STATUS_PENDING:
             return Response(
@@ -3109,7 +3126,13 @@ class OfflinePaymentRecordViewSet(ScopedModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        loan = rec.loan
+        if rec.recorded_by_id and rec.recorded_by_id == request.user.pk:
+            return Response(
+                {'detail': 'You cannot approve a field payment you recorded.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        loan = LoanAccount.objects.select_for_update().get(pk=rec.loan_id)
         if loan.status not in ('active', 'disbursed', 'defaulted'):
             return Response(
                 {'detail': f"Loan is '{loan.status}' — cannot record repayment."},
@@ -3197,6 +3220,7 @@ class OfflinePaymentRecordViewSet(ScopedModelViewSet):
                 rec.journal_entry = journal
                 rec.save(update_fields=['status', 'reviewed_by', 'reviewed_at', 'journal_entry'])
         except Exception as exc:
+            django_db_transaction.set_rollback(True)
             return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
         return Response(

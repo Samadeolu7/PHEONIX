@@ -393,6 +393,8 @@ class SavingsAccount(TimeStampedModel, BranchScopedModel, SoftDeleteModel):
         except Exception:
             pass
 
+        return journal_entry
+
     def __str__(self):
         return f"{self.account_number} - {self.client.name} ({self.account.code})"
 

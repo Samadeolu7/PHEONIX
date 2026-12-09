@@ -4,7 +4,8 @@
  *
  * Business logic per member (same as CombinedReceiptPage):
  *   - Cash >= loan_due  →  green  (surplus to savings)
- *   - Cash < loan_due AND savings >= gap  →  yellow  (gap drawn from savings)
+ *   - Cash < loan_due AND savings >= gap  →  yellow  (cash posted; gap sent as a savings-repayment
+ *     request for Director approval — never booked as cash)
  *   - Cash < loan_due AND savings < gap  →  red  (BLOCKED — insufficient funds)
  *
  * "Post All" is disabled while any row is red.
@@ -83,10 +84,16 @@ interface PostResult {
 
 // ── Compute per-row status ─────────────────────────────────────────────────
 
+/** Round to kobo so float artefacts (e.g. 1000.0000001) never reach the API. */
+function money(n: number): string {
+  return (Math.round((n + Number.EPSILON) * 100) / 100).toFixed(2);
+}
+
 function computeRowStatus(
   amountStr: string,
   loanDue: number,
-  savingsBalance: number
+  savingsBalance: number,
+  canDrawSavings = true,
 ): Pick<MemberRow, 'status' | 'statusMessage' | 'loanPayment' | 'gapFromSavings' | 'surplus' | 'savingsBalanceAfter'> {
   const amount = parseFloat(amountStr) || 0;
 
@@ -113,12 +120,12 @@ function computeRowStatus(
       surplus,
       savingsBalanceAfter: savingsBalance + surplus,
     };
-  } else if (savingsBalance >= deficit) {
+  } else if (savingsBalance >= deficit && canDrawSavings) {
     const remaining = savingsBalance - deficit;
     return {
       status: 'warn',
-      statusMessage: `₦${fmt(deficit)} drawn from savings (remaining: ₦${fmt(remaining)})`,
-      loanPayment: loanDue,
+      statusMessage: `₦${fmt(deficit)} from savings — needs Director approval (after: ₦${fmt(remaining)})`,
+      loanPayment: amount,
       gapFromSavings: deficit,
       surplus: 0,
       savingsBalanceAfter: remaining,
@@ -267,7 +274,9 @@ export default function GroupCombinedReceiptPage() {
 
           // Default: pre-fill amount collected with loan due
           const amountCollected = loanDue > 0 ? loanDue.toFixed(2) : '';
-          const computed = computeRowStatus(amountCollected, loanDue, savingsBalance);
+          const computed = computeRowStatus(
+            amountCollected, loanDue, savingsBalance, !!nextInstallment && !!savingsAccount,
+          );
 
           return {
             client,
@@ -298,7 +307,9 @@ export default function GroupCombinedReceiptPage() {
       const next = [...prev];
       const row = { ...next[idx] };
       row.amountCollected = amount;
-      const computed = computeRowStatus(amount, row.loanDue, row.savingsBalance);
+      const computed = computeRowStatus(
+        amount, row.loanDue, row.savingsBalance, !!row.nextInstallment && !!row.savingsAccount,
+      );
       next[idx] = { ...row, ...computed };
       return next;
     });
@@ -340,13 +351,24 @@ export default function GroupCombinedReceiptPage() {
 
       try {
         // Post loan repayment
+        // Post loan repayment — only the money actually collected.
         await loanService.repayLoan(row.loan.id, {
-          amount: String(row.loanPayment),
+          amount: money(row.loanPayment),
           payment_date: collectionDate,
           payment_mode: paymentMode,
           bank_reference: paymentMode === 'bank_transfer' ? bankReference : undefined,
           bank_account_id: paymentMode === 'bank_transfer' ? Number(bankAccountId) : undefined,
         });
+
+        // Shortfall: request it from savings (Director approval), never as cash.
+        if (row.gapFromSavings > 0 && row.savingsAccount && row.nextInstallment) {
+          await loanService.requestSavingsRepayment(row.loan.id, {
+            installment_ids: [row.nextInstallment.id],
+            savings_account_id: row.savingsAccount.id,
+            payment_date: collectionDate,
+            notes: `Group combined receipt — shortfall of ₦${money(row.gapFromSavings)} after cash payment`,
+          });
+        }
 
         // Post savings deposit if surplus > 0
         // NOTE: the savings deposit endpoint reads `payment_method` ('cash'|'bank') and
@@ -354,7 +376,7 @@ export default function GroupCombinedReceiptPage() {
         // loan repayments — sending the wrong keys silently falls back to a cash posting.
         if (row.surplus > 0 && row.savingsAccount) {
           await depositToSavings(row.savingsAccount.id, {
-            amount: String(row.surplus),
+            amount: money(row.surplus),
             date: collectionDate,
             description: `Group combined receipt — surplus`,
             payment_method: paymentMode === 'bank_transfer' ? 'bank' : 'cash',
