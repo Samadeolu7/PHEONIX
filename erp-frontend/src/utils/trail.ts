@@ -159,7 +159,7 @@ export function smoothPoints(
   return path;
 }
 
-/** One street path, and the readings' times it was routed between. */
+/** One street route through all readings between these times, in timestamp order. */
 export interface RoadRun {
   /** Time of the first reading in the routed run, e.g. "09:42". */
   start: string;

@@ -8,9 +8,9 @@
  * Each person's day is drawn from their timeline (utils/timeline.ts), like a
  * phone's location history:
  *   - places they stayed: a shaded circle with a numbered pin;
- *   - journeys between places: a line with direction arrows, along the
- *     streets where the routing service matched it, else a fitted curve;
- *   - silences: a thin dashed grey line between the last and next position.
+ *   - the ordered reading-to-reading route, following streets when routing
+ *     is available, else a fitted curve between journey readings;
+ *   - silences: represented by the routed path between the readings either side.
  * The raw readings can be shown as small dots underneath (ignored readings
  * hollow), and a playhead marker shows where everyone was at a chosen time.
  */
@@ -23,7 +23,6 @@ import {
   formatDistance,
   formatDuration,
   positionAt,
-  roadPathForMove,
   type DayTimeline,
   type LatLng,
 } from '../../utils/timeline';
@@ -260,6 +259,35 @@ const StaffLocationMap = ({
       const roadRuns = followStreets && roads ? roads.get(person.staffId) : undefined;
       const name = escapeHtml(person.name);
 
+      // OSRM returns one ordered route through every reading. Its route
+      // waypoints are snapped to streets, so it includes short hops and stays.
+      if (roadRuns?.length) {
+        for (const run of roadRuns) {
+          if (run.points.length < 2) continue;
+          for (const point of run.points) {
+            hasAnyPoint = true;
+            bounds.extend(point);
+          }
+          const label = `${name}: street route ${run.start}–${run.end}`;
+          L.polyline(run.points, {
+            color: '#ffffff',
+            weight: 7,
+            opacity: 0.85,
+            lineJoin: 'round',
+            lineCap: 'round',
+          }).addTo(layers);
+          L.polyline(run.points, {
+            color,
+            weight: 4,
+            opacity: 0.95,
+            lineJoin: 'round',
+            lineCap: 'round',
+          })
+            .bindTooltip(label, { sticky: true })
+            .addTo(layers);
+        }
+      }
+
       // Raw readings underneath everything else.
       if (showReadings) {
         for (const reading of timeline.readings) {
@@ -273,7 +301,7 @@ const StaffLocationMap = ({
                 ? ' · <span style="color:#15803d">within office radius</span>'
                 : ' · <span style="color:#b45309">outside office radius</span>';
           const note = reading.ignored
-            ? `<br/><em>Not used for places or routes: ${
+            ? `<br/><em>Not used for place summaries: ${
                 reading.ignored === 'inaccurate'
                   ? 'poor GPS accuracy'
                   : 'a one-off jump (GPS spike)'
@@ -297,6 +325,9 @@ const StaffLocationMap = ({
 
       for (const item of timeline.items) {
         if (item.kind === 'gap') {
+          // A full-day street route already connects the readings on either
+          // side of this silence in timestamp order.
+          if (roadRuns?.length) continue;
           if (item.distanceMeters < 50) continue;
           L.polyline([item.from, item.to], {
             color: '#6b7280',
@@ -315,12 +346,13 @@ const StaffLocationMap = ({
         }
 
         if (item.kind === 'move') {
-          const road = roadPathForMove(item, roadRuns);
+          // The ordered OSRM path above includes every reading, including
+          // movements that the stay detector would otherwise collapse.
+          if (roadRuns?.length) continue;
           const line: LatLng[] =
-            road ??
-            (smooth && item.path.length >= 3
+            smooth && item.path.length >= 3
               ? smoothPoints(item.path.map(([lat, lng]) => ({ lat, lng })))
-              : item.path);
+              : item.path;
           if (line.length < 2) continue;
           for (const point of line) {
             hasAnyPoint = true;
@@ -328,7 +360,7 @@ const StaffLocationMap = ({
           }
           const label = `${name}: travelled ${formatDistance(item.distanceMeters)}, ${formatClock(
             item.startMinutes
-          )}–${formatClock(item.endMinutes)}${road ? ' (along streets)' : ''}`;
+          )}–${formatClock(item.endMinutes)}`;
           // A white casing under the colour keeps the route readable over the
           // street map and over other people's trails.
           L.polyline(line, {
@@ -415,7 +447,11 @@ const StaffLocationMap = ({
     if (playhead == null) return;
     for (const person of people) {
       if (!visibleStaff.has(person.staffId)) continue;
-      const at = positionAt(person.timeline, playhead);
+      const at = positionAt(
+        person.timeline,
+        playhead,
+        followStreets ? roads?.get(person.staffId) : undefined
+      );
       if (!at) continue;
       L.circleMarker(at.position, {
         radius: 9,
@@ -430,7 +466,7 @@ const StaffLocationMap = ({
         )
         .addTo(layer);
     }
-  }, [playhead, people, visibleStaff]);
+  }, [playhead, people, visibleStaff, roads, followStreets]);
 
   // Zoom to whatever the page asked for (a person, a branch, an area or
   // everything). Kept separate from the layer rebuild so clicking around

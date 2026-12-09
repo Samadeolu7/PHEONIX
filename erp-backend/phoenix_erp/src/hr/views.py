@@ -1492,12 +1492,11 @@ class AttendanceViewSet(ScopedModelViewSet):
     @action(detail=False, methods=['get'], url_path='location-roads')
     def location_roads(self, request):
         """
-        Street-following trails for one day's location log.
+        Ordered street routes for one day's location log.
 
-        The map uses this instead of its own fitted curve: OSRM snaps each
-        waypoint to the nearest road and returns the route between them.
-        Only runs that actually cover ground are routed (office jitter is
-        skipped), and failures are soft — the map falls back to its curve.
+        OSRM snaps every reading to a routable street and returns the shortest
+        path between each consecutive pair in timestamp order. Failures are
+        soft and leave the map's local line as a fallback.
 
         Same scope and permission as the location log: directors see every
         branch (or the one picked), other staff only the branch they act in.
@@ -1548,8 +1547,8 @@ class AttendanceViewSet(ScopedModelViewSet):
 
         staff = []
         if road_matching.enabled():
-            # Keep the whole request bounded. Unmatched traces keep the map's
-            # fitted curve, and successful chunks are cached for later visits.
+            # Keep the whole request bounded. Failed routes keep the map's
+            # local line, and successful chunks are cached for later visits.
             budget = float(getattr(settings, 'LOCATION_ROUTING_REQUEST_BUDGET', 10))
             deadline = time.monotonic() + budget
             for staff_id, readings in by_staff.items():

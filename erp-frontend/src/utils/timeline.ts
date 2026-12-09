@@ -8,12 +8,13 @@
  *   gap   - a silence (Phoenix closed, offline) longer than `gapMinutes`.
  *
  * Phones indoors report positions that wander tens or hundreds of metres.
- * Joining every reading with a line makes someone sitting at a desk look like
- * they walked all over the area. Grouping the readings into stays first
- * removes that drift, so lines are only drawn where the person actually moved.
+ * Joining every reading with a straight line makes someone sitting at a desk
+ * look like they walked all over the area. This timeline groups the readings
+ * into stays; the optional street route is drawn separately through each
+ * timestamped reading.
  *
- * Two kinds of reading are left out of places and routes (they are still
- * drawn as dots, marked as ignored):
+ * Two kinds of reading are left out of place summaries (they are still drawn
+ * as dots and still used as street-routing waypoints):
  *   - inaccurate: the phone itself reported poor accuracy;
  *   - spike: a single reading far away from both neighbours, which sit close
  *     together, or a jump faster than a car could travel.
@@ -433,7 +434,51 @@ export interface Playhead {
  * during a stay, a point along the route during a move, or null during a
  * silence or outside the readings.
  */
-export function positionAt(timeline: DayTimeline, minute: number): Playhead | null {
+export function positionAt(
+  timeline: DayTimeline,
+  minute: number,
+  roads?: RoadRun[] | null
+): Playhead | null {
+  // When street routes are available, keep the playback marker on the same
+  // snapped route that is drawn between each consecutive pair of readings.
+  for (const road of roads ?? []) {
+    const start = parseMinutes(road.start);
+    const end = parseMinutes(road.end);
+    if (start == null || end == null || minute < start || minute > end || road.points.length < 2) {
+      continue;
+    }
+    const item = timeline.items.find(
+      (candidate): candidate is StayItem | MoveItem =>
+        candidate.kind !== 'gap' && minute >= candidate.startMinutes && minute <= candidate.endMinutes
+    ) ?? timeline.items.find(
+      (candidate): candidate is StayItem | MoveItem => candidate.kind !== 'gap'
+    );
+    if (!item) continue;
+
+    const fraction = end > start ? (minute - start) / (end - start) : 1;
+    const lengths = road.points.slice(1).map((point, index) =>
+      haversineMeters(road.points[index], point)
+    );
+    const total = lengths.reduce((sum, length) => sum + length, 0);
+    let remaining = total * fraction;
+    for (let index = 0; index < lengths.length; index += 1) {
+      if (remaining <= lengths[index] || index === lengths.length - 1) {
+        const segmentFraction = lengths[index] > 0 ? remaining / lengths[index] : 1;
+        const [lat0, lng0] = road.points[index];
+        const [lat1, lng1] = road.points[index + 1];
+        return {
+          position: [
+            lat0 + (lat1 - lat0) * segmentFraction,
+            lng0 + (lng1 - lng0) * segmentFraction,
+          ],
+          state: 'move',
+          item,
+        };
+      }
+      remaining -= lengths[index];
+    }
+  }
+
   for (const item of timeline.items) {
     if (minute < item.startMinutes || minute > item.endMinutes) continue;
     if (item.kind === 'gap') return null;
@@ -452,54 +497,6 @@ export function positionAt(timeline: DayTimeline, minute: number): Playhead | nu
       };
     }
     return { position: item.path[item.path.length - 1], state: 'move', item };
-  }
-  return null;
-}
-
-/**
- * The part of a street-matched run that covers one move, or null.
- *
- * The routing service matches whole runs of readings (stays included), so
- * the move's stretch is cut out between the road points nearest its start
- * and end. Where a place is visited twice, the road point whose position
- * along the run best fits the move's time is used. The result is rejected if
- * it ends too far from the move or is much longer than the readings suggest.
- */
-export function roadPathForMove(move: MoveItem, roads?: RoadRun[] | null): LatLng[] | null {
-  if (!roads || move.path.length < 2) return null;
-  const start = move.path[0];
-  const end = move.path[move.path.length - 1];
-  for (const run of roads) {
-    const runStart = parseMinutes(run.start);
-    const runEnd = parseMinutes(run.end);
-    if (runStart == null || runEnd == null) continue;
-    if (runStart > move.startMinutes || runEnd < move.endMinutes) continue;
-    const road = run.points;
-    if (road.length < 2) continue;
-    const span = Math.max(1, runEnd - runStart);
-
-    const pick = (target: LatLng, minute: number, from: number): number | null => {
-      let best = Infinity;
-      for (let k = from; k < road.length; k += 1) {
-        best = Math.min(best, haversineMeters(road[k], target));
-      }
-      if (best > 150) return null;
-      const expected = ((minute - runStart) / span) * (road.length - 1);
-      let chosen: number | null = null;
-      for (let k = from; k < road.length; k += 1) {
-        if (haversineMeters(road[k], target) > Math.max(80, best + 30)) continue;
-        if (chosen == null || Math.abs(k - expected) < Math.abs(chosen - expected)) chosen = k;
-      }
-      return chosen;
-    };
-
-    const a = pick(start, move.startMinutes, 0);
-    if (a == null) continue;
-    const b = pick(end, move.endMinutes, a + 1);
-    if (b == null) continue;
-    const clipped = road.slice(a, b + 1);
-    if (pathLength(clipped) > pathLength(move.path) * 3 + 300) continue;
-    return [start, ...clipped, end];
   }
   return null;
 }

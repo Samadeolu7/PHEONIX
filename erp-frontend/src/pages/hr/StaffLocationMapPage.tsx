@@ -222,7 +222,7 @@ const StaffLocationMapPage = () => {
         : roadsQuery.isFetching
           ? 'Finding streets…'
           : roadsQuery.data
-            ? `Routes follow ${roadsQuery.data.provider} streets where they could be matched.`
+            ? `Each reading is snapped to a street and routed to the next in time order (${roadsQuery.data.provider}).`
             : null;
 
   const toggleStaff = (staffId: number) =>
@@ -471,13 +471,10 @@ const StaffLocationMapPage = () => {
               )}
 
               <p className="text-xs text-gray-500">
-                Readings are grouped into places, the way a phone&apos;s location history does: a
-                numbered pin and shaded circle is somewhere the person stayed at least 8 minutes,
-                and lines with arrows are journeys between places (along the streets where
-                OpenStreetMap routing matched them). Small dots are the raw readings; hollow grey
-                dots were ignored as inaccurate or as a one-off GPS jump. Dashed grey lines join the
-                last and next position across a silence of more than 10 minutes (Phoenix closed or
-                offline), so no route is invented there. Readings are only taken while Phoenix is
+                Numbered pins and shaded circles summarize places where someone stayed. The street
+                line follows each reading in time order, with the shortest available road route
+                between consecutive points. Small dots show the original GPS readings; hollow grey
+                dots were ignored when summarizing places. Readings are only taken while Phoenix is
                 open, so the trail is only as complete as that.
               </p>
             </div>
@@ -549,7 +546,8 @@ const StaffLocationMapPage = () => {
                   Follow streets
                 </label>
                 <p className="mt-1 text-xs text-gray-500">
-                  When enabled by your administrator, journeys are matched to the road network.
+                  When enabled by your administrator, every reading is snapped to the nearest
+                  street and routed to the next reading in time order.
                 </p>
                 {routingNote && <p className="mt-1 text-xs text-gray-500">{routingNote}</p>}
                 <label className="mt-3 flex items-center gap-2 py-1 text-sm text-gray-700">
