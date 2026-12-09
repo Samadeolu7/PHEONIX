@@ -87,3 +87,127 @@ class TenantViewSetSecurityTests(TestCase):
 
     def test_labels_readable_by_normal_user(self):
         self.assertEqual(self._client(self.user).get(f'{TENANTS_URL}labels/').status_code, 200)
+
+
+STAFF_URL = '/api/users/staff-users/'
+STRONG_PW = 'N3w!Str0ngPassw0rd#7'
+
+
+class StaffUserPrivilegedChangeTests(TestCase):
+    """Roles / password / is_staff changes need a user administrator."""
+
+    def setUp(self):
+        from users.models import Role
+
+        self.tenant = Tenant.objects.create(name='Staff Co', slug='staff-co')
+        self.other_tenant = Tenant.objects.create(name='Staff Other Co', slug='staff-other-co')
+        self.branch = Branch.objects.create(name='HQ', code='SU1', tenant=self.tenant)
+
+        def mk(name, **kw):
+            return User.objects.create_user(
+                username=name, email=f'{name}@x.com', password='pw12345678',
+                tenant=self.tenant, branch=self.branch, **kw,
+            )
+
+        self.clerk_role = Role.objects.create(tenant=self.tenant, name='Clerk', is_active=True)
+        self.director_role = Role.objects.create(tenant=self.tenant, name='Director', is_active=True)
+        self.foreign_role = Role.objects.create(tenant=self.other_tenant, name='Foreign', is_active=True)
+
+        # Has (legacy-mode) staff-users edit rights through a plain role, but is
+        # not a user administrator.
+        self.clerk = mk('su_clerk')
+        self.clerk.roles.add(self.clerk_role)
+        self.director = mk('su_director')
+        self.director.roles.add(self.director_role)
+        self.colleague = mk('su_colleague')
+        self.colleague.roles.add(self.clerk_role)
+        self.owner = mk('su_owner')
+        self.tenant.owner = self.owner
+        self.tenant.save()
+
+    def _client(self, user):
+        c = APIClient()
+        c.force_authenticate(User.objects.get(pk=user.pk))
+        return c
+
+    def _url(self, user, suffix=''):
+        return f'{STAFF_URL}{user.pk}/{suffix}'
+
+    def test_non_admin_cannot_grant_themselves_director(self):
+        r = self._client(self.clerk).patch(
+            self._url(self.clerk), {'roles': [self.director_role.pk]}, format='json',
+        )
+        self.assertEqual(r.status_code, 403, getattr(r, 'data', None))
+        self.assertFalse(self.clerk.roles.filter(pk=self.director_role.pk).exists())
+
+    def test_non_admin_cannot_set_password_or_is_staff_via_patch(self):
+        c = self._client(self.clerk)
+        self.assertEqual(c.patch(self._url(self.colleague), {'password': STRONG_PW}, format='json').status_code, 403)
+        self.assertEqual(c.patch(self._url(self.clerk), {'is_staff': True}, format='json').status_code, 403)
+        self.clerk.refresh_from_db()
+        self.assertFalse(self.clerk.is_staff)
+
+    def test_non_admin_cannot_use_update_roles_or_change_password_on_others(self):
+        c = self._client(self.clerk)
+        r = c.post(self._url(self.colleague, 'update_roles/'), {'role_ids': [self.director_role.pk]}, format='json')
+        self.assertEqual(r.status_code, 403)
+        self.assertFalse(self.colleague.roles.filter(pk=self.director_role.pk).exists())
+        r = c.post(self._url(self.colleague, 'change_password/'), {'new_password': STRONG_PW}, format='json')
+        self.assertEqual(r.status_code, 403)
+        self.colleague.refresh_from_db()
+        self.assertTrue(self.colleague.check_password('pw12345678'))
+
+    def test_harmless_field_patch_still_allowed(self):
+        r = self._client(self.clerk).patch(self._url(self.clerk), {'first_name': 'Ada'}, format='json')
+        self.assertEqual(r.status_code, 200, getattr(r, 'data', None))
+        self.clerk.refresh_from_db()
+        self.assertEqual(self.clerk.first_name, 'Ada')
+
+    def test_director_can_change_another_staff_members_roles(self):
+        r = self._client(self.director).patch(
+            self._url(self.colleague), {'roles': [self.director_role.pk]}, format='json',
+        )
+        self.assertEqual(r.status_code, 200, getattr(r, 'data', None))
+        self.assertTrue(self.colleague.roles.filter(pk=self.director_role.pk).exists())
+
+    def test_director_can_use_update_roles_action(self):
+        r = self._client(self.director).post(
+            self._url(self.colleague, 'update_roles/'), {'role_ids': [self.director_role.pk]}, format='json',
+        )
+        self.assertEqual(r.status_code, 200, getattr(r, 'data', None))
+        self.assertTrue(self.colleague.roles.filter(pk=self.director_role.pk).exists())
+
+    def test_director_can_reset_another_staff_members_password(self):
+        r = self._client(self.director).post(
+            self._url(self.colleague, 'change_password/'), {'new_password': STRONG_PW}, format='json',
+        )
+        self.assertEqual(r.status_code, 200, getattr(r, 'data', None))
+        self.colleague.refresh_from_db()
+        self.assertTrue(self.colleague.check_password(STRONG_PW))
+
+    def test_director_cannot_reset_owner_password(self):
+        r = self._client(self.director).post(
+            self._url(self.owner, 'change_password/'), {'new_password': STRONG_PW}, format='json',
+        )
+        self.assertEqual(r.status_code, 403)
+        self.owner.refresh_from_db()
+        self.assertTrue(self.owner.check_password('pw12345678'))
+
+    def test_director_cannot_change_owner_roles(self):
+        r = self._client(self.director).post(
+            self._url(self.owner, 'update_roles/'), {'role_ids': [self.clerk_role.pk]}, format='json',
+        )
+        self.assertEqual(r.status_code, 403)
+
+    def test_owner_can_reset_a_directors_password(self):
+        r = self._client(self.owner).post(
+            self._url(self.director, 'change_password/'), {'new_password': STRONG_PW}, format='json',
+        )
+        self.assertEqual(r.status_code, 200, getattr(r, 'data', None))
+
+    def test_role_from_another_tenant_is_rejected(self):
+        r = self._client(self.director).patch(
+            self._url(self.colleague), {'roles': [self.foreign_role.pk]}, format='json',
+        )
+        self.assertEqual(r.status_code, 400, getattr(r, 'data', None))
+        self.assertFalse(self.colleague.roles.filter(pk=self.foreign_role.pk).exists())
