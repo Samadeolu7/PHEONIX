@@ -1368,6 +1368,29 @@ class AttendanceViewSet(ScopedModelViewSet):
             by_staff.setdefault(p.staff_id, []).append(p)
         staff_map = {s.pk: s for s in staff_qs.select_related('branch', 'user')}
         missing = set(by_staff) - set(staff_map)
+        if branch is not None:
+            # Staff working here away from their home branch: an active
+            # temporary grant to this branch, or app events / attendance
+            # recorded here that day. Someone with location blocked has no
+            # readings, but must still be listed.
+            missing |= set(
+                StaffTrackingEvent.objects.filter(date=day, branch=branch).values_list('staff_id', flat=True)
+            )
+            missing |= set(
+                Attendance.objects.filter(date=day, branch=branch).values_list('staff_id', flat=True)
+            )
+            if day == attendance_now().date():
+                from permissions.models import UserPermissionOverride
+                grants = UserPermissionOverride.objects.filter(
+                    target_branch=branch, is_active=True, is_suspended=False, user__isnull=False,
+                ).select_related('user')
+                granted_users = [g.user_id for g in grants if not g.is_expired]
+                missing |= set(
+                    Staff.objects.filter(
+                        user_id__in=granted_users, tenant=user.tenant, is_deleted=False,
+                    ).values_list('pk', flat=True)
+                )
+            missing -= set(staff_map)
         if missing:
             for s in Staff.objects.filter(pk__in=missing).select_related('branch', 'user'):
                 staff_map[s.pk] = s
