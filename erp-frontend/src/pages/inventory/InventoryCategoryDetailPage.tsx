@@ -5,6 +5,8 @@ import { ArrowLeft, Edit, Tag } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { inventoryService } from '../../services/inventoryService';
 import { EntityLink } from '../../components/entities';
+import { usePermission } from '../../hooks/usePermissions';
+import { matchRoutePage } from '../../config/routeToPageMap';
 
 const Field: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
   <div>
@@ -16,6 +18,11 @@ const Field: React.FC<{ label: string; children: React.ReactNode }> = ({ label, 
 const InventoryCategoryDetailPage: React.FC = () => {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
+  const { hasPageAccess, resolvePageAccess } = usePermission();
+  const canEdit = hasPageAccess('inventory', 'inventory-categories', 'edit');
+  const itemsRoute = matchRoutePage('/inventory/items');
+  const canSeeItems =
+    !itemsRoute || resolvePageAccess(itemsRoute.module, itemsRoute.page, 'view') !== 'deny';
 
   const {
     data: category,
@@ -35,7 +42,7 @@ const InventoryCategoryDetailPage: React.FC = () => {
         page_size: 50,
         ordering: '-created_at',
       }),
-    enabled: Boolean(id),
+    enabled: Boolean(id) && canSeeItems,
   });
   const items = itemsData?.results ?? [];
 
@@ -81,6 +88,7 @@ const InventoryCategoryDetailPage: React.FC = () => {
               <p className="text-gray-600">Code: {category.code}</p>
             </div>
           </div>
+          {canEdit && (
           <Link
             to="/inventory/categories"
             className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors duration-200 flex items-center"
@@ -88,6 +96,7 @@ const InventoryCategoryDetailPage: React.FC = () => {
             <Edit className="h-4 w-4 mr-2" />
             Edit
           </Link>
+          )}
         </div>
 
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
@@ -135,6 +144,7 @@ const InventoryCategoryDetailPage: React.FC = () => {
           </dl>
         </div>
 
+        {canSeeItems && (
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-lg font-semibold text-gray-900">
@@ -174,6 +184,7 @@ const InventoryCategoryDetailPage: React.FC = () => {
             </div>
           )}
         </div>
+        )}
       </div>
     </div>
   );

@@ -8,6 +8,7 @@ import {
 } from '../../hooks/useInventory';
 import { EntityLink } from '../../components/entities';
 import { useToast } from '../../hooks/useToast';
+import { usePermission } from '../../hooks/usePermissions';
 import type { Location, CreateLocation } from '../../types/inventory';
 
 interface LocationFormData {
@@ -27,6 +28,10 @@ export default function StockLocationsPage() {
   });
 
   const toast = useToast();
+  const { hasPageAccess } = usePermission();
+  const canCreate = hasPageAccess('inventory', 'locations', 'create');
+  const canEdit = hasPageAccess('inventory', 'locations', 'edit');
+  const canDelete = hasPageAccess('inventory', 'locations', 'delete');
 
   const {
     data: locationsData,
@@ -132,6 +137,7 @@ export default function StockLocationsPage() {
           <h1 className="text-2xl font-bold text-gray-900">Stock Locations</h1>
           <p className="text-gray-600">Manage warehouse and storage locations</p>
         </div>
+        {canCreate && (
         <button
           onClick={startCreate}
           className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 flex items-center gap-2"
@@ -139,6 +145,7 @@ export default function StockLocationsPage() {
           <Plus className="w-4 h-4" />
           Add Location
         </button>
+        )}
       </div>
 
       {/* Filters */}
@@ -258,7 +265,7 @@ export default function StockLocationsPage() {
           <div className="p-8 text-center">
             <MapPin className="w-12 h-12 text-gray-400 mx-auto mb-4" />
             <p className="text-gray-600">No locations found</p>
-            {!showCreateForm && (
+            {!showCreateForm && canCreate && (
               <button
                 onClick={startCreate}
                 className="mt-4 bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700"
@@ -308,6 +315,7 @@ export default function StockLocationsPage() {
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                       <div className="flex items-center gap-2">
+                        {canEdit && (
                         <button
                           onClick={() => startEdit(location)}
                           className="text-blue-600 hover:text-blue-900 flex items-center gap-1"
@@ -315,6 +323,8 @@ export default function StockLocationsPage() {
                           <Edit className="w-4 h-4" />
                           Edit
                         </button>
+                        )}
+                        {canDelete && (
                         <button
                           onClick={() => handleDeleteLocation(location.id)}
                           disabled={deleteLocationMutation.isPending}
@@ -323,6 +333,7 @@ export default function StockLocationsPage() {
                           <Trash2 className="w-4 h-4" />
                           Delete
                         </button>
+                        )}
                       </div>
                     </td>
                   </tr>

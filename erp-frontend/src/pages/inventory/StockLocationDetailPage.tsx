@@ -6,6 +6,8 @@ import { useQuery } from '@tanstack/react-query';
 import { inventoryService } from '../../services/inventoryService';
 import { EntityLink } from '../../components/entities';
 import { formatCurrency } from '../../utils/formatters';
+import { usePermission } from '../../hooks/usePermissions';
+import { matchRoutePage } from '../../config/routeToPageMap';
 
 const Field: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
   <div>
@@ -17,6 +19,10 @@ const Field: React.FC<{ label: string; children: React.ReactNode }> = ({ label, 
 const StockLocationDetailPage: React.FC = () => {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
+  const { resolvePageAccess } = usePermission();
+  const itemsRoute = matchRoutePage('/inventory/items');
+  const canSeeStock =
+    !itemsRoute || resolvePageAccess(itemsRoute.module, itemsRoute.page, 'view') !== 'deny';
 
   const {
     data: location,
@@ -36,7 +42,7 @@ const StockLocationDetailPage: React.FC = () => {
         page_size: 50,
         ordering: 'item_name',
       }),
-    enabled: Boolean(id),
+    enabled: Boolean(id) && canSeeStock,
   });
   const stock = stockData?.results ?? [];
 
@@ -119,6 +125,7 @@ const StockLocationDetailPage: React.FC = () => {
           </dl>
         </div>
 
+        {canSeeStock && (
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-lg font-semibold text-gray-900">
@@ -157,6 +164,7 @@ const StockLocationDetailPage: React.FC = () => {
             </div>
           )}
         </div>
+        )}
       </div>
     </div>
   );

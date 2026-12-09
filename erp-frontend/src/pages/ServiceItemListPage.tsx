@@ -16,6 +16,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { EntityLink } from '../components/entities';
 import { useToast } from '../hooks/useToast';
+import { usePermission } from '../hooks/usePermissions';
 import {
   serviceItemService,
   ServiceItem,
@@ -37,6 +38,11 @@ interface Pagination {
 const ServiceItemListPage: React.FC = () => {
   const navigate = useNavigate();
   const { success, error: showError } = useToast();
+  const { hasPageAccess } = usePermission();
+  const canCreate = hasPageAccess('incomes', 'service-items', 'create');
+  const canEdit = hasPageAccess('incomes', 'service-items', 'edit');
+  const canDelete = hasPageAccess('incomes', 'service-items', 'delete');
+  const canToggle = hasPageAccess('incomes', 'service-items', 'approve');
 
   const [serviceItems, setServiceItems] = useState<ServiceItem[]>([]);
   const [categories, setCategories] = useState<IncomeCategory[]>([]);
@@ -341,6 +347,7 @@ const ServiceItemListPage: React.FC = () => {
             <h1 className="text-3xl font-bold text-gray-900">Service Items</h1>
             <p className="text-gray-600 mt-1">Manage your service catalog for invoicing and fees</p>
           </div>
+          {canCreate && (
           <button
             onClick={openCreateModal}
             className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition"
@@ -348,6 +355,7 @@ const ServiceItemListPage: React.FC = () => {
             <Plus className="w-5 h-5" />
             Create Service Item
           </button>
+          )}
         </div>
       </div>
 
@@ -576,6 +584,7 @@ const ServiceItemListPage: React.FC = () => {
                     </td>
                     <td className="px-6 py-4 text-right text-sm font-medium">
                       <div className="flex items-center justify-end gap-2">
+                        {canEdit && (
                         <button
                           onClick={() => openEditModal(item)}
                           className="text-blue-600 hover:text-blue-900 p-1 hover:bg-blue-50 rounded transition"
@@ -583,6 +592,8 @@ const ServiceItemListPage: React.FC = () => {
                         >
                           <Edit className="w-4 h-4" />
                         </button>
+                        )}
+                        {canToggle && (
                         <button
                           onClick={() => handleToggleActive(item)}
                           className={`p-1 rounded transition ${
@@ -598,6 +609,8 @@ const ServiceItemListPage: React.FC = () => {
                             <ToggleLeft className="w-4 h-4" />
                           )}
                         </button>
+                        )}
+                        {canDelete && (
                         <button
                           onClick={() => handleDelete(item)}
                           className="text-red-600 hover:text-red-900 p-1 hover:bg-red-50 rounded transition"
@@ -605,6 +618,7 @@ const ServiceItemListPage: React.FC = () => {
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
+                        )}
                       </div>
                     </td>
                   </tr>

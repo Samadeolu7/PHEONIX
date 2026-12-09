@@ -7,6 +7,7 @@ import {
   useDeleteInventoryCategory,
 } from '../../hooks/useInventory';
 import { useToast } from '../../hooks/useToast';
+import { usePermission } from '../../hooks/usePermissions';
 import { EntityLink } from '../../components/entities';
 import type { InventoryCategory } from '../../types/inventory';
 
@@ -21,6 +22,10 @@ interface CategoryFormData {
 
 const CategoriesPage: React.FC = () => {
   const toast = useToast();
+  const { hasPageAccess } = usePermission();
+  const canCreate = hasPageAccess('inventory', 'inventory-categories', 'create');
+  const canEdit = hasPageAccess('inventory', 'inventory-categories', 'edit');
+  const canDelete = hasPageAccess('inventory', 'inventory-categories', 'delete');
 
   const [searchQuery, setSearchQuery] = useState('');
   const [showForm, setShowForm] = useState(false);
@@ -178,6 +183,7 @@ const CategoriesPage: React.FC = () => {
           <h1 className="text-2xl font-bold text-gray-900">Inventory Categories</h1>
           <p className="text-gray-600">Organize your inventory items into categories</p>
         </div>
+        {canCreate && (
         <button
           onClick={() => setShowForm(true)}
           className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 flex items-center gap-2"
@@ -185,6 +191,7 @@ const CategoriesPage: React.FC = () => {
           <Plus className="w-4 h-4" />
           Add Category
         </button>
+        )}
       </div>
 
       {/* Search */}
@@ -419,7 +426,7 @@ const CategoriesPage: React.FC = () => {
                 ? 'Try adjusting your search criteria'
                 : 'Get started by creating a new category'}
             </p>
-            {!searchQuery && (
+            {!searchQuery && canCreate && (
               <div className="mt-6">
                 <button
                   onClick={() => setShowForm(true)}
@@ -450,6 +457,7 @@ const CategoriesPage: React.FC = () => {
                   </div>
                 </div>
                 <div className="flex gap-2">
+                  {canEdit && (
                   <button
                     onClick={() => handleEdit(category)}
                     className="text-blue-600 hover:text-blue-700"
@@ -457,6 +465,8 @@ const CategoriesPage: React.FC = () => {
                   >
                     <Edit className="w-4 h-4" />
                   </button>
+                  )}
+                  {canDelete && (
                   <button
                     onClick={() => handleDelete(category.id, category.name)}
                     className="text-red-600 hover:text-red-700"
@@ -465,6 +475,7 @@ const CategoriesPage: React.FC = () => {
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
+                  )}
                 </div>
               </div>
 

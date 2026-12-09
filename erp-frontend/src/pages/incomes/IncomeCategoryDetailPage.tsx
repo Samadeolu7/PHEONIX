@@ -5,6 +5,8 @@ import { useQuery } from '@tanstack/react-query';
 import { EntityLink } from '../../components/entities';
 import { incomeCategoryService } from '../../services/incomeCategoryService';
 import { serviceItemService } from '../../services/serviceItemService';
+import { usePermission } from '../../hooks/usePermissions';
+import { matchRoutePage } from '../../config/routeToPageMap';
 
 const formatKey = (k: string) => k.replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase());
 
@@ -42,6 +44,10 @@ const IncomeCategoryDetailPage: React.FC = () => {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const numericId = Number(id);
+  const { resolvePageAccess } = usePermission();
+  const itemsRoute = matchRoutePage('/incomes/service-items');
+  const canSeeServiceItems =
+    !itemsRoute || resolvePageAccess(itemsRoute.module, itemsRoute.page, 'view') !== 'deny';
 
   const {
     data: category,
@@ -63,7 +69,7 @@ const IncomeCategoryDetailPage: React.FC = () => {
   const { data: items, isLoading: itemsLoading } = useQuery({
     queryKey: ['income-category-service-items', id],
     queryFn: () => serviceItemService.getServiceItems({ category: numericId, page_size: 50 }),
-    enabled: Number.isFinite(numericId) && numericId > 0,
+    enabled: Number.isFinite(numericId) && numericId > 0 && canSeeServiceItems,
   });
 
   if (isLoading) {
@@ -151,6 +157,7 @@ const IncomeCategoryDetailPage: React.FC = () => {
           </div>
         </div>
 
+        {canSeeServiceItems && (
         <div className="bg-white rounded-lg shadow p-6">
           <div className="flex items-center justify-between border-b border-gray-200 pb-2 mb-4">
             <h3 className="text-lg font-semibold text-gray-900">Service Items</h3>
@@ -193,6 +200,7 @@ const IncomeCategoryDetailPage: React.FC = () => {
             </table>
           )}
         </div>
+        )}
       </div>
     </div>
   );

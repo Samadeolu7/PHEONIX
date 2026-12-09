@@ -14,6 +14,7 @@ import {
 import { EntityLink } from '../../components/entities';
 import { inventoryService, WriteOffStatus } from '../../services/inventoryService';
 import { formatCurrency } from '../../utils/formatters';
+import { usePermission } from '../../hooks/usePermissions';
 
 const STATUS_CONFIG: Record<WriteOffStatus, { label: string; cls: string; Icon: LucideIcon }> = {
   pending: { label: 'Pending', cls: 'bg-yellow-50 text-yellow-700', Icon: Clock },
@@ -37,6 +38,9 @@ type ActionType = 'approve' | 'reject' | 'execute';
 const WriteOffDetailPage: React.FC = () => {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const { hasPageAccess } = usePermission();
+  const canApprove = hasPageAccess('inventory', 'write-offs', 'approve');
+  const canExecute = hasPageAccess('inventory', 'write-offs', 'create');
   const { id } = useParams<{ id: string }>();
   const [modalType, setModalType] = useState<ActionType | null>(null);
   const [actionNotes, setActionNotes] = useState('');
@@ -149,7 +153,7 @@ const WriteOffDetailPage: React.FC = () => {
             </span>
           </div>
           <div className="flex gap-2">
-            {request.status === 'pending' && (
+            {request.status === 'pending' && canApprove && (
               <>
                 <button
                   onClick={() => openModal('approve')}
@@ -165,7 +169,7 @@ const WriteOffDetailPage: React.FC = () => {
                 </button>
               </>
             )}
-            {request.status === 'approved' && (
+            {request.status === 'approved' && canExecute && (
               <button
                 onClick={() => openModal('execute')}
                 className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm hover:bg-indigo-700 transition-colors"

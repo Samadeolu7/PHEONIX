@@ -285,7 +285,7 @@ export const PERMISSION_REGISTRY: PermModule[] = [
     color: '#ea580c',
     description: 'Stock items, movements, transfers, and allocations',
     pages: [
-      { code: 'inventory-items', title: 'Inventory Items', description: 'Item catalog CRUD and ledger', paths: ['/inventory', '/inventory/initial-stock-import', '/inventory/items', '/inventory/items/:id/edit', '/inventory/items/:id/ledger', '/inventory/items/:id/view', '/inventory/items/create', '/inventory/categories', '/inventory/categories/:id/view'] },
+      { code: 'inventory-items', title: 'Inventory Items', description: 'Item catalog CRUD and ledger', paths: ['/inventory', '/inventory/initial-stock-import', '/inventory/items', '/inventory/items/:id/edit', '/inventory/items/:id/ledger', '/inventory/items/:id/view', '/inventory/items/create'] },
       { code: 'stock-movements', title: 'Stock Movements', description: 'Stock movement history and tracker', paths: ['/inventory/movements', '/inventory/tracker'] },
       { code: 'locations', title: 'Locations', description: 'Inventory storage locations', paths: ['/inventory/locations', '/inventory/locations/:id/view'] },
       { code: 'stock-adjustments', title: 'Stock Adjustments', description: 'Manual stock quantity adjustments', paths: ['/inventory/adjustments', '/inventory/adjustments/:id', '/inventory/adjustments/create'] },
@@ -299,7 +299,7 @@ export const PERMISSION_REGISTRY: PermModule[] = [
       { code: 'write-offs', title: 'Write-offs', description: 'Stock write-off records', paths: ['/inventory/write-offs', '/inventory/write-offs/new', '/inventory/write-offs/:id'] },
       { code: 'pending-approvals', title: 'Reorder Alerts', description: 'Low-stock reorder alerts / pending approvals', path: '/inventory/reorder-alerts' },
       { code: 'physical-counts', title: 'Physical Counts', description: 'Periodic physical inventory counts', paths: ['/inventory/physical-counts', '/inventory/physical-counts/:id', '/inventory/physical-counts/new'] },
-      { code: 'inventory-categories', title: 'Categories', description: 'Inventory item categories' },
+      { code: 'inventory-categories', title: 'Categories', description: 'Inventory item categories', paths: ['/inventory/categories', '/inventory/categories/:id/view'] },
     ],
   },
   {

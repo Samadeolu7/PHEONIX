@@ -1149,7 +1149,7 @@ function App() {
                                 <Route
                                   path="/inventory/categories"
                                   element={
-                                    <ProtectedRoute requiredPermission="item-list" module="inventory" page="inventory-items">
+                                    <ProtectedRoute requiredPermission="item-list" module="inventory" page="inventory-categories">
                                       <CategoriesPage />
                                     </ProtectedRoute>
                                   }
@@ -1157,7 +1157,7 @@ function App() {
                                 <Route
                                   path="/inventory/categories/:id/view"
                                   element={
-                                    <ProtectedRoute requiredPermission="item-list" module="inventory" page="inventory-items">
+                                    <ProtectedRoute requiredPermission="item-list" module="inventory" page="inventory-categories">
                                       <InventoryCategoryDetailPage />
                                     </ProtectedRoute>
                                   }

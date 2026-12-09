@@ -12,6 +12,7 @@ import {
   ToggleRight,
 } from 'lucide-react';
 import { useToast } from '../hooks/useToast';
+import { usePermission } from '../hooks/usePermissions';
 import {
   incomeCategoryService,
   IncomeCategory,
@@ -32,6 +33,11 @@ const IncomeCategoryListPage: React.FC = () => {
   const [editingCategory, setEditingCategory] = useState<IncomeCategory | null>(null);
 
   const { success, error: showError } = useToast();
+  const { hasPageAccess } = usePermission();
+  const canCreate = hasPageAccess('incomes', 'income-categories', 'create');
+  const canEdit = hasPageAccess('incomes', 'income-categories', 'edit');
+  const canDelete = hasPageAccess('incomes', 'income-categories', 'delete');
+  const canToggle = hasPageAccess('incomes', 'income-categories', 'approve');
 
   const { data, isLoading: loading, refetch: refetchCategories } = useIncomeCategories(filters);
   const categories = data?.results ?? [];
@@ -128,6 +134,7 @@ const IncomeCategoryListPage: React.FC = () => {
               Manage income categories and their associated GL accounts
             </p>
           </div>
+          {canCreate && (
           <button
             onClick={handleCreateCategory}
             className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 flex items-center"
@@ -135,6 +142,7 @@ const IncomeCategoryListPage: React.FC = () => {
             <Plus className="w-4 h-4 mr-2" />
             Create Category
           </button>
+          )}
         </div>
       </div>
 
@@ -250,6 +258,7 @@ const IncomeCategoryListPage: React.FC = () => {
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                         <div className="flex space-x-2">
+                          {canEdit && (
                           <button
                             onClick={() => handleEditCategory(category)}
                             className="text-blue-600 hover:text-blue-900"
@@ -257,6 +266,8 @@ const IncomeCategoryListPage: React.FC = () => {
                           >
                             <Edit className="w-4 h-4" />
                           </button>
+                          )}
+                          {canToggle && (
                           <button
                             onClick={() => handleToggleActive(category)}
                             className={`${
@@ -272,6 +283,8 @@ const IncomeCategoryListPage: React.FC = () => {
                               <ToggleLeft className="w-4 h-4" />
                             )}
                           </button>
+                          )}
+                          {canDelete && (
                           <button
                             onClick={() => handleDeleteCategory(category)}
                             className="text-red-600 hover:text-red-900"
@@ -279,6 +292,7 @@ const IncomeCategoryListPage: React.FC = () => {
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -326,12 +340,14 @@ const IncomeCategoryListPage: React.FC = () => {
                       ? 'Try adjusting your filters or create a new income category.'
                       : 'Get started by creating your first income category.'}
                   </p>
+                  {canCreate && (
                   <button
                     onClick={handleCreateCategory}
                     className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700"
                   >
                     Create Income Category
                   </button>
+                  )}
                 </div>
               </div>
             )}

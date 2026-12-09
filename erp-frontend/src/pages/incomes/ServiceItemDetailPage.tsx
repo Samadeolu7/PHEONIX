@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { EntityLink } from '../../components/entities';
 import { useToast } from '../../hooks/useToast';
 import { serviceItemService } from '../../services/serviceItemService';
+import { usePermission } from '../../hooks/usePermissions';
 
 const formatKey = (k: string) => k.replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase());
 
@@ -50,6 +51,9 @@ const ServiceItemDetailPage: React.FC = () => {
   const numericId = Number(id);
   const queryClient = useQueryClient();
   const { success, error: showError } = useToast();
+  const { hasPageAccess } = usePermission();
+  const canToggle = hasPageAccess('incomes', 'service-items', 'approve');
+  const canEdit = hasPageAccess('incomes', 'service-items', 'edit');
 
   const {
     data: item,
@@ -131,6 +135,7 @@ const ServiceItemDetailPage: React.FC = () => {
             </span>
           </div>
           <div className="flex space-x-3">
+            {canToggle && (
             <button
               onClick={() => toggleMutation.mutate()}
               disabled={toggleMutation.isPending}
@@ -143,6 +148,8 @@ const ServiceItemDetailPage: React.FC = () => {
               )}
               {item.is_active ? 'Deactivate' : 'Activate'}
             </button>
+            )}
+            {canEdit && (
             <button
               onClick={() => navigate('/incomes/service-items')}
               className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 flex items-center"
@@ -150,6 +157,7 @@ const ServiceItemDetailPage: React.FC = () => {
               <Edit className="h-4 w-4 mr-2" />
               Edit
             </button>
+            )}
           </div>
         </div>
 
