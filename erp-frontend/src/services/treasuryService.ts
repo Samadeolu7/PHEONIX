@@ -50,6 +50,18 @@ export const cashierAccountService = {
   },
 
   /**
+   * Get the daily summary (collections, transfers, reconciliation) for a till.
+   * Read-only.
+   */
+  getSummary: async (id: number, date?: string): Promise<Record<string, unknown>> => {
+    const response = await api.get<Record<string, unknown>>(
+      `${BASE_URL}/cashier-accounts/${id}/summary/`,
+      { params: date ? { date } : undefined }
+    );
+    return response;
+  },
+
+  /**
    * Get active cashier accounts
    */
   getActive: async (): Promise<CashierAccount[]> => {
