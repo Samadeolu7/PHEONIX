@@ -14,6 +14,7 @@ import {
   Clock,
   AlertTriangle,
 } from 'lucide-react';
+import { EntityLink } from '../../components/entities';
 import { useStockAdjustments } from '../../hooks/useInventory';
 
 // Adjustment type display mapping
@@ -283,7 +284,7 @@ export default function StockAdjustmentsListPage() {
                           <Calendar className="w-4 h-4 text-gray-400 mr-2" />
                           <div>
                             <div className="text-sm font-medium text-gray-900">
-                              {adjustment.request_number}
+                              {<EntityLink type="stockAdjustment" id={adjustment.id} label={adjustment.request_number} />}
                             </div>
                             <div className="text-xs text-gray-500">
                               {new Date(adjustment.created_at).toLocaleDateString()}
@@ -298,7 +299,7 @@ export default function StockAdjustmentsListPage() {
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div>
                           <div className="text-sm font-medium text-gray-900">
-                            {adjustment.item_name}
+                            {<EntityLink type="inventoryItem" id={adjustment.item} label={adjustment.item_name} />}
                           </div>
                           <div className="text-xs text-gray-500">SKU: {adjustment.item_sku}</div>
                           <div className="text-xs text-gray-500">📍 {adjustment.location_name}</div>
@@ -362,7 +363,7 @@ export default function StockAdjustmentsListPage() {
                         </div>
                         {adjustment.approved_by_name && (
                           <div className="text-xs text-gray-500 mt-1">
-                            By: {adjustment.approved_by_name}
+                            By: <EntityLink type="user" id={adjustment.approved_by} label={adjustment.approved_by_name} />
                           </div>
                         )}
                         {adjustment.approved_at && (
@@ -377,7 +378,7 @@ export default function StockAdjustmentsListPage() {
                           <User className="w-4 h-4 text-gray-400 mr-2" />
                           <div>
                             <div className="text-sm text-gray-900">
-                              {adjustment.requested_by_name}
+                              {<EntityLink type="user" id={adjustment.requested_by} label={adjustment.requested_by_name} />}
                             </div>
                             <div className="text-xs text-gray-500">
                               ID: {adjustment.requested_by}

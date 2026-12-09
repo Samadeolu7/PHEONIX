@@ -14,6 +14,7 @@ import {
   Truck,
   AlertTriangle,
 } from 'lucide-react';
+import { EntityLink } from '../../components/entities';
 import { inventoryService } from '../../services/inventoryService';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -164,22 +165,22 @@ const StockTransferListPage: React.FC = () => {
                 return (
                   <tr key={t.id} className="hover:bg-gray-50">
                     <td className="px-4 py-3 font-medium text-blue-600">
-                      <Link to={`/inventory/transfers/${t.id}`}>{t.request_number}</Link>
+                      <EntityLink type="stockTransfer" id={t.id} label={t.request_number} />
                     </td>
                     <td className="px-4 py-3">
-                      <div className="font-medium text-gray-900">{t.item_name}</div>
+                      <div className="font-medium text-gray-900"><EntityLink type="inventoryItem" id={t.item} label={t.item_name} /></div>
                       <div className="text-xs text-gray-500">{t.item_sku}</div>
                     </td>
                     <td className="px-4 py-3 text-gray-700">
                       {t.from_location_name}
                       {t.from_branch !== t.to_branch && t.from_branch_name && (
-                        <div className="text-xs text-gray-400">{t.from_branch_name}</div>
+                        <div className="text-xs text-gray-400"><EntityLink type="branch" id={t.from_branch} label={t.from_branch_name} /></div>
                       )}
                     </td>
                     <td className="px-4 py-3 text-gray-700">
                       {t.to_location_name}
                       {t.from_branch !== t.to_branch && t.to_branch_name && (
-                        <div className="text-xs text-gray-400">{t.to_branch_name}</div>
+                        <div className="text-xs text-gray-400"><EntityLink type="branch" id={t.to_branch} label={t.to_branch_name} /></div>
                       )}
                     </td>
                     <td className="px-4 py-3 text-right font-medium">
@@ -188,7 +189,7 @@ const StockTransferListPage: React.FC = () => {
                     <td className="px-4 py-3 text-right text-gray-600">
                       {formatCurrency(t.estimated_cost)}
                     </td>
-                    <td className="px-4 py-3 text-gray-700">{t.requested_by_name}</td>
+                    <td className="px-4 py-3 text-gray-700"><EntityLink type="user" id={t.requested_by} label={t.requested_by_name} /></td>
                     <td className="px-4 py-3 text-gray-500">{formatDate(t.created_at)}</td>
                     <td className="px-4 py-3">
                       <span

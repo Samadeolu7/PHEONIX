@@ -9,6 +9,7 @@ import {
   TrendingDown,
   Package,
 } from 'lucide-react';
+import { EntityLink } from '../../components/entities';
 import { useStockMovements } from '../../hooks/useInventory';
 import type { MovementType } from '../../services/inventoryService';
 
@@ -206,7 +207,7 @@ export default function StockMovementsPage() {
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div>
                         <div className="text-sm font-medium text-gray-900">
-                          {movement.item_name}
+                          {<EntityLink type="inventoryItem" id={movement.item} label={movement.item_name} />}
                         </div>
                         <div className="text-sm text-gray-500">Item ID: {movement.item}</div>
                       </div>

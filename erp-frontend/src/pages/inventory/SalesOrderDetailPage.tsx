@@ -17,6 +17,7 @@ import {
   RefreshCw,
   AlertTriangle,
 } from 'lucide-react';
+import { EntityLink } from '../../components/entities';
 import { inventoryService, SalesOrderStatus } from '../../services/inventoryService';
 import { useAuth } from '../../contexts/AuthContext';
 import toast from 'react-hot-toast';
@@ -172,7 +173,7 @@ const SalesOrderDetailPage: React.FC = () => {
               <ShoppingCart size={24} className="text-blue-600" />
               <div>
                 <h1 className="text-2xl font-bold text-gray-900">{orderNumber}</h1>
-                <p className="text-sm text-gray-500">{order.client_name || 'No client'}</p>
+                <p className="text-sm text-gray-500">{order.client_name ? <EntityLink type="client" id={order.client} label={order.client_name} /> : 'No client'}</p>
               </div>
               <span
                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium ${sc.cls}`}
@@ -311,7 +312,7 @@ const SalesOrderDetailPage: React.FC = () => {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
               <div>
                 <span className="text-gray-500">Approved By:</span>
-                <span className="ml-2 font-medium text-gray-900">{order.approved_by_name}</span>
+                <span className="ml-2 font-medium text-gray-900"><EntityLink type="user" id={order.approved_by} label={order.approved_by_name} /></span>
               </div>
               <div>
                 <span className="text-gray-500">Approved At:</span>
@@ -356,7 +357,7 @@ const SalesOrderDetailPage: React.FC = () => {
                 {order.items.map((item, idx) => (
                   <tr key={item.id} className="hover:bg-gray-50">
                     <td className="px-4 py-2.5 text-gray-500">{idx + 1}</td>
-                    <td className="px-4 py-2.5 font-medium text-gray-900">{item.item_name}</td>
+                    <td className="px-4 py-2.5 font-medium text-gray-900"><EntityLink type="inventoryItem" id={item.item} label={item.item_name} /></td>
                     <td className="px-4 py-2.5 font-mono text-xs text-gray-500">
                       {item.item_sku || item.sku || '—'}
                     </td>

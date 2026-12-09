@@ -12,6 +12,7 @@ import {
   AlertTriangle,
   Calendar,
 } from 'lucide-react';
+import { EntityLink } from '../../components/entities';
 import { inventoryService } from '../../services/inventoryService';
 
 const STATUS_BADGES: Record<string, { label: string; cls: string }> = {
@@ -159,9 +160,9 @@ const RedemptionListPage: React.FC = () => {
                         {r.redemption_number}
                       </td>
                       <td className="px-4 py-3 text-gray-600 font-mono text-xs">
-                        {r.allocation_number}
+                        {<EntityLink type="stockAllocation" id={r.allocation} label={r.allocation_number} />}
                       </td>
-                      <td className="px-4 py-3 text-gray-700">{r.client_name}</td>
+                      <td className="px-4 py-3 text-gray-700"><EntityLink type="client" id={r.client} label={r.client_name} /></td>
                       <td className="px-4 py-3 text-gray-600 flex items-center gap-1">
                         <Calendar size={13} className="text-gray-400" />
                         {r.redemption_date

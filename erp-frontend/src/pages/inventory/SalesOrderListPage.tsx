@@ -13,6 +13,7 @@ import {
   ChevronRight,
   Calendar,
 } from 'lucide-react';
+import { EntityLink } from '../../components/entities';
 import { inventoryService, SalesOrderStatus } from '../../services/inventoryService';
 
 // ─── Status config ────────────────────────────────────────────────────────────
@@ -201,10 +202,10 @@ const SalesOrderListPage: React.FC = () => {
                   return (
                     <tr key={order.id} className="hover:bg-gray-50 transition-colors">
                       <td className="px-4 py-3 font-mono text-xs text-blue-600 font-medium">
-                        {order.so_number || order.order_number}
+                        {<EntityLink type="salesOrder" id={order.id} label={order.so_number || order.order_number} />}
                       </td>
                       <td className="px-4 py-3 text-gray-700 max-w-[160px] truncate">
-                        {order.client_name}
+                        {<EntityLink type="client" id={order.client} label={order.client_name} />}
                       </td>
                       <td className="px-4 py-3 text-gray-700 whitespace-nowrap">
                         <span className="flex items-center gap-1">

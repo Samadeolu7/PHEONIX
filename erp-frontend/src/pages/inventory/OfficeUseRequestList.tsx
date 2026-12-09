@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Plus, FileText, Clock, CheckCircle, XCircle, Search, Eye } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { EntityLink } from '../../components/entities';
 import { useOfficeUseRequests, useOfficeUseRequestSummary } from '../../hooks/useLedger';
 import { OfficeUseRequestFilters, OfficeUseRequestStatus } from '../../types/ledger';
 
@@ -195,13 +196,13 @@ const OfficeUseRequestList: React.FC = () => {
                   onClick={() => navigate(`/inventory/office-use-requests/${req.id}`)}
                 >
                   <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-blue-600">
-                    {req.request_number}
+                    {<EntityLink type="officeUseRequest" id={req.id} label={req.request_number} />}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                     {formatDate(req.request_date)}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                    {req.requested_by_name}
+                    {<EntityLink type="user" id={req.requested_by} label={req.requested_by_name} />}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                     {req.department || '—'}

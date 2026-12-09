@@ -14,6 +14,7 @@ import {
   Search,
   Filter,
 } from 'lucide-react';
+import { EntityLink } from '../../components/entities';
 import { usePhysicalCounts } from '../../hooks/usePhysicalCount';
 import type { PhysicalCountFilters, PhysicalCountStatus } from '../../types/physicalCount';
 import { formatCurrency, formatDate } from '../../utils/formatters';
@@ -277,7 +278,7 @@ const PhysicalCountList: React.FC = () => {
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="flex items-center gap-2">
                         <FileText className="w-4 h-4 text-gray-400" />
-                        <span className="font-medium text-gray-900">{count.count_number}</span>
+                        <span className="font-medium text-gray-900"><EntityLink type="physicalCount" id={count.id} label={count.count_number} /></span>
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
@@ -303,7 +304,7 @@ const PhysicalCountList: React.FC = () => {
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="flex items-center gap-2 text-gray-600">
                         <User className="w-4 h-4" />
-                        {count.counted_by_name || 'N/A'}
+                        {count.counted_by_name ? <EntityLink type="user" id={count.counted_by} label={count.counted_by_name} /> : 'N/A'}
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-gray-900">

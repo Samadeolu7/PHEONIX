@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Plus, FileText, Clock, CheckCircle, XCircle, Search, Filter, Eye } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { EntityLink } from '../../components/entities';
 import { useToast } from '../../hooks/useToast';
 import { useMaterialRequests, useMaterialRequestSummary } from '../../hooks/useLedger';
 import { MaterialRequestFilters, MaterialRequestStatus } from '../../types/ledger';
@@ -233,13 +234,13 @@ const MaterialRequestList: React.FC = () => {
                   <tr key={request.id} className="hover:bg-gray-50">
                     <td className="px-6 py-4 whitespace-nowrap">
                       <span className="font-mono text-sm font-medium text-gray-900">
-                        MR-{request.id.toString().padStart(5, '0')}
+                        <EntityLink type="materialRequest" id={request.id} label={`MR-${request.id.toString().padStart(5, '0')}`} />
                       </span>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div>
                         <div className="text-sm font-medium text-gray-900">
-                          {request.client_name}
+                          {<EntityLink type="client" id={request.client} label={request.client_name} />}
                         </div>
                         {request.recipient_name && (
                           <div className="text-sm text-gray-500">{request.recipient_name}</div>

@@ -11,6 +11,7 @@ import {
   ChevronRight,
   AlertTriangle,
 } from 'lucide-react';
+import { EntityLink } from '../../components/entities';
 import { inventoryService } from '../../services/inventoryService';
 
 const STATUS_BADGES: Record<string, { label: string; cls: string }> = {
@@ -170,9 +171,9 @@ const AllocationListPage: React.FC = () => {
                   return (
                     <tr key={a.id} className="hover:bg-gray-50">
                       <td className="px-4 py-3 font-mono text-xs text-blue-600 font-medium">
-                        {a.allocation_number}
+                        {<EntityLink type="stockAllocation" id={a.id} label={a.allocation_number} />}
                       </td>
-                      <td className="px-4 py-3 text-gray-700">{a.client_name}</td>
+                      <td className="px-4 py-3 text-gray-700"><EntityLink type="client" id={a.client} label={a.client_name} /></td>
                       <td className="px-4 py-3 text-gray-600 capitalize">
                         {a.allocation_type?.replace('_', ' ')}
                       </td>

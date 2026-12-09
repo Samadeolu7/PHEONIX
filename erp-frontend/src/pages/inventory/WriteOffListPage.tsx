@@ -14,6 +14,7 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react';
+import { EntityLink } from '../../components/entities';
 import { inventoryService, WriteOffRequest, WriteOffStatus } from '../../services/inventoryService';
 
 // ─── Status config ────────────────────────────────────────────────────────────
@@ -215,7 +216,7 @@ const WriteOffListPage: React.FC = () => {
                           {r.request_number}
                         </td>
                         <td className="px-4 py-3">
-                          <div className="font-medium text-gray-900">{r.item_name}</div>
+                          <div className="font-medium text-gray-900"><EntityLink type="inventoryItem" id={r.item} label={r.item_name} /></div>
                           <div className="text-xs text-gray-400">{r.item_sku}</div>
                         </td>
                         <td className="px-4 py-3 text-gray-600">{r.location_name}</td>
@@ -236,7 +237,7 @@ const WriteOffListPage: React.FC = () => {
                             {sc.label}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-gray-600">{r.requested_by_name}</td>
+                        <td className="px-4 py-3 text-gray-600"><EntityLink type="user" id={r.requested_by} label={r.requested_by_name} /></td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-1 justify-end">
                             {r.status === 'pending' && (
