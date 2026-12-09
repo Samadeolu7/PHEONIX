@@ -17,3 +17,25 @@ export const isPhone = () => window.matchMedia?.('(max-width: 768px)').matches |
 
 export const storedPrompt = () =>
   (window as unknown as { __installPrompt?: BeforeInstallPromptEvent }).__installPrompt || null;
+
+const ua = () => navigator.userAgent;
+const touch = () =>
+  (navigator.maxTouchPoints || 0) > 0 && !!window.matchMedia?.('(pointer: coarse)').matches;
+const uaDataPlatform = () =>
+  (navigator as unknown as { userAgentData?: { platform?: string } }).userAgentData?.platform || '';
+
+/**
+ * An Android phone/tablet using "Desktop site": the browser then claims to be
+ * a Linux computer, so spot it by the touch screen.
+ */
+export const isAndroidDesktopMode = () =>
+  !/android/i.test(ua()) &&
+  (uaDataPlatform() === 'Android' || (/linux|x11/i.test(ua()) && touch()));
+
+export const isAndroid = () => /android/i.test(ua()) || isAndroidDesktopMode();
+
+/** iPhone/iPad asking for the desktop site reports a Mac; isIos() covers it. */
+export const isIosDesktopMode = () => isIos() && !/iphone|ipad|ipod/i.test(ua());
+
+/** A phone or tablet (not a computer, however narrow its window), desktop mode included. */
+export const isMobileDevice = () => isIos() || isAndroid() || /mobile|tablet/i.test(ua());
