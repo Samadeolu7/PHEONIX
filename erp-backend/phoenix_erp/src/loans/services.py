@@ -1033,3 +1033,82 @@ def get_fee_preview(loan_product, loan_amount: Decimal) -> list[dict]:
         }
         for fee in loan_product.fee_lines.filter(is_active=True).order_by('order', 'name')
     ]
+
+
+# Journal series fees for a loan are posted under (apply_loan_fees,
+# collect_product_charges, _post_fee_from_savings).
+LOAN_FEE_SERIES = ('LFREG', 'LFAPR', 'LFDIS', 'LFEE', FEE_RECOVERY_SERIES)
+
+
+def _loan_fee_journals(loan_account: LoanAccount) -> list:
+    """Every standing (not reversed) journal that charged a fee for this loan."""
+    from django.db.models import Q
+    from transactions.models import Transaction as JournalEntry
+
+    app_journal_ids = (
+        LoanFeeApplication._base_manager
+        .filter(loan_account=loan_account, journal_entry__isnull=False)
+        .values_list('journal_entry_id', flat=True)
+    )
+    return list(
+        JournalEntry._base_manager.filter(
+            Q(pk__in=list(app_journal_ids))
+            | Q(workflow_reference=_product_charges_reference(loan_account))
+            | Q(series__code__in=LOAN_FEE_SERIES,
+                description__contains=f"for loan {loan_account.loan_number} ("),
+            is_reversed=False, is_reversal=False, is_deleted=False,
+            interbranch_parent__isnull=True,
+        ).distinct().order_by('date', 'created_at')
+    )
+
+
+def refund_loan_fees(loan_account: LoanAccount, user=None, reason: str = '') -> dict:
+    """
+    Give back the fees taken for a loan that will never be disbursed
+    (rejected or cancelled before payout).
+
+    Fees taken from the client's savings are reversed (Transaction.reverse()),
+    which puts the money straight back into that savings account; client
+    statements hide reversed entries, so the client sees no charge at all.
+    Fees paid in cash at a till are NOT reversed here: the cash has to be
+    handed back by a cashier in the client's branch (cash custody rule), so
+    they are returned in ``cash_fees`` for staff to refund at the till.
+
+    Returns {'refunded': [(description, amount)], 'refunded_total': Decimal,
+             'cash_fees': [(description, amount)]}.
+    """
+    from savings.models import SavingsAccount
+    from transactions.models import TransactionEntry as JournalEntryLine
+
+    refunded, cash_fees = [], []
+    total = Decimal('0.00')
+    for journal in _loan_fee_journals(loan_account):
+        debit_accounts = list(
+            journal.entries.filter(side=JournalEntryLine.DEBIT).values_list('account_id', flat=True)
+        )
+        # An inter-branch fee posts the savings side as a linked leg in the
+        # client's branch; look there too.
+        for leg in journal.interbranch_legs.all():
+            debit_accounts += list(
+                leg.entries.filter(side=JournalEntryLine.DEBIT).values_list('account_id', flat=True)
+            )
+        amount = journal.get_total_amount()
+        if SavingsAccount._base_manager.filter(account_id__in=debit_accounts).exists():
+            journal.reverse(
+                user,
+                reason=(reason or f"Loan {loan_account.loan_number} was not disbursed — fee refunded")[:255],
+            )
+            refunded.append((journal.description, amount))
+            total += amount
+        else:
+            cash_fees.append((journal.description, amount))
+
+    if refunded:
+        # The fees are no longer charged for this loan.
+        LoanFeeApplication._base_manager.filter(
+            loan_account=loan_account, debit_destination_used='savings',
+        ).update(posted=False, amount_collected=Decimal('0.00'), is_deleted=True)
+        LoanAccount.objects.filter(pk=loan_account.pk).update(outstanding_fees=Decimal('0.00'))
+        loan_account.outstanding_fees = Decimal('0.00')
+
+    return {'refunded': refunded, 'refunded_total': total, 'cash_fees': cash_fees}
