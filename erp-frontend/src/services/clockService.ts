@@ -53,6 +53,16 @@ export const clockService = {
     return api.post('/hr/attendance/location-ping/', data);
   },
 
+  /** Directors / admins: let one person off the location and install screens, or end it. */
+  async setLocationExemption(data: {
+    staff_id: number;
+    exempt: boolean;
+    until?: string | null;
+    reason?: string;
+  }): Promise<{ staff_id: number; location_exempt: StaffLocationExemption | null }> {
+    return api.post('/hr/attendance/location-exemption/', data);
+  },
+
   /** HR / directors: the day's office-hours location log. */
   async getLocationLog(params: { date?: string; branch?: number } = {}): Promise<StaffLocationLog> {
     const q = new URLSearchParams();
@@ -158,6 +168,8 @@ export interface StaffLocationRow {
   readings: StaffLocationReading[];
   events?: StaffTrackingEventRow[];
   gaps?: StaffLocationGap[];
+  /** A director let them off the location / install screens (still active). */
+  location_exempt?: StaffLocationExemption | null;
   /** Only on days older than the retention period, when the detail is gone. */
   summary?: StaffLocationDaySummary | null;
 }
@@ -207,4 +219,11 @@ export interface PublicHoliday {
   id: number;
   date: string;
   name: string;
+}
+
+export interface StaffLocationExemption {
+  /** Last day (YYYY-MM-DD); null = until removed. */
+  until: string | null;
+  reason: string;
+  by: string | null;
 }

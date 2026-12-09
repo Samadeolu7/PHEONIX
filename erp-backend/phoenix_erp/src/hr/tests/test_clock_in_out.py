@@ -646,6 +646,40 @@ class OfficeHoursLocationLogTests(TestCase):
         self.assertEqual(row['branch_name'], 'Ikeja')
         self.assertEqual([e['event'] for e in row['events']], ['location_blocked'])
 
+    def test_director_can_exempt_one_person_from_the_location_screens(self):
+        def status_at(day_hh):
+            with patch('hr.services.attendance_clock.timezone.now', return_value=day_hh):
+                return self.client.get(reverse('hr:attendance-my-status')).data
+
+        def exempt(user, **data):
+            c = APIClient()
+            c.force_authenticate(user)
+            with patch('hr.services.attendance_clock.timezone.now', return_value=at(2026, 12, 7, 10, 0)):
+                return c.post('/api/hr/attendance/location-exemption/', {'staff_id': self.staff.pk, **data},
+                              format='json')
+
+        monday = at(2026, 12, 7, 10, 0)
+        self.assertTrue(status_at(monday)['location_required'])
+        # Staff can't exempt themselves.
+        self.assertEqual(exempt(self.user, exempt=True).status_code, 403)
+        r = exempt(self.director, exempt=True, until='2026-12-08', reason='Phone can\'t share location')
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(r.data['location_exempt']['until'], '2026-12-08')
+        st = status_at(monday)
+        self.assertFalse(st['location_required'])
+        self.assertTrue(st['tracking_exempt'])
+        # Shown on the director's log.
+        row = next(x for x in self._log(self.director, monday, date='2026-12-07').data['staff']
+                   if x['staff_id'] == self.staff.pk)
+        self.assertEqual(row['location_exempt']['reason'], "Phone can't share location")
+        # Ends after its last day.
+        self.assertTrue(status_at(at(2026, 12, 9, 10, 0))['location_required'])
+        # Removed early.
+        exempt(self.director, exempt=True)
+        self.assertFalse(status_at(at(2026, 12, 9, 10, 0))['location_required'])
+        exempt(self.director, exempt=False)
+        self.assertTrue(status_at(monday)['location_required'])
+
     def test_location_events_carry_what_the_phone_reported(self):
         when = at(2026, 12, 7, 10, 0)
         with patch('hr.services.attendance_clock.timezone.now', return_value=when):

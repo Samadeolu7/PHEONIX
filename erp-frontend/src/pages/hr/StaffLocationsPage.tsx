@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '../../contexts/AuthContext';
+import { useToast } from '../../contexts/ToastContext';
 import { ArrowLeft, ChevronDown, ChevronRight, ExternalLink, Loader2, MapPin } from 'lucide-react';
 import {
   clockService,
   StaffLocationGap,
   StaffLocationRow,
   StaffTrackingEventRow,
+  StaffLocationExemption,
 } from '../../services/clockService';
 import { localDateString } from '../../utils/geolocation';
 
@@ -83,6 +86,121 @@ function condenseActivity(events: StaffTrackingEventRow[]): ActivityItem[] {
   return out;
 }
 
+/**
+ * Director / admin: let one person off the location and install screens
+ * (e.g. a phone that genuinely can't share location), until a date or until
+ * removed. Their readings are still logged if their phone sends any.
+ */
+const ExemptionDialog: React.FC<{
+  row: StaffLocationRow;
+  onClose: () => void;
+  onSaved: () => void;
+}> = ({ row, onClose, onSaved }) => {
+  const { success, error: showError } = useToast();
+  const current: StaffLocationExemption | null | undefined = row.location_exempt;
+  const [until, setUntil] = useState(current?.until || '');
+  const [reason, setReason] = useState(current?.reason || '');
+  const [busy, setBusy] = useState(false);
+
+  const save = async (exempt: boolean) => {
+    setBusy(true);
+    try {
+      await clockService.setLocationExemption({
+        staff_id: row.staff_id,
+        exempt,
+        until: until || null,
+        reason,
+      });
+      success(exempt ? `${row.name} is exempt.` : `${row.name}'s exemption has ended.`);
+      onSaved();
+    } catch (e) {
+      showError((e as { message?: string })?.message || 'Could not save.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="exempt-title"
+      className="fixed inset-0 z-[9500] flex items-center justify-center bg-gray-900/60 p-4"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-md rounded-xl bg-white p-5 shadow-2xl"
+        onClick={e => e.stopPropagation()}
+      >
+        <h2 id="exempt-title" className="text-lg font-semibold text-gray-900">
+          Exempt {row.name}
+        </h2>
+        <p className="mt-1 text-sm text-gray-600">
+          They won&apos;t be stopped by the &quot;Turn on location&quot; or &quot;Install
+          Phoenix&quot; screens. Their location is still logged if their phone shares it, and
+          clocking in still needs them to be at the office (or HR can clock them in).
+        </p>
+        <label className="mt-4 block text-sm font-medium text-gray-700">
+          Until (last day)
+          <input
+            type="date"
+            value={until}
+            min={localDateString()}
+            onChange={e => setUntil(e.target.value)}
+            className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+          />
+          <span className="text-xs font-normal text-gray-500">
+            Leave empty to keep it until you remove it.
+          </span>
+        </label>
+        <label className="mt-3 block text-sm font-medium text-gray-700">
+          Reason
+          <input
+            type="text"
+            value={reason}
+            maxLength={255}
+            placeholder="e.g. phone can't share location; replacing it"
+            onChange={e => setReason(e.target.value)}
+            className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+          />
+        </label>
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
+          {current ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => save(false)}
+              className="text-sm font-medium text-red-700 hover:underline disabled:opacity-60"
+            >
+              End exemption
+            </button>
+          ) : (
+            <span />
+          )}
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg px-3 py-2 text-sm font-medium text-gray-600 hover:text-gray-900"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => save(true)}
+              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+            >
+              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+              {current ? 'Save' : 'Exempt'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const SHOW_FIRST = 12;
 
 const AppActivity: React.FC<{ events: StaffTrackingEventRow[] }> = ({ events }) => {
@@ -144,6 +262,10 @@ const StaffLocationsPage: React.FC = () => {
     return raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : localDateString();
   });
   const [open, setOpen] = useState<number | null>(null);
+  const queryClient = useQueryClient();
+  const { user, isDirectorPlus } = useAuth();
+  const canExempt = Boolean(isDirectorPlus || user?.is_system_admin || user?.is_owner);
+  const [exempting, setExempting] = useState<StaffLocationRow | null>(null);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['staff-location-log', date],
@@ -251,6 +373,32 @@ const StaffLocationsPage: React.FC = () => {
                               <span className="w-4" />
                             )}
                             <span className="font-medium text-gray-900">{r.name}</span>
+                            {r.location_exempt && (
+                              <span
+                                className="ml-1 rounded bg-purple-100 px-1.5 py-0.5 text-xs font-medium text-purple-800"
+                                title={[
+                                  r.location_exempt.reason,
+                                  r.location_exempt.by && `by ${r.location_exempt.by}`,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              >
+                                Exempt
+                                {r.location_exempt.until ? ` to ${r.location_exempt.until}` : ''}
+                              </span>
+                            )}
+                            {canExempt && (
+                              <button
+                                type="button"
+                                onClick={ev => {
+                                  ev.stopPropagation();
+                                  setExempting(r);
+                                }}
+                                className="ml-1 text-xs font-medium text-blue-600 hover:underline"
+                              >
+                                {r.location_exempt ? 'Change' : 'Exempt'}
+                              </button>
+                            )}
                           </div>
                           <div className="pl-5 text-xs text-gray-500">{r.branch_name}</div>
                         </td>
@@ -392,6 +540,16 @@ const StaffLocationsPage: React.FC = () => {
           </div>
         )}
       </div>
+      {exempting && (
+        <ExemptionDialog
+          row={exempting}
+          onClose={() => setExempting(null)}
+          onSaved={() => {
+            setExempting(null);
+            queryClient.invalidateQueries({ queryKey: ['staff-location-log'] });
+          }}
+        />
+      )}
     </div>
   );
 };
