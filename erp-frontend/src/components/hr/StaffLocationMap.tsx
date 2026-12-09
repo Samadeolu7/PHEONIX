@@ -8,22 +8,25 @@
  * Each person's day is drawn from their timeline (utils/timeline.ts), like a
  * phone's location history:
  *   - places they stayed: a shaded circle with a numbered pin;
- *   - the ordered reading-to-reading route, following streets when routing
- *     is available, else a fitted curve between journey readings;
- *   - silences: represented by the routed path between the readings either side.
+ *   - with street routing: reading to reading in time order, each reading
+ *     snapped to its nearest street and joined to the next by the shortest
+ *     road route (pairs inside one place are left out: that is desk drift);
+ *   - without it: journeys between places as fitted curves;
+ *   - silences: dashed grey, because nobody recorded the way they went.
  * The raw readings can be shown as small dots underneath (ignored readings
  * hollow), and a playhead marker shows where everyone was at a chosen time.
  */
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { smoothPoints, type RoadRun } from '../../utils/trail';
+import { smoothPoints } from '../../utils/trail';
 import {
   formatClock,
   formatDistance,
   formatDuration,
   positionAt,
   type DayTimeline,
+  type DrawnLeg,
   type LatLng,
 } from '../../utils/timeline';
 
@@ -63,10 +66,12 @@ interface StaffLocationMapProps {
   visibleStaff: Set<number>;
   /** Fit a curve through a journey's readings when no street path exists. */
   smooth: boolean;
-  /** Street runs per staff id, from the routing service (best effort). */
-  roads?: Map<number, RoadRun[]>;
-  /** Prefer a street path for any journey the service could route. */
-  followStreets: boolean;
+  /**
+   * Reading-to-reading legs per staff id, along the streets where they could
+   * be routed. When given for a person, these replace the timeline's
+   * journeys and silences on the map.
+   */
+  legs?: Map<number, DrawnLeg[]>;
   /** Draw every raw reading as a small dot. */
   showReadings: boolean;
   /** Minutes since midnight to show everyone's position at, or null. */
@@ -155,8 +160,7 @@ const StaffLocationMap = ({
   branches,
   visibleStaff,
   smooth,
-  roads,
-  followStreets,
+  legs,
   showReadings,
   playhead,
   focus,
@@ -256,37 +260,8 @@ const StaffLocationMap = ({
     for (const person of people) {
       if (!visibleStaff.has(person.staffId)) continue;
       const { timeline, color } = person;
-      const roadRuns = followStreets && roads ? roads.get(person.staffId) : undefined;
+      const personLegs = legs?.get(person.staffId);
       const name = escapeHtml(person.name);
-
-      // OSRM returns one ordered route through every reading. Its route
-      // waypoints are snapped to streets, so it includes short hops and stays.
-      if (roadRuns?.length) {
-        for (const run of roadRuns) {
-          if (run.points.length < 2) continue;
-          for (const point of run.points) {
-            hasAnyPoint = true;
-            bounds.extend(point);
-          }
-          const label = `${name}: street route ${run.start}–${run.end}`;
-          L.polyline(run.points, {
-            color: '#ffffff',
-            weight: 7,
-            opacity: 0.85,
-            lineJoin: 'round',
-            lineCap: 'round',
-          }).addTo(layers);
-          L.polyline(run.points, {
-            color,
-            weight: 4,
-            opacity: 0.95,
-            lineJoin: 'round',
-            lineCap: 'round',
-          })
-            .bindTooltip(label, { sticky: true })
-            .addTo(layers);
-        }
-      }
 
       // Raw readings underneath everything else.
       if (showReadings) {
@@ -301,7 +276,7 @@ const StaffLocationMap = ({
                 ? ' · <span style="color:#15803d">within office radius</span>'
                 : ' · <span style="color:#b45309">outside office radius</span>';
           const note = reading.ignored
-            ? `<br/><em>Not used for place summaries: ${
+            ? `<br/><em>Not used for places or the street line: ${
                 reading.ignored === 'inaccurate'
                   ? 'poor GPS accuracy'
                   : 'a one-off jump (GPS spike)'
@@ -312,7 +287,8 @@ const StaffLocationMap = ({
             color: reading.ignored ? '#9ca3af' : color,
             weight: 1,
             opacity: reading.ignored ? 0.8 : 0.6,
-            fillColor: reading.inOffice === false ? '#f59e0b' : reading.inOffice == null ? '#9ca3af' : color,
+            fillColor:
+              reading.inOffice === false ? '#f59e0b' : reading.inOffice == null ? '#9ca3af' : color,
             fillOpacity: reading.ignored ? 0 : 0.5,
             dashArray: reading.ignored ? '2 2' : undefined,
           })
@@ -323,11 +299,62 @@ const StaffLocationMap = ({
         }
       }
 
+      // Street mode: reading to reading in time order.
+      for (const leg of personLegs ?? []) {
+        if (leg.path.length < 2) continue;
+        const when = `${formatClock(leg.startMinutes)}–${formatClock(leg.endMinutes)}`;
+        if (leg.silence) {
+          if (leg.distanceMeters < 50) continue;
+          L.polyline(leg.path, { color: '#6b7280', weight: 2, opacity: 0.8, dashArray: '4 7' })
+            .bindTooltip(
+              `${name}: no readings ${when} (${formatDuration(
+                leg.endMinutes - leg.startMinutes
+              )}). ${
+                leg.routed ? 'Shortest street route shown; the way they went was not recorded.' : ''
+              }`,
+              { sticky: true }
+            )
+            .addTo(layers);
+          continue;
+        }
+        for (const point of leg.path) {
+          hasAnyPoint = true;
+          bounds.extend(point);
+        }
+        L.polyline(leg.path, {
+          color: '#ffffff',
+          weight: 7,
+          opacity: 0.8,
+          lineJoin: 'round',
+          lineCap: 'round',
+        }).addTo(layers);
+        L.polyline(leg.path, {
+          color,
+          weight: 4,
+          opacity: 0.95,
+          lineJoin: 'round',
+          lineCap: 'round',
+        })
+          .bindTooltip(
+            `${name}: ${when} · ${formatDistance(leg.distanceMeters)}${
+              leg.routed ? ' along streets' : ' (straight line: street route unavailable)'
+            }`,
+            { sticky: true }
+          )
+          .addTo(layers);
+        if (leg.distanceMeters > 120) {
+          for (const arrow of pointsAlong(leg.path, [0.5])) {
+            L.marker(arrow.at, { icon: arrowIcon(color, arrow.angle), interactive: false }).addTo(
+              layers
+            );
+          }
+        }
+      }
+
       for (const item of timeline.items) {
         if (item.kind === 'gap') {
-          // A full-day street route already connects the readings on either
-          // side of this silence in timestamp order.
-          if (roadRuns?.length) continue;
+          // Street mode draws silences as dashed legs above.
+          if (personLegs) continue;
           if (item.distanceMeters < 50) continue;
           L.polyline([item.from, item.to], {
             color: '#6b7280',
@@ -346,9 +373,8 @@ const StaffLocationMap = ({
         }
 
         if (item.kind === 'move') {
-          // The ordered OSRM path above includes every reading, including
-          // movements that the stay detector would otherwise collapse.
-          if (roadRuns?.length) continue;
+          // Street mode draws journeys reading to reading above.
+          if (personLegs) continue;
           const line: LatLng[] =
             smooth && item.path.length >= 3
               ? smoothPoints(item.path.map(([lat, lng]) => ({ lat, lng })))
@@ -436,7 +462,7 @@ const StaffLocationMap = ({
       map.fitBounds(bounds, { padding: [32, 32], maxZoom: 17 });
       lastFitRef.current = signature;
     }
-  }, [people, branches, visibleStaff, smooth, roads, followStreets, showReadings]);
+  }, [people, branches, visibleStaff, smooth, legs, showReadings]);
 
   // Where everyone was at the playhead time. Kept on its own layer so
   // scrubbing the time slider doesn't rebuild the whole map.
@@ -447,11 +473,7 @@ const StaffLocationMap = ({
     if (playhead == null) return;
     for (const person of people) {
       if (!visibleStaff.has(person.staffId)) continue;
-      const at = positionAt(
-        person.timeline,
-        playhead,
-        followStreets ? roads?.get(person.staffId) : undefined
-      );
+      const at = positionAt(person.timeline, playhead, legs?.get(person.staffId));
       if (!at) continue;
       L.circleMarker(at.position, {
         radius: 9,
@@ -466,7 +488,7 @@ const StaffLocationMap = ({
         )
         .addTo(layer);
     }
-  }, [playhead, people, visibleStaff, roads, followStreets]);
+  }, [playhead, people, visibleStaff, legs]);
 
   // Zoom to whatever the page asked for (a person, a branch, an area or
   // everything). Kept separate from the layer rebuild so clicking around

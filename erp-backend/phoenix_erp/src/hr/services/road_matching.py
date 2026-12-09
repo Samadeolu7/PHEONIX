@@ -1,8 +1,20 @@
-"""Route each timed location reading to the next along the street network.
+"""Street routing for the Staff Location Map.
 
-OSRM's Route service snaps each supplied waypoint to a routable street and
-finds the shortest route through the waypoints in their supplied order.
-Routing is opt-in, cached per chunk, and best-effort when the server is down.
+For every pair of consecutive readings the map wants joined, each reading is
+snapped to its nearest street and the shortest road route between the two
+snapped points is returned (OSRM Route service). Reading 1 -> 2, then
+2 -> 3, and so on, so the legs join up into one line in time order.
+
+The map, not this module, decides which pairs to join: it leaves out pairs
+inside one place (desk drift), readings with poor GPS accuracy and one-off
+GPS spikes, and marks pairs across a long silence so they are drawn dashed.
+It sends those as chains of points; consecutive points in a chain are one
+leg each.
+
+Routing is off unless an administrator enables it and configures a server.
+Results are cached per chunk. Every failure is soft and per chunk: the legs
+of a chunk that could not be routed come back as None, and the map draws
+them as straight lines while every other leg keeps its street route.
 """
 from __future__ import annotations
 
@@ -18,10 +30,20 @@ from django.core.cache import cache
 logger = logging.getLogger(__name__)
 
 DEFAULT_BASE_URL = ''
+# Waypoints per OSRM request; chunks overlap by one point so no leg is lost.
 MAX_WAYPOINTS = 50
-MAX_ROUTE_ATTEMPTS = 12
+# OSRM requests one map request may make (cached chunks don't count).
+MAX_ROUTE_ATTEMPTS = 40
+# Limits on what the map may ask for in one request.
+MAX_CHAINS = 500
+MAX_POINTS_PER_CHAIN = 1000
+MAX_POINTS_TOTAL = 5000
 CACHE_SECONDS = 6 * 60 * 60
 FAILURE_CACHE_SECONDS = 5 * 60
+
+
+class InvalidChains(ValueError):
+    """The request's chains are malformed or too large."""
 
 
 def _setting(name, default):
@@ -39,45 +61,42 @@ def provider_name() -> str:
     return _setting('LOCATION_ROUTING_LABEL', 'OpenStreetMap routing')
 
 
-def _parse_minutes(label):
-    try:
-        hours, minutes = str(label or '').split(':')[:2]
-        hours, minutes = int(hours), int(minutes)
-    except (TypeError, ValueError):
-        return None
-    if not (0 <= hours <= 23 and 0 <= minutes <= 59):
-        return None
-    return hours * 60 + minutes
+def parse_chains(raw):
+    """Validate the map's chains: a list of {'id', 'points': [[lat, lng], ...]}.
 
-
-def _clean(readings):
-    """Keep all valid readings and order them by their original timestamp."""
-    points = []
-    for reading in readings or []:
-        try:
-            lat = float(reading.get('lat'))
-            lng = float(reading.get('lng'))
-        except (TypeError, ValueError):
-            continue
-        if not (math.isfinite(lat) and math.isfinite(lng)):
-            continue
-        if not (-90 <= lat <= 90 and -180 <= lng <= 180):
-            continue
-        minutes = _parse_minutes(reading.get('time'))
-        if minutes is None:
-            continue
-        try:
-            timestamp = int(reading.get('timestamp'))
-        except (TypeError, ValueError):
-            timestamp = minutes * 60
-        points.append({
-            'lat': lat,
-            'lng': lng,
-            'minutes': minutes,
-            'timestamp': timestamp,
-        })
-    points.sort(key=lambda point: point['timestamp'])
-    return points
+    Returns [(id, [(lat, lng), ...]), ...]; raises InvalidChains.
+    """
+    if not isinstance(raw, list):
+        raise InvalidChains('chains must be a list.')
+    if len(raw) > MAX_CHAINS:
+        raise InvalidChains(f'At most {MAX_CHAINS} chains per request.')
+    chains = []
+    total = 0
+    for item in raw:
+        if not isinstance(item, dict):
+            raise InvalidChains('Each chain must be an object.')
+        chain_id = str(item.get('id', ''))[:64]
+        points_raw = item.get('points')
+        if not isinstance(points_raw, list) or len(points_raw) < 2:
+            raise InvalidChains('Each chain needs at least two points.')
+        if len(points_raw) > MAX_POINTS_PER_CHAIN:
+            raise InvalidChains(f'At most {MAX_POINTS_PER_CHAIN} points per chain.')
+        points = []
+        for pair in points_raw:
+            try:
+                lat, lng = float(pair[0]), float(pair[1])
+            except (TypeError, ValueError, IndexError):
+                raise InvalidChains('Each point must be [latitude, longitude].')
+            if not (math.isfinite(lat) and math.isfinite(lng)):
+                raise InvalidChains('Coordinates must be finite numbers.')
+            if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+                raise InvalidChains('Coordinates are out of range.')
+            points.append((lat, lng))
+        total += len(points)
+        if total > MAX_POINTS_TOTAL:
+            raise InvalidChains(f'At most {MAX_POINTS_TOTAL} points per request.')
+        chains.append((chain_id, points))
+    return chains
 
 
 def _cache_get(key):
@@ -95,33 +114,31 @@ def _cache_set(key, value, seconds):
 
 
 def _route_chunk(points, budget, deadline=None):
-    """Ask OSRM for the shortest ordered route through the supplied readings.
+    """Snap each point to a street and route each consecutive pair.
 
-    The Route service returns a snapped waypoint for every input coordinate
-    and one geometry traversing each consecutive pair in order.
+    Returns one [[lat, lng], ...] path per leg (len(points) - 1 of them),
+    or None if the chunk could not be routed.
     """
-    if budget[0] <= 0 or (deadline is not None and time.monotonic() >= deadline):
-        return None
     base = str(_setting('LOCATION_ROUTING_BASE_URL', DEFAULT_BASE_URL)).strip().rstrip('/')
     if not base:
         return None
     profile = str(_setting('LOCATION_ROUTING_PROFILE', 'driving'))
     timeout = float(_setting('LOCATION_ROUTING_TIMEOUT', 6))
-    coordinates = ';'.join(f"{point['lng']:.6f},{point['lat']:.6f}" for point in points)
+    coordinates = ';'.join(f'{lng:.6f},{lat:.6f}' for lat, lng in points)
     url = f'{base}/route/v1/{profile}/{coordinates}'
     params = {
         'geometries': 'geojson',
-        'overview': 'full',
+        'overview': 'false',
         'steps': 'true',
         'continue_straight': 'false',
     }
-    key = 'loc-route-v2:' + hashlib.sha1(
-        f'{url}|{sorted(params.items())}'.encode()
-    ).hexdigest()
+    key = 'loc-route-v3:' + hashlib.sha1(f'{url}|{sorted(params.items())}'.encode()).hexdigest()
     cached = _cache_get(key)
     if cached is not None:
-        return cached or None
+        return cached or None  # [] remembers a recent failure
 
+    if budget[0] <= 0 or (deadline is not None and time.monotonic() >= deadline):
+        return None
     remaining = timeout
     if deadline is not None:
         remaining = min(remaining, deadline - time.monotonic())
@@ -130,56 +147,46 @@ def _route_chunk(points, budget, deadline=None):
     budget[0] -= 1
     try:
         response = requests.get(
-            url,
-            params=params,
-            timeout=remaining,
+            url, params=params, timeout=remaining,
             headers={'User-Agent': 'PhoenixERP-location-map'},
         )
-    except requests.RequestException as exc:
+        data = response.json() if response.status_code == 200 else None
+    except (requests.RequestException, ValueError) as exc:
         logger.debug('OSRM route request failed: %s', exc)
-        _cache_set(key, [], FAILURE_CACHE_SECONDS)
-        return None
+        data = None
 
-    if response.status_code != 200:
-        logger.debug('OSRM route returned HTTP %s', response.status_code)
+    legs = _legs_from_response(data, points)
+    if legs is None:
         _cache_set(key, [], FAILURE_CACHE_SECONDS)
         return None
-    try:
-        data = response.json()
-    except ValueError:
-        _cache_set(key, [], FAILURE_CACHE_SECONDS)
-        return None
+    _cache_set(key, legs, CACHE_SECONDS)
+    return legs
+
+
+def _legs_from_response(data, points):
     if not isinstance(data, dict) or data.get('code') != 'Ok':
-        _cache_set(key, [], FAILURE_CACHE_SECONDS)
         return None
-
     waypoints = data.get('waypoints') or []
     routes = data.get('routes') or []
     if len(waypoints) != len(points) or not routes or not isinstance(routes[0], dict):
-        _cache_set(key, [], FAILURE_CACHE_SECONDS)
         return None
-    if any(
-        not isinstance(item, dict)
-        or not isinstance(item.get('location'), list)
-        or len(item['location']) < 2
-        for item in waypoints
-    ):
-        _cache_set(key, [], FAILURE_CACHE_SECONDS)
-        return None
-
     legs = routes[0].get('legs') or []
     if len(legs) != len(points) - 1:
-        _cache_set(key, [], FAILURE_CACHE_SECONDS)
         return None
+    snapped = []
+    for item in waypoints:
+        location = item.get('location') if isinstance(item, dict) else None
+        try:
+            snapped.append([round(float(location[1]), 6), round(float(location[0]), 6)])
+        except (TypeError, ValueError, IndexError):
+            return None
 
-    routed_legs = []
+    out = []
     for index, leg in enumerate(legs):
-        start_lng, start_lat = waypoints[index]['location'][:2]
-        end_lng, end_lat = waypoints[index + 1]['location'][:2]
-        path = [[round(float(start_lat), 6), round(float(start_lng), 6)]]
-        for step in leg.get('steps') or []:
-            geometry = step.get('geometry') or {}
-            for pair in geometry.get('coordinates') or []:
+        path = [snapped[index]]
+        for step in (leg.get('steps') or []) if isinstance(leg, dict) else []:
+            geometry = step.get('geometry') if isinstance(step, dict) else None
+            for pair in (geometry or {}).get('coordinates') or []:
                 try:
                     lng, lat = float(pair[0]), float(pair[1])
                 except (TypeError, ValueError, IndexError):
@@ -188,58 +195,30 @@ def _route_chunk(points, budget, deadline=None):
                     point = [round(lat, 6), round(lng, 6)]
                     if point != path[-1]:
                         path.append(point)
-        end_point = [round(float(end_lat), 6), round(float(end_lng), 6)]
-        if end_point != path[-1]:
-            path.append(end_point)
-        elif len(path) == 1:
-            # Two readings can snap to the same road point; retain a valid
-            # zero-length leg instead of discarding every route for the day.
-            path.append(end_point)
-        if len(path) < 2:
-            _cache_set(key, [], FAILURE_CACHE_SECONDS)
-            return None
-        routed_legs.append(path)
-
-    _cache_set(key, routed_legs, CACHE_SECONDS)
-    return routed_legs
+        end = snapped[index + 1]
+        if end != path[-1] or len(path) == 1:
+            # Two readings can snap to the same street point: a zero-length
+            # leg is still a valid leg.
+            path.append(end)
+        out.append(path)
+    return out
 
 
-def _format_minutes(minutes: int) -> str:
-    return f'{minutes // 60:02d}:{minutes % 60:02d}'
+def route_chains(chains, *, deadline=None):
+    """Street paths for each chain's legs.
 
-
-def road_paths_for_staff(readings, *, deadline=None):
-    """Return shortest street routes between all consecutive timed readings."""
-    if not enabled():
-        return []
-    points = _clean(readings)
-    if len(points) < 2:
-        return []
-
+    `chains` is parse_chains() output. Returns [{'id', 'legs': [path|None]}]
+    with one entry per leg (len(points) - 1). A leg is None when its chunk
+    could not be routed (server down, no route, request budget spent).
+    """
     budget = [MAX_ROUTE_ATTEMPTS]
-    chunks = []
-    # Keep every reading, including short/stationary hops and long gaps.
-    # Overlap chunks by one waypoint to retain the route between chunk edges.
+    out = []
     step = MAX_WAYPOINTS - 1
-    for start in range(0, len(points) - 1, step):
-        chunk = points[start : start + MAX_WAYPOINTS]
-        if len(chunk) < 2:
-            continue
-        legs = _route_chunk(chunk, budget, deadline)
-        if not legs:
-            return []
-        chunks.extend(legs)
-        if budget[0] <= 0 or (deadline is not None and time.monotonic() >= deadline):
-            if start + step < len(points) - 1:
-                return []
-
-    if not chunks:
-        return []
-    return [
-        {
-            'start': _format_minutes(points[index]['minutes']),
-            'end': _format_minutes(points[index + 1]['minutes']),
-            'points': path,
-        }
-        for index, path in enumerate(chunks)
-    ]
+    for chain_id, points in chains:
+        legs = []
+        for start in range(0, len(points) - 1, step):
+            chunk = points[start : start + MAX_WAYPOINTS]
+            routed = _route_chunk(chunk, budget, deadline) if enabled() else None
+            legs.extend(routed if routed else [None] * (len(chunk) - 1))
+        out.append({'id': chain_id, 'legs': legs})
+    return out

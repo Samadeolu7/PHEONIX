@@ -1062,6 +1062,10 @@ class AttendanceViewSet(ScopedModelViewSet):
     # action-level permission is applied only when clocking someone else.
     SELF_SERVICE_ACTIONS = ('clock_in', 'clock_out', 'my_status', 'my_attendance', 'location_ping', 'tracking_event')
 
+    # location-roads is a POST only because its points don't fit in a query
+    # string; it changes nothing, so it needs view permission, not create.
+    action_permission_flags = {'location_roads': 'can_view'}
+
     def get_permissions(self):
         if getattr(self, 'action', None) in self.SELF_SERVICE_ACTIONS:
             from common.serializers import IsTenantUser
@@ -1489,81 +1493,103 @@ class AttendanceViewSet(ScopedModelViewSet):
             for b in qs.order_by('name')
         ]
 
-    @action(detail=False, methods=['get'], url_path='location-roads')
+    @action(detail=False, methods=['post'], url_path='location-roads')
     def location_roads(self, request):
         """
-        Ordered street routes for one day's location log.
+        Street routes between consecutive location readings, for the map.
 
-        OSRM snaps every reading to a routable street and returns the shortest
-        path between each consecutive pair in timestamp order. Failures are
-        soft and leave the map's local line as a fallback.
+        Body: {"chains": [{"id": "...", "points": [[lat, lng], ...]}, ...]}.
+        Each pair of consecutive points in a chain is one leg: both points
+        are snapped to their nearest street and the shortest road route
+        between them is returned. The map chooses the pairs (it leaves out
+        desk drift inside one place, inaccurate fixes and GPS spikes), so
+        only real movement is routed.
 
-        Same scope and permission as the location log: directors see every
-        branch (or the one picked), other staff only the branch they act in.
+        Returns {"enabled", "provider", "chains": [{"id", "legs": [path|null]}]}
+        with one entry per leg; a leg that could not be routed is null and
+        the map draws it straight. Read-only: checked against the HR
+        attendance page's view permission, like the location log, even
+        though it is a POST (the points don't fit in a query string).
         """
-        from datetime import date as date_cls
-
-        from branches.models import Branch
-        from hr.models import StaffLocationPing
         from hr.services import road_matching
-        from hr.services.attendance_clock import attendance_now, attendance_tz
 
         try:
-            day = date_cls.fromisoformat(request.query_params.get('date') or '')
-        except ValueError:
-            day = attendance_now().date()
+            chains = road_matching.parse_chains((request.data or {}).get('chains', []))
+        except road_matching.InvalidChains as exc:
+            return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
-        user = request.user
-        if self._is_elevated_user(user):
-            branch_param = request.query_params.get('branch')
-            if branch_param and str(branch_param).isdigit():
-                branch = Branch.objects.filter(
-                    pk=int(branch_param), tenant=user.tenant
-                ).first()
-            else:
-                branch = resolve_effective_branch(request)
-        else:
-            branch = resolve_effective_branch(request) or getattr(user, 'branch', None)
-            if branch is None:
-                return Response(
-                    {'error': 'No branch.'}, status=status.HTTP_400_BAD_REQUEST
-                )
-
-        pings = StaffLocationPing.objects.filter(date=day, staff__tenant=user.tenant)
-        if branch is not None:
-            pings = pings.filter(branch=branch)
-        pings = pings.order_by('staff_id', 'recorded_at')
-
-        tz = attendance_tz()
-        by_staff = {}
-        for ping in pings:
-            by_staff.setdefault(ping.staff_id, []).append({
-                'lat': float(ping.latitude),
-                'lng': float(ping.longitude),
-                'time': ping.recorded_at.astimezone(tz).strftime('%H:%M'),
-                'timestamp': int(ping.recorded_at.timestamp()),
-                'accuracy': ping.accuracy_meters,
-            })
-
-        staff = []
-        if road_matching.enabled():
-            # Keep the whole request bounded. Failed routes keep the map's
-            # local line, and successful chunks are cached for later visits.
+        routed = []
+        if road_matching.enabled() and chains:
+            # Keep the whole request bounded; cached chunks are free.
             budget = float(getattr(settings, 'LOCATION_ROUTING_REQUEST_BUDGET', 10))
-            deadline = time.monotonic() + budget
-            for staff_id, readings in by_staff.items():
-                if time.monotonic() >= deadline:
-                    break
-                runs = road_matching.road_paths_for_staff(readings, deadline=deadline)
-                if runs:
-                    staff.append({'staff_id': staff_id, 'runs': runs})
+            routed = road_matching.route_chains(chains, deadline=time.monotonic() + budget)
 
         return Response({
-            'date': day.isoformat(),
             'enabled': road_matching.enabled(),
             'provider': road_matching.provider_name(),
-            'staff': staff,
+            'chains': routed,
         })
+
+    @action(detail=False, methods=['get', 'post'], url_path='public-holidays')
+    def public_holidays(self, request):
+        """
+        Public holidays: days nobody is marked absent for not clocking in
+        (see hr.services.absence_marking). GET lists them (?year=YYYY,
+        default this year and later); POST {"date", "name"} adds one.
+        """
+        from datetime import date as date_cls
+        from django.db import IntegrityError
+        from hr.models import PublicHoliday
+        from hr.services.attendance_clock import attendance_now
+
+        tenant = getattr(request.user, 'tenant', None)
+        if tenant is None:
+            return Response({'error': 'No organisation.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if request.method == 'POST':
+            try:
+                day = date_cls.fromisoformat(str(request.data.get('date') or ''))
+            except ValueError:
+                return Response({'error': 'date must be YYYY-MM-DD.'}, status=status.HTTP_400_BAD_REQUEST)
+            name = str(request.data.get('name') or '').strip()[:120]
+            if not name:
+                return Response({'error': 'Give the holiday a name.'}, status=status.HTTP_400_BAD_REQUEST)
+            try:
+                holiday = PublicHoliday.objects.create(
+                    tenant=tenant, date=day, name=name,
+                    owner=request.user, created_by=request.user,
+                )
+            except IntegrityError:
+                return Response(
+                    {'error': f'{day.isoformat()} is already a public holiday.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            return Response(
+                {'id': holiday.pk, 'date': holiday.date.isoformat(), 'name': holiday.name},
+                status=status.HTTP_201_CREATED,
+            )
+
+        qs = PublicHoliday.objects.filter(tenant=tenant)
+        year = request.query_params.get('year')
+        if year and str(year).isdigit():
+            qs = qs.filter(date__year=int(year))
+        else:
+            qs = qs.filter(date__year__gte=attendance_now().year)
+        return Response([
+            {'id': h.pk, 'date': h.date.isoformat(), 'name': h.name} for h in qs.order_by('date')
+        ])
+
+    @action(detail=False, methods=['delete'], url_path=r'public-holidays/(?P<holiday_id>\d+)')
+    def delete_public_holiday(self, request, holiday_id=None):
+        """Remove a public holiday. Absences already marked are not changed."""
+        from hr.models import PublicHoliday
+
+        deleted, _ = PublicHoliday.objects.filter(
+            pk=holiday_id, tenant=getattr(request.user, 'tenant', None)
+        ).delete()
+        if not deleted:
+            return Response({'error': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     def _archived_location_log(self, request, day, branch):
         """A day past the retention period: one summary row per staff member, no readings."""

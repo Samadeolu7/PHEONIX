@@ -6,6 +6,7 @@ import { AttendanceStatusBadge } from '../../components/hr/AttendanceStatusBadge
 import { useAttendanceList, useStaffForDropdown, useDeleteAttendance } from '../../hooks/useHR';
 import { AttendanceFilters, AttendanceStatus } from '../../types/hr';
 import { StaffLink } from '../../components/entities';
+import PublicHolidaysPanel from '../../components/hr/PublicHolidaysPanel';
 
 const AttendanceListPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -423,6 +424,8 @@ const AttendanceListPage: React.FC = () => {
             </div>
           )}
         </div>
+
+        <PublicHolidaysPanel />
       </div>
     </div>
   );
