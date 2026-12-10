@@ -80,14 +80,46 @@ function PaidOffOpen() {
     queryFn: () => loanService.listPaidOffOpenLoans(),
   });
   const [busy, setBusy] = useState<number | null>(null);
+  const [closingAll, setClosingAll] = useState(false);
   const [errors, setErrors] = useState<Record<number, string>>({});
+  const ready = rows.filter((r) => r.eligible);
+
+  async function closeAll() {
+    const penalties = ready.reduce((sum, r) => sum + Number(r.late_penalty_total), 0);
+    if (!window.confirm(
+      `Close all ${ready.length} loan${ready.length === 1 ? '' : 's'} with a green button as Fully Paid?`
+      + (penalties > 0 ? `\n\nPenalties charged after payoff (₦${fmt(penalties)} in total) will be reversed.` : '')
+      + '\n\nAny kobo left on a loan goes to Rounding Differences (5390).',
+    )) return;
+    setClosingAll(true);
+    try {
+      const res = await loanService.closeAllPaidOffLoans();
+      const skipped = res.skipped.filter((s) => ready.some((r) => r.loan_number === s.loan_number));
+      if (skipped.length) {
+        toast.warning(
+          `Closed ${res.closed.length}. Not closed: ${skipped.map((s) => `${s.loan_number} (${s.reason})`).join('; ')}`,
+          { duration: 20000 },
+        );
+      } else {
+        toast.success(`Closed ${res.closed.length} loan${res.closed.length === 1 ? '' : 's'} as Fully Paid.`);
+      }
+    } catch (e) {
+      toast.error(apiError(e, 'Could not close the loans.'));
+    } finally {
+      setClosingAll(false);
+      refetch();
+    }
+  }
 
   async function close(row: PaidOffOpenLoan) {
     const penalties = Number(row.late_penalty_total) > 0
       ? `\n\n${row.late_penalty_count} penalty charge(s) totalling ₦${fmt(row.late_penalty_total)} made after the payoff will be reversed.`
       : '';
+    const kobo = Number(row.kobo_residue) !== 0
+      ? `\n\n₦${fmt(row.kobo_residue)} left on the loan goes to Rounding Differences (5390).`
+      : '';
     if (!window.confirm(
-      `Close ${row.loan_number} (${row.client_name}) as Fully Paid on ${row.paid_off_on}?${penalties}`,
+      `Close ${row.loan_number} (${row.client_name}) as Fully Paid on ${row.paid_off_on}?${penalties}${kobo}`,
     )) return;
     setBusy(row.id);
     setErrors((p) => ({ ...p, [row.id]: '' }));
@@ -105,10 +137,22 @@ function PaidOffOpen() {
   return (
     <div className="space-y-3">
       <Toolbar
-        text="The client paid the whole balance but the loan stayed open (and may have kept getting late penalties). Closing reverses any penalty charged after the payoff and marks the loan Fully Paid; the client's statement won't show the reversed penalties."
+        text="The client paid the whole balance but the loan stayed open (and may have kept getting late penalties). Closing reverses any penalty charged after the payoff, clears any kobo left on the loan to Rounding Differences (5390), and marks the loan Fully Paid. The client's statement won't show the reversed penalties."
         onRefresh={() => refetch()}
         fetching={isFetching}
       />
+      {ready.length > 0 && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={closeAll}
+            disabled={closingAll || busy !== null}
+            className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
+          >
+            {closingAll ? 'Closing…' : `Close all ${ready.length} as Fully Paid`}
+          </button>
+        </div>
+      )}
       {isLoading && <p className="text-sm text-gray-500">Loading…</p>}
       {error && <p className="text-sm text-red-600">{apiError(error, 'Could not load the list.')}</p>}
       {!isLoading && !error && rows.length === 0 && (
@@ -140,20 +184,28 @@ function PaidOffOpen() {
                     </td>
                     <td className="px-4 py-3"><ClientLink id={r.client_id} name={r.client_name} /></td>
                     <td className="px-4 py-3">{r.branch_name}</td>
-                    <td className="px-4 py-3">{r.paid_off_on ?? '—'}</td>
+                    <td className="px-4 py-3">
+                      {r.paid_off_on ?? '—'}
+                      {r.legacy && <div className="text-xs text-gray-500">repaid before the system started</div>}
+                    </td>
                     <td className="px-4 py-3 text-right">
                       ₦{fmt(r.late_penalty_total)}
                       {r.late_penalty_count > 0 && (
                         <div className="text-xs text-gray-500">{r.late_penalty_count} charge{r.late_penalty_count === 1 ? '' : 's'}</div>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right">₦{fmt(showing)}</td>
+                    <td className="px-4 py-3 text-right">
+                      ₦{fmt(showing)}
+                      {Number(r.kobo_residue) !== 0 && (
+                        <div className="text-xs text-gray-500">₦{fmt(r.kobo_residue)} to Rounding Differences</div>
+                      )}
+                    </td>
                     <td className="px-4 py-3 text-right">
                       {r.eligible ? (
                         <button
                           type="button"
                           onClick={() => close(r)}
-                          disabled={busy !== null}
+                          disabled={busy !== null || closingAll}
                           className="whitespace-nowrap rounded-lg bg-green-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-green-700 disabled:opacity-50"
                         >
                           {busy === r.id ? 'Closing…' : 'Close as Fully Paid'}

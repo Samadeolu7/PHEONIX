@@ -333,6 +333,26 @@ class LoanAccountViewSet(ScopedModelViewSet):
             return Response({'detail': ' '.join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(result)
 
+    @action(detail=False, methods=['post'], url_path='cleanup/close-all-paid-off')
+    def close_all_paid_off(self, request):
+        """
+        Close every paid-off loan left open that can be closed (in the user's
+        scope / selected branch). Each loan is closed on its own: one that
+        can't be is skipped with its reason, the rest still close.
+        """
+        forbidden = self._cleanup_forbidden(request)
+        if forbidden:
+            return forbidden
+        from . import payoff_cleanup
+        closed, skipped = [], []
+        qs = payoff_cleanup.candidates(self.get_queryset()).order_by('loan_number')
+        for loan in qs:
+            try:
+                closed.append(payoff_cleanup.close(loan, request.user))
+            except ValidationError as exc:
+                skipped.append({'loan_number': loan.loan_number, 'reason': ' '.join(exc.messages)})
+        return Response({'closed': closed, 'skipped': skipped})
+
     def _refundable_rejected(self, qs):
         return qs.filter(
             status__in=('rejected', 'cancelled'), disbursement_date__isnull=True, is_deleted=False,
