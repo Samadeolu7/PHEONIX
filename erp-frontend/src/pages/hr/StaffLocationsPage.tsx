@@ -10,6 +10,7 @@ import {
   StaffLocationRow,
   StaffTrackingEventRow,
   StaffLocationExemption,
+  WeakGpsClockIn,
 } from '../../services/clockService';
 import { localDateString } from '../../utils/geolocation';
 
@@ -201,6 +202,115 @@ const ExemptionDialog: React.FC<{
   );
 };
 
+const distanceText = (m: number | null) =>
+  m == null ? '—' : m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m} m`;
+
+/**
+ * End-of-day review: people whose phone's GPS was too weak to clock them in,
+ * but whose readings add up to an hour or more near the office. Approving
+ * clocks them in at their first such reading (or moves a later clock-in
+ * earlier); rejecting changes nothing.
+ */
+const WeakGpsReview: React.FC<{ date: string }> = ({ date }) => {
+  const queryClient = useQueryClient();
+  const { success, error: showError } = useToast();
+  const [busy, setBusy] = useState<number | null>(null);
+  const { data } = useQuery({
+    queryKey: ['weak-gps', date],
+    queryFn: () => clockService.getWeakGps({ date }),
+    retry: false,
+  });
+  const items = data?.items || [];
+  if (items.length === 0) return null;
+  const pending = items.filter(i => i.status === 'pending').length;
+
+  const review = async (it: WeakGpsClockIn, decision: 'approve' | 'reject') => {
+    setBusy(it.id);
+    try {
+      await clockService.reviewWeakGps({ id: it.id, decision });
+      success(
+        decision === 'approve'
+          ? `${it.name} is clocked in from ${it.proposed_clock_in}.`
+          : `Rejected; ${it.name}'s attendance is unchanged.`
+      );
+      queryClient.invalidateQueries({ queryKey: ['weak-gps', date] });
+      queryClient.invalidateQueries({ queryKey: ['staff-location-log'] });
+    } catch (e) {
+      showError((e as { message?: string })?.message || 'Could not save.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-4">
+      <h2 className="text-sm font-semibold text-amber-900">
+        Weak-GPS clock-ins{pending > 0 ? ` · ${pending} to review` : ''}
+      </h2>
+      <p className="mt-0.5 text-xs text-amber-900/80">
+        Their phone&apos;s GPS was too weak to clock them in, but their readings put them near the
+        office for {data?.min_minutes ?? 60}+ minutes with nothing clearly away in between.
+        Approving clocks them in at their first such reading.
+      </p>
+      <ul className="mt-3 divide-y divide-amber-200">
+        {items.map(it => (
+          <li key={it.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2 text-sm">
+            <div className="min-w-0 flex-1">
+              <p className="font-medium text-gray-900">
+                {it.name}{' '}
+                <span className="font-normal text-gray-600">
+                  — clock in at <strong>{it.proposed_clock_in}</strong>
+                  {it.status === 'pending' &&
+                    it.current_clock_in &&
+                    ` (clocked in at ${it.current_clock_in} so far)`}
+                </span>
+              </p>
+              <p className="text-xs text-gray-600">
+                {it.from}–{it.to} · {it.minutes} min · {it.readings_count} readings · typically{' '}
+                {distanceText(it.median_distance_meters)} from the office (radius{' '}
+                {distanceText(it.radius_meters)}), GPS ±{distanceText(it.median_accuracy_meters)}
+                {it.branch_name ? ` · ${it.branch_name}` : ''}
+              </p>
+            </div>
+            {it.status === 'pending' ? (
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={busy === it.id}
+                  onClick={() => review(it, 'reject')}
+                  className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+                >
+                  Reject
+                </button>
+                <button
+                  type="button"
+                  disabled={busy === it.id}
+                  onClick={() => review(it, 'approve')}
+                  className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60"
+                >
+                  {busy === it.id && <Loader2 className="h-4 w-4 animate-spin" />}
+                  Approve
+                </button>
+              </div>
+            ) : (
+              <span
+                className={`rounded px-2 py-0.5 text-xs font-medium ${
+                  it.status === 'approved'
+                    ? 'bg-green-100 text-green-800'
+                    : 'bg-gray-200 text-gray-700'
+                }`}
+              >
+                {it.status === 'approved' ? 'Approved' : 'Rejected'}
+                {it.reviewed_by ? ` by ${it.reviewed_by}` : ''}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+};
+
 const SHOW_FIRST = 12;
 
 const AppActivity: React.FC<{ events: StaffTrackingEventRow[] }> = ({ events }) => {
@@ -319,6 +429,8 @@ const StaffLocationsPage: React.FC = () => {
             </Link>
           </div>
         </div>
+
+        <WeakGpsReview date={date} />
 
         {archived && (
           <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">

@@ -1759,3 +1759,48 @@ class StaffLocationExemption(models.Model):
 
     def __str__(self):
         return f'{self.staff_id} exempt until {self.until or "removed"}'
+
+
+class WeakGpsClockIn(models.Model):
+    """
+    A proposed clock-in for someone whose phone's GPS was too weak to clock
+    them in, but whose office-hours readings add up to being at work for at
+    least WEAK_GPS_MIN_MINUTES (readings near the office, with no
+    clearly-away reading in between). The proposed time is
+    their first such reading. Nothing changes until a reviewer approves it
+    (end of day); approving clocks them in at that time, or moves an
+    existing later clock-in earlier.
+    """
+    PENDING = 'pending'
+    APPROVED = 'approved'
+    REJECTED = 'rejected'
+    STATUS_CHOICES = [(PENDING, 'Waiting for review'), (APPROVED, 'Approved'), (REJECTED, 'Rejected')]
+
+    staff = models.ForeignKey(Staff, on_delete=models.CASCADE, related_name='weak_gps_clock_ins')
+    date = models.DateField(db_index=True)
+    branch = models.ForeignKey(
+        'branches.Branch', on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+    )
+    proposed_clock_in = models.TimeField()
+    # The run of readings that supports it.
+    first_reading_at = models.DateTimeField()
+    last_reading_at = models.DateTimeField()
+    minutes = models.PositiveIntegerField()
+    readings_count = models.PositiveIntegerField()
+    median_distance_meters = models.PositiveIntegerField(null=True, blank=True)
+    median_accuracy_meters = models.PositiveIntegerField(null=True, blank=True)
+
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=PENDING, db_index=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_note = models.CharField(max_length=255, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-date', 'proposed_clock_in']
+        constraints = [models.UniqueConstraint(fields=['staff', 'date'], name='uniq_weak_gps_clock_in')]
+
+    def __str__(self):
+        return f'{self.staff_id} {self.date} {self.proposed_clock_in} ({self.status})'
