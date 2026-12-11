@@ -1064,7 +1064,7 @@ class AttendanceViewSet(ScopedModelViewSet):
 
     # location-roads is a POST only because its points don't fit in a query
     # string; it changes nothing, so it needs view permission, not create.
-    action_permission_flags = {'location_roads': 'can_view'}
+    action_permission_flags = {'location_roads': 'can_view', 'weak_gps_review': 'can_approve'}
 
     def get_permissions(self):
         if getattr(self, 'action', None) in self.SELF_SERVICE_ACTIONS:
@@ -1353,7 +1353,117 @@ class AttendanceViewSet(ScopedModelViewSet):
             latitude=latitude, longitude=longitude, accuracy=accuracy,
             taken_at=request.data.get('taken_at'),
         )
+        if ping is not None:
+            # Weak GPS: once the day's readings add up to an hour at work,
+            # propose a clock-in for review. Never fails the reading.
+            from hr.services.weak_gps import propose_for
+            try:
+                propose_for(staff, ping.date)
+            except Exception:
+                logger.exception('Weak-GPS proposal failed for staff %s', staff.pk)
         return Response({'recorded': ping is not None, 'reason': reason})
+
+    def _review_branch(self, request):
+        """Branch scope for HR screens: directors any (or all), others their acting branch."""
+        from branches.models import Branch
+        user = request.user
+        if self._is_elevated_user(user):
+            branch_param = request.query_params.get('branch') or getattr(request, 'data', {}).get('branch')
+            if branch_param and str(branch_param).isdigit():
+                return Branch.objects.filter(pk=int(branch_param), tenant=user.tenant).first(), True
+            return resolve_effective_branch(request), True
+        return resolve_effective_branch(request) or getattr(user, 'branch', None), False
+
+    @staticmethod
+    def _weak_gps_row(p, tz):
+        name = (
+            (p.staff.user.get_full_name() if p.staff.user else '')
+            or f'{p.staff.first_name} {p.staff.last_name}'.strip()
+        )
+        att = Attendance.objects.filter(staff=p.staff, date=p.date).first()
+        by = p.reviewed_by
+        return {
+            'id': p.pk,
+            'staff_id': p.staff_id,
+            'name': name,
+            'branch_name': p.branch.name if p.branch else None,
+            'date': p.date.isoformat(),
+            'proposed_clock_in': p.proposed_clock_in.strftime('%H:%M'),
+            'from': p.first_reading_at.astimezone(tz).strftime('%H:%M'),
+            'to': p.last_reading_at.astimezone(tz).strftime('%H:%M'),
+            'minutes': p.minutes,
+            'readings_count': p.readings_count,
+            'median_distance_meters': p.median_distance_meters,
+            'median_accuracy_meters': p.median_accuracy_meters,
+            'radius_meters': getattr(p.branch, 'attendance_radius_meters', None),
+            'current_clock_in': att.clock_in.strftime('%H:%M') if att and att.clock_in else None,
+            'status': p.status,
+            'reviewed_by': ((by.get_full_name() or by.username) if by else None),
+            'review_note': p.review_note,
+        }
+
+    @action(detail=False, methods=['get'], url_path='weak-gps')
+    def weak_gps(self, request):
+        """
+        HR / directors: proposed clock-ins for people whose GPS was too weak
+        to clock them in but whose readings add up to an hour at work
+        (?date=, default today; ?status=pending|approved|rejected|all).
+        """
+        from datetime import date as date_cls
+        from hr.models import WeakGpsClockIn
+        from hr.services.attendance_clock import attendance_now, attendance_tz
+        from hr.services.weak_gps import min_minutes
+
+        try:
+            day = date_cls.fromisoformat(request.query_params.get('date') or '')
+        except ValueError:
+            day = attendance_now().date()
+        branch, elevated = self._review_branch(request)
+        if branch is None and not elevated:
+            return Response({'error': 'No branch.'}, status=status.HTTP_400_BAD_REQUEST)
+        qs = WeakGpsClockIn.objects.filter(date=day, staff__tenant=request.user.tenant).select_related(
+            'staff', 'staff__user', 'branch', 'reviewed_by',
+        )
+        if branch is not None:
+            qs = qs.filter(branch=branch)
+        wanted = request.query_params.get('status') or 'all'
+        if wanted != 'all':
+            qs = qs.filter(status=wanted)
+        tz = attendance_tz()
+        return Response({
+            'date': day.isoformat(),
+            'min_minutes': min_minutes(),
+            'items': [self._weak_gps_row(p, tz) for p in qs.order_by('proposed_clock_in')],
+        })
+
+    @action(detail=False, methods=['post'], url_path='weak-gps-review')
+    def weak_gps_review(self, request):
+        """Approve or reject one proposal: {id, decision: approve|reject, note?}."""
+        from hr.models import WeakGpsClockIn
+        from hr.services import weak_gps
+        from hr.services.attendance_clock import attendance_tz
+
+        p = WeakGpsClockIn.objects.filter(
+            pk=request.data.get('id'), staff__tenant=request.user.tenant,
+        ).select_related('staff', 'staff__user', 'branch').first()
+        if p is None:
+            return Response({'error': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+        branch, elevated = self._review_branch(request)
+        if not elevated and (branch is None or p.branch_id != branch.pk):
+            return Response({'error': 'This is for another branch.'}, status=status.HTTP_403_FORBIDDEN)
+        decision = request.data.get('decision')
+        note = str(request.data.get('note') or '')
+        try:
+            if decision == 'approve':
+                weak_gps.approve(p, actor=request.user, note=note)
+            elif decision == 'reject':
+                weak_gps.reject(p, actor=request.user, note=note)
+            else:
+                return Response({'error': 'decision must be approve or reject.'}, status=status.HTTP_400_BAD_REQUEST)
+        except weak_gps.ReviewError as exc:
+            return Response({'error': str(exc)}, status=status.HTTP_409_CONFLICT)
+        p.refresh_from_db()
+        return Response(self._weak_gps_row(p, attendance_tz()))
 
     @action(detail=False, methods=['post'], url_path='tracking-event')
     def tracking_event(self, request):

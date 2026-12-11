@@ -326,6 +326,15 @@ def purge_old_location_log():
     return stats
 
 
+@shared_task(name='hr.tasks.weak_gps_end_of_day', ignore_result=True)
+def weak_gps_end_of_day():
+    """End of office day: propose weak-GPS clock-ins and ask directors to review them."""
+    from hr.services.weak_gps import end_of_day
+    count = end_of_day()
+    logger.info('Weak-GPS clock-ins waiting for review: %s', count)
+    return count
+
+
 @shared_task(name='hr.tasks.mark_absences', ignore_result=True)
 def mark_absences():
     """Nightly: mark working days with no clock-in absent (see hr.services.absence_marking)."""

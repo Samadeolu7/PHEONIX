@@ -513,6 +513,10 @@ WEB_PUSH_CONTACT = os.environ.get('WEB_PUSH_CONTACT', '')
 # many days (about 6 months); older days are condensed into one summary
 # per staff member per day by the nightly hr.tasks.purge_old_location_log.
 LOCATION_LOG_RETENTION_DAYS = int(os.environ.get('LOCATION_LOG_RETENTION_DAYS', '183'))
+
+# Weak-GPS clock-in proposals: office-hours readings must add up to at least
+# this many minutes at work before a clock-in is proposed for review.
+WEAK_GPS_MIN_MINUTES = int(os.environ.get('WEAK_GPS_MIN_MINUTES', '60'))
 OFFICE_HOURS_START = os.environ.get('OFFICE_HOURS_START', '08:30')
 OFFICE_HOURS_END = os.environ.get('OFFICE_HOURS_END', '17:30')
 
@@ -705,6 +709,12 @@ CELERY_BEAT_SCHEDULE = {
     'purge-old-location-log': {
         'task': 'hr.tasks.purge_old_location_log',
         'schedule': crontab(minute=40, hour=2),
+    },
+    # Weak-GPS clock-ins: propose from the day's readings and notify
+    # reviewers just after office hours (16:45 UTC = 17:45 Lagos).
+    'weak-gps-end-of-day': {
+        'task': 'hr.tasks.weak_gps_end_of_day',
+        'schedule': crontab(minute=45, hour=16),
     },
     # Mark yesterday's (and any missed day's) no-shows absent
     # (23:30 UTC = 00:30 Lagos). Also registered by jobs/0005.

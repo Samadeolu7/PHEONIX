@@ -63,6 +63,24 @@ export const clockService = {
     return api.post('/hr/attendance/location-exemption/', data);
   },
 
+  /** HR / directors: proposed weak-GPS clock-ins for a day. */
+  async getWeakGps(params: { date?: string; status?: string } = {}): Promise<WeakGpsList> {
+    const q = new URLSearchParams();
+    if (params.date) q.set('date', params.date);
+    if (params.status) q.set('status', params.status);
+    const qs = q.toString();
+    return api.get(`/hr/attendance/weak-gps/${qs ? `?${qs}` : ''}`);
+  },
+
+  /** Approve (clock them in at the proposed time) or reject one proposal. */
+  async reviewWeakGps(data: {
+    id: number;
+    decision: 'approve' | 'reject';
+    note?: string;
+  }): Promise<WeakGpsClockIn> {
+    return api.post('/hr/attendance/weak-gps-review/', data);
+  },
+
   /** HR / directors: the day's office-hours location log. */
   async getLocationLog(params: { date?: string; branch?: number } = {}): Promise<StaffLocationLog> {
     const q = new URLSearchParams();
@@ -226,4 +244,33 @@ export interface StaffLocationExemption {
   until: string | null;
   reason: string;
   by: string | null;
+}
+
+/** A proposed clock-in for someone whose GPS was too weak, waiting for review. */
+export interface WeakGpsClockIn {
+  id: number;
+  staff_id: number;
+  name: string;
+  branch_name: string | null;
+  date: string;
+  proposed_clock_in: string;
+  /** The run of readings that supports it (HH:MM). */
+  from: string;
+  to: string;
+  minutes: number;
+  readings_count: number;
+  median_distance_meters: number | null;
+  median_accuracy_meters: number | null;
+  radius_meters: number | null;
+  /** Their clock-in so far, if any (later than proposed). */
+  current_clock_in: string | null;
+  status: 'pending' | 'approved' | 'rejected';
+  reviewed_by: string | null;
+  review_note: string;
+}
+
+export interface WeakGpsList {
+  date: string;
+  min_minutes: number;
+  items: WeakGpsClockIn[];
 }

@@ -33,6 +33,7 @@ def _contact():
 # Where tapping a notification opens Phoenix, by what it's about.
 _URLS_BY_MODEL = {
     'threads.thread': '/threads',
+    'hr.weakgpsclockin': '/hr/attendance/locations',
 }
 
 
