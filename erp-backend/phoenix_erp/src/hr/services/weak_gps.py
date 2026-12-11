@@ -11,6 +11,11 @@ readings is *proposed* for review. Nothing is changed until a reviewer
 approves it (the end-of-day review); then the person is clocked in at that
 time, or an existing later clock-in is moved earlier.
 
+Clock-outs: the next morning, anyone still clocked in from the day before
+(weak GPS stopped the clock-out, or they forgot) gets a proposed clock-out
+at their last reading near the office after clocking in. Readings carry on
+after office hours while someone is clocked in, so a late stay counts.
+
 Only GPS counts. The office's internet address can't be used as evidence:
 a MiFi / mobile-data connection's address is shared with the network's
 other customers and changes.
@@ -106,7 +111,7 @@ def propose_for(staff, day):
     enough evidence, or they already clocked in at or before that time).
     Reviewed proposals are never changed.
     """
-    existing = WeakGpsClockIn.objects.filter(staff=staff, date=day).first()
+    existing = WeakGpsClockIn.objects.filter(staff=staff, date=day, kind=WeakGpsClockIn.CLOCK_IN).first()
     if existing is not None and existing.status != WeakGpsClockIn.PENDING:
         return existing
     readings = list(
@@ -126,7 +131,7 @@ def propose_for(staff, day):
         return None
     fields = {
         'branch': found['branch'],
-        'proposed_clock_in': proposed,
+        'proposed_time': proposed,
         'first_reading_at': found['first'],
         'last_reading_at': found['last'],
         'minutes': found['minutes'],
@@ -140,9 +145,65 @@ def propose_for(staff, day):
         existing.save()
         return existing
     try:
-        return WeakGpsClockIn.objects.create(staff=staff, date=day, **fields)
+        return WeakGpsClockIn.objects.create(staff=staff, date=day, kind=WeakGpsClockIn.CLOCK_IN, **fields)
     except IntegrityError:
-        return WeakGpsClockIn.objects.filter(staff=staff, date=day).first()
+        return WeakGpsClockIn.objects.filter(staff=staff, date=day, kind=WeakGpsClockIn.CLOCK_IN).first()
+
+
+def day_over(day):
+    """True once `day` has ended: only then can nobody still be working late."""
+    return attendance_now().date() > day
+
+
+def propose_clock_out(staff, day):
+    """
+    For someone still clocked in when the day is over: propose clocking
+    them out at their last reading near the office after they clocked in.
+    Returns the proposal, or None (not clocked in / already out / no
+    reading near the office after clocking in / day not over yet).
+    """
+    kind = WeakGpsClockIn.CLOCK_OUT
+    existing = WeakGpsClockIn.objects.filter(staff=staff, date=day, kind=kind).first()
+    if existing is not None and existing.status != WeakGpsClockIn.PENDING:
+        return existing
+    att = Attendance.objects.filter(staff=staff, date=day).first()
+    if att is None or att.clock_in is None or att.clock_out is not None or not day_over(day):
+        if existing is not None and att is not None and att.clock_out is not None:
+            existing.delete()  # they clocked out themselves
+            return None
+        return existing
+    tz = attendance_tz()
+    since = datetime.combine(day, att.clock_in, tzinfo=tz)
+    readings = list(
+        StaffLocationPing.objects.filter(staff=staff, date=day, recorded_at__gte=since)
+        .select_related('branch').order_by('recorded_at')
+    )
+    near = [p for p in readings if reading_kind(p) is not None]
+    if not near:
+        return existing
+    last = near[-1]
+    seen_away = next((p.recorded_at for p in readings if p.recorded_at > last.recorded_at), None)
+    accs = [p.accuracy_meters for p in near if p.accuracy_meters is not None]
+    fields = {
+        'branch': att.branch or last.branch,
+        'proposed_time': last.recorded_at.astimezone(tz).time().replace(second=0, microsecond=0),
+        'first_reading_at': near[0].recorded_at,
+        'last_reading_at': last.recorded_at,
+        'minutes': int((last.recorded_at - near[0].recorded_at).total_seconds() // 60),
+        'readings_count': len(near),
+        'median_distance_meters': round(median(p.distance_meters for p in near)),
+        'median_accuracy_meters': round(median(accs)) if accs else None,
+        'seen_away_at': seen_away,
+    }
+    if existing is not None:
+        for k, v in fields.items():
+            setattr(existing, k, v)
+        existing.save()
+        return existing
+    try:
+        return WeakGpsClockIn.objects.create(staff=staff, date=day, kind=kind, **fields)
+    except IntegrityError:
+        return WeakGpsClockIn.objects.filter(staff=staff, date=day, kind=kind).first()
 
 
 class ReviewError(Exception):
@@ -150,12 +211,17 @@ class ReviewError(Exception):
 
 
 def approve(proposal, *, actor, note=''):
-    """Clock them in at the proposed time (or move a later clock-in earlier)."""
+    """
+    clock_in: clock them in at the proposed time (or move a later clock-in
+    earlier). clock_out: clock them out at the proposed time.
+    """
     if proposal.status != WeakGpsClockIn.PENDING:
         raise ReviewError('This has already been reviewed.')
+    if proposal.kind == WeakGpsClockIn.CLOCK_OUT:
+        return _approve_clock_out(proposal, actor=actor, note=note)
     reviewer = (actor.get_full_name() or actor.username) if actor else 'a reviewer'
     line = (
-        f'Clock-in set to {proposal.proposed_clock_in:%H:%M} from {proposal.minutes} min of '
+        f'Clock-in set to {proposal.proposed_time:%H:%M} from {proposal.minutes} min of '
         f'office readings (weak GPS), approved by {reviewer}.'
     )
     with transaction.atomic():
@@ -174,11 +240,46 @@ def approve(proposal, *, actor, note=''):
             record.clock_out = None
             record.leave_request = None
             record.notes = ''
-        if record.clock_in is None or record.clock_in > proposal.proposed_clock_in:
-            record.clock_in = proposal.proposed_clock_in
+        if record.clock_in is None or record.clock_in > proposal.proposed_time:
+            record.clock_in = proposal.proposed_time
         record.status = 'present'
         if not record.branch_id:
             record.branch = proposal.branch or proposal.staff.branch
+        record.notes = f'{record.notes}\n{line}'.strip() if record.notes else line
+        refresh_hours(record)
+        record.save()
+        proposal.status = WeakGpsClockIn.APPROVED
+        proposal.reviewed_by = actor
+        proposal.reviewed_at = timezone.now()
+        proposal.review_note = (note or '')[:255]
+        proposal.save()
+    # Approved after the day ended and still not clocked out: propose that too
+    # (approved on the day itself: the next morning's run does it).
+    try:
+        propose_clock_out(proposal.staff, proposal.date)
+    except Exception:
+        logger.exception('Clock-out proposal failed after approving %s', proposal.pk)
+    return record
+
+
+def _approve_clock_out(proposal, *, actor, note=''):
+    reviewer = (actor.get_full_name() or actor.username) if actor else 'a reviewer'
+    with transaction.atomic():
+        record = (
+            Attendance.objects.select_for_update()
+            .filter(staff=proposal.staff, date=proposal.date).first()
+        )
+        if record is None or record.clock_in is None:
+            raise ReviewError('They are not clocked in that day.')
+        if record.clock_out is not None:
+            raise ReviewError(f'Already clocked out at {record.clock_out:%H:%M}.')
+        if proposal.proposed_time < record.clock_in:
+            raise ReviewError(f'That is before their clock-in at {record.clock_in:%H:%M}.')
+        record.clock_out = proposal.proposed_time
+        line = (
+            f'Clock-out set to {proposal.proposed_time:%H:%M}, their last reading near the office, '
+            f'approved by {reviewer}.'
+        )
         record.notes = f'{record.notes}\n{line}'.strip() if record.notes else line
         refresh_hours(record)
         record.save()
@@ -213,8 +314,6 @@ def end_of_day(day=None):
     Propose for everyone with readings today, then tell each tenant's
     directors/admins how many are waiting for review. Returns the count.
     """
-    from permissions.tasks import _create_notification
-
     day = day or attendance_now().date()
     staff_ids = set(StaffLocationPing.objects.filter(date=day).values_list('staff_id', flat=True))
     for staff in Staff.objects.filter(pk__in=staff_ids):
@@ -223,29 +322,71 @@ def end_of_day(day=None):
         except Exception:
             logger.exception('Weak-GPS proposal failed for staff %s on %s', staff.pk, day)
 
+    return _notify_pending(day, WeakGpsClockIn.CLOCK_IN)
+
+
+def next_morning(day=None):
+    """
+    Early next morning: for everyone still clocked in from `day` (default
+    yesterday), propose a clock-out at their last reading near the office,
+    then tell directors/admins. Run then, not at end of office hours, so
+    people working late aren't proposed out while still at their desks.
+    """
+    day = day or (attendance_now().date() - timedelta(days=1))
+    open_ids = set(
+        Attendance.objects.filter(date=day, clock_in__isnull=False, clock_out__isnull=True)
+        .values_list('staff_id', flat=True)
+    )
+    for staff in Staff.objects.filter(pk__in=open_ids):
+        try:
+            propose_clock_out(staff, day)
+        except Exception:
+            logger.exception('Clock-out proposal failed for staff %s on %s', staff.pk, day)
+    return _notify_pending(day, WeakGpsClockIn.CLOCK_OUT)
+
+
+def _notify_pending(day, kind):
+    """Notify each tenant's directors/admins of `kind` proposals for `day` waiting for review."""
+    from permissions.tasks import _create_notification
+
     pending = list(
-        WeakGpsClockIn.objects.filter(date=day, status=WeakGpsClockIn.PENDING)
+        WeakGpsClockIn.objects.filter(date=day, kind=kind, status=WeakGpsClockIn.PENDING)
         .select_related('staff', 'staff__user', 'staff__tenant')
     )
     by_tenant = {}
     for p in pending:
         by_tenant.setdefault(p.staff.tenant_id, []).append(p)
+
+    def label(p):
+        name = (
+            (p.staff.user.get_full_name() if p.staff.user else '')
+            or f'{p.staff.first_name} {p.staff.last_name}'.strip()
+        )
+        what = 'in' if p.kind == WeakGpsClockIn.CLOCK_IN else 'out'
+        return f'{name} ({what} {p.proposed_time:%H:%M})'
+
     for items in by_tenant.values():
         tenant = items[0].staff.tenant
-        names = ', '.join(
-            f'{(p.staff.user.get_full_name() if p.staff.user else "") or f"{p.staff.first_name} {p.staff.last_name}".strip()}'
-            f' ({p.proposed_clock_in:%H:%M})'
-            for p in items[:8]
-        )
+        names = ', '.join(label(p) for p in items[:8])
         more = f' and {len(items) - 8} more' if len(items) > 8 else ''
-        subject = f'{len(items)} weak-GPS clock-in{"s" if len(items) != 1 else ""} to review'
-        message = (
-            f'Their phones\' GPS was too weak to clock them in, but their readings show them at work: '
-            f'{names}{more}. Review on HR → Staff Locations.'
-        )
+        if kind == WeakGpsClockIn.CLOCK_IN:
+            subject = f'{len(items)} weak-GPS clock-in{"s" if len(items) != 1 else ""} to review'
+            message = (
+                f'Their GPS was too weak to clock them in, but their readings show them at work: '
+                f'{names}{more}. Review on HR → Staff Locations.'
+            )
+        else:
+            subject = (
+                f'{len(items)} missing clock-out{"s" if len(items) != 1 else ""} from '
+                f'{day:%a %d %b} to review'
+            )
+            message = (
+                f'Still clocked in, proposed clock-out at their last reading near the office: '
+                f'{names}{more}. Review on HR → Staff Locations ({day:%d %b}).'
+            )
         for user in _reviewers(tenant):
             try:
                 _create_notification(user, subject, message, related_object=items[0])
             except Exception:
-                logger.exception('Could not notify %s about weak-GPS clock-ins', user)
+                logger.exception('Could not notify %s about attendance proposals', user)
     return len(pending)

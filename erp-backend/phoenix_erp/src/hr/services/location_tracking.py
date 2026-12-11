@@ -12,7 +12,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from django.conf import settings
 
 from hr.models import StaffLocationPing, StaffTrackingEvent
-from hr.services.attendance_clock import attendance_now
+from hr.services.attendance_clock import attendance_now, attendance_tz
 from hr.utils import classify_office_location, validate_attendance_location
 
 # Readings closer together than this are dropped (several open tabs, focus events).
@@ -91,17 +91,32 @@ def record_event(*, staff, branch, event, detail='', now=None):
     ), 'recorded'
 
 
+def clocked_in_at(staff, when):
+    """True if `staff` was clocked in (and not yet out) at `when` (local time)."""
+    from hr.models import Attendance
+    local = when.astimezone(attendance_tz())
+    att = Attendance.objects.filter(staff=staff, date=local.date()).first()
+    return bool(
+        att and att.clock_in and att.clock_in <= local.time()
+        and (att.clock_out is None or local.time() <= att.clock_out)
+    )
+
+
 def record_ping(*, staff, branch, latitude, longitude, accuracy=None, taken_at=None, now=None):
     """
     Store one reading. Returns (ping or None, reason) — reason is 'recorded',
     'outside_office_hours', 'too_soon' or 'invalid'. `taken_at` (ISO time)
     is for a reading taken while offline and uploaded later.
+
+    Readings are kept during office hours, and outside them only while the
+    person is clocked in (they've said they're at work), so a late stay
+    shows up and a forgotten clock-out can be proposed at the right time.
     """
     now = now or attendance_now()
     when, late = _reading_time(taken_at, now)
     if when is None:
         return None, 'invalid'
-    if not office_hours_info(when)['now_within']:
+    if not office_hours_info(when)['now_within'] and not clocked_in_at(staff, when):
         return None, 'outside_office_hours'
     try:
         lat = Decimal(str(latitude)).quantize(Decimal('0.000001'), rounding=ROUND_HALF_UP)

@@ -1763,14 +1763,23 @@ class StaffLocationExemption(models.Model):
 
 class WeakGpsClockIn(models.Model):
     """
-    A proposed clock-in for someone whose phone's GPS was too weak to clock
-    them in, but whose office-hours readings add up to being at work for at
-    least WEAK_GPS_MIN_MINUTES (readings near the office, with no
-    clearly-away reading in between). The proposed time is
-    their first such reading. Nothing changes until a reviewer approves it
-    (end of day); approving clocks them in at that time, or moves an
-    existing later clock-in earlier.
+    An attendance time proposed from location readings, for review.
+
+    kind=clock_in: someone whose phone's GPS was too weak to clock them in,
+    but whose office-hours readings add up to being at work for at least
+    WEAK_GPS_MIN_MINUTES (readings near the office, nothing clearly away in
+    between); proposed time = their first such reading. Approving clocks
+    them in then, or moves an existing later clock-in earlier.
+
+    kind=clock_out: someone still clocked in at the end of the day (weak GPS
+    blocked the clock-out, or they forgot); proposed time = their last
+    reading near the office after clocking in. Approving clocks them out then.
+
+    Nothing changes until a reviewer approves it (end of day).
     """
+    CLOCK_IN = 'clock_in'
+    CLOCK_OUT = 'clock_out'
+    KIND_CHOICES = [(CLOCK_IN, 'Clock in'), (CLOCK_OUT, 'Clock out')]
     PENDING = 'pending'
     APPROVED = 'approved'
     REJECTED = 'rejected'
@@ -1778,17 +1787,21 @@ class WeakGpsClockIn(models.Model):
 
     staff = models.ForeignKey(Staff, on_delete=models.CASCADE, related_name='weak_gps_clock_ins')
     date = models.DateField(db_index=True)
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES, default=CLOCK_IN)
     branch = models.ForeignKey(
         'branches.Branch', on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
     )
-    proposed_clock_in = models.TimeField()
-    # The run of readings that supports it.
+    proposed_time = models.TimeField()
+    # The readings that support it.
     first_reading_at = models.DateTimeField()
     last_reading_at = models.DateTimeField()
     minutes = models.PositiveIntegerField()
     readings_count = models.PositiveIntegerField()
     median_distance_meters = models.PositiveIntegerField(null=True, blank=True)
     median_accuracy_meters = models.PositiveIntegerField(null=True, blank=True)
+    # Clock-out only: first reading clearly away after the last one near the
+    # office (null = no more readings: Phoenix closed or phone off).
+    seen_away_at = models.DateTimeField(null=True, blank=True)
 
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=PENDING, db_index=True)
     reviewed_by = models.ForeignKey(
@@ -1799,8 +1812,10 @@ class WeakGpsClockIn(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ['-date', 'proposed_clock_in']
-        constraints = [models.UniqueConstraint(fields=['staff', 'date'], name='uniq_weak_gps_clock_in')]
+        ordering = ['-date', 'proposed_time']
+        constraints = [
+            models.UniqueConstraint(fields=['staff', 'date', 'kind'], name='uniq_attendance_proposal'),
+        ]
 
     def __str__(self):
-        return f'{self.staff_id} {self.date} {self.proposed_clock_in} ({self.status})'
+        return f'{self.staff_id} {self.date} {self.kind} {self.proposed_time} ({self.status})'

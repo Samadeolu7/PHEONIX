@@ -58,8 +58,8 @@ class WeakGpsTests(TestCase):
             assert r['recorded'], r
             t += timedelta(minutes=3)
 
-    def _proposal(self):
-        return WeakGpsClockIn.objects.filter(staff=self.staff).first()
+    def _proposal(self, kind='clock_in'):
+        return WeakGpsClockIn.objects.filter(staff=self.staff, kind=kind).first()
 
     def _review(self, user, pid, decision, when=None):
         c = APIClient()
@@ -73,7 +73,7 @@ class WeakGpsTests(TestCase):
         self._readings(at(2026, 12, 7, 9, 37), 6)            # reaches 09:43
         p = self._proposal()
         self.assertIsNotNone(p)
-        self.assertEqual(p.proposed_clock_in, time(8, 40))
+        self.assertEqual(p.proposed_time, time(8, 40))
         self.assertEqual(p.status, 'pending')
         self.assertGreaterEqual(p.minutes, 60)
         # Nothing changes until it's reviewed.
@@ -134,11 +134,12 @@ class WeakGpsTests(TestCase):
         with patch('hr.services.attendance_clock.timezone.now', return_value=at(2026, 12, 7, 17, 45)):
             r = c.get('/api/hr/attendance/weak-gps/', {'date': '2026-12-07', 'status': 'pending'})
             [row] = r.data['items']
-            self.assertEqual((row['name'], row['proposed_clock_in'], row['current_clock_in']), ('Ada Weak', '08:40', None))
+            self.assertEqual((row['kind'], row['name'], row['proposed_time'], row['current_clock_in']),
+                             ('clock_in', 'Ada Weak', '08:40', None))
             self.assertEqual(end_of_day(at(2026, 12, 7, 17, 45).date()), 1)
         n = Notification.objects.get(recipient_user=self.director)
         self.assertIn('1 weak-GPS clock-in to review', n.subject)
-        self.assertIn('Ada Weak (08:40)', n.message)
+        self.assertIn('Ada Weak (in 08:40)', n.message)
         self.assertFalse(Notification.objects.filter(recipient_user=self.user).exists())
 
     def test_typical_position_must_be_near_the_office(self):
@@ -154,4 +155,104 @@ class WeakGpsTests(TestCase):
         self._review(self.director, p.pk, 'reject')
         self._readings(at(2026, 12, 7, 11, 0), 63)
         p.refresh_from_db()
-        self.assertEqual((p.status, p.proposed_clock_in), ('rejected', time(8, 40)))
+        self.assertEqual((p.status, p.proposed_time), ('rejected', time(8, 40)))
+
+    # --- clock-out: still clocked in when the day is over ---
+
+    def _clocked_in(self, at_time=time(8, 35)):
+        return Attendance.objects.create(staff=self.staff, date=at(2026, 12, 7, 8, 0).date(), clock_in=at_time,
+                                         branch=self.branch, tenant=self.tenant, status='present')
+
+    def _next_morning(self):
+        from hr.services.weak_gps import next_morning
+        with patch('hr.services.attendance_clock.timezone.now', return_value=at(2026, 12, 8, 7, 0)):
+            return next_morning()
+
+    def test_still_clocked_in_gets_a_clock_out_at_the_last_reading_near_the_office(self):
+        self._clocked_in()
+        self._readings(at(2026, 12, 7, 14, 0), 60)          # near the office until 15:00
+        self._ping(at(2026, 12, 7, 15, 9), AWAY, 20)        # then clearly away
+        self.assertEqual(self._next_morning(), 1)
+        p = self._proposal('clock_out')
+        self.assertEqual((p.proposed_time, p.status), (time(15, 0), 'pending'))
+        self.assertEqual(p.seen_away_at, at(2026, 12, 7, 15, 9))
+        r = self._review(self.director, p.pk, 'approve', when=at(2026, 12, 8, 9, 0))
+        self.assertEqual(r.status_code, 200, r.data)
+        att = Attendance.objects.get(staff=self.staff)
+        self.assertEqual(att.clock_out, time(15, 0))
+        self.assertGreater(att.hours_worked, 6)
+        self.assertIn('last reading near the office', att.notes)
+
+    def test_working_late_is_followed_and_counted(self):
+        self._clocked_in()
+        self._readings(at(2026, 12, 7, 17, 0), 120)         # at the office until 19:00, still clocked in
+        self._next_morning()
+        self.assertEqual(self._proposal('clock_out').proposed_time, time(19, 0))
+
+    def test_after_hours_readings_only_while_clocked_in(self):
+        self.assertEqual(self._ping(at(2026, 12, 7, 18, 0), NEAR, 800)['reason'], 'outside_office_hours')
+        self._clocked_in()
+        self.assertTrue(self._ping(at(2026, 12, 7, 18, 0), NEAR, 800)['recorded'])
+
+    def test_closed_phoenix_means_no_seen_away(self):
+        self._clocked_in()
+        self._readings(at(2026, 12, 7, 16, 0), 30)          # last reading 16:30, nothing after
+        self._next_morning()
+        p = self._proposal('clock_out')
+        self.assertEqual((p.proposed_time, p.seen_away_at), (time(16, 30), None))
+
+    def test_no_clock_out_proposal_while_the_day_is_still_going(self):
+        from hr.services.weak_gps import end_of_day, propose_clock_out
+        att = self._clocked_in()
+        self._readings(at(2026, 12, 7, 14, 0), 30)
+        with patch('hr.services.attendance_clock.timezone.now', return_value=at(2026, 12, 7, 21, 0)):
+            self.assertIsNone(propose_clock_out(self.staff, att.date))
+            end_of_day(att.date)
+        self.assertIsNone(self._proposal('clock_out'))
+
+    def test_morning_notice_names_the_day(self):
+        from notifications.models import Notification, NotificationChannel
+        NotificationChannel.objects.get_or_create(code='in_app', defaults={'name': 'In-app'})
+        self._clocked_in()
+        self._readings(at(2026, 12, 7, 14, 0), 30)
+        self._next_morning()
+        n = Notification.objects.get(recipient_user=self.director)
+        self.assertEqual(n.subject, '1 missing clock-out from Mon 07 Dec to review')
+        self.assertIn('Ada Weak (out 14:30)', n.message)
+        from notifications.web_push import notification_url
+        self.assertEqual(notification_url(n), '/hr/attendance/locations?date=2026-12-07')
+
+    def test_clocking_out_yourself_drops_the_proposal(self):
+        self._clocked_in()
+        self._readings(at(2026, 12, 7, 14, 0), 30)
+        self._next_morning()
+        self.assertIsNotNone(self._proposal('clock_out'))
+        from hr.services.attendance_clock import clock_out
+        self.branch.latitude = None  # no location check for this
+        self.branch.save()
+        with patch('hr.services.attendance_clock.timezone.now', return_value=at(2026, 12, 7, 23, 0)):
+            clock_out(staff=self.staff, actor=self.director)
+        self.assertIsNone(self._proposal('clock_out'))
+
+    def test_clocking_out_meanwhile_blocks_approval(self):
+        att = self._clocked_in()
+        self._readings(at(2026, 12, 7, 14, 0), 30)
+        self._next_morning()
+        p = self._proposal('clock_out')
+        Attendance.objects.filter(pk=att.pk).update(clock_out=time(17, 50))
+        r = self._review(self.director, p.pk, 'approve', when=at(2026, 12, 8, 9, 0))
+        self.assertEqual(r.status_code, 409)
+        self.assertIn('Already clocked out at 17:50', r.data['error'])
+
+    def test_clock_in_approved_on_the_day_gets_its_clock_out_next_morning(self):
+        self._readings(at(2026, 12, 7, 8, 40), 63)          # weak GPS all morning, never clocked in
+        p = self._proposal()
+        self._review(self.director, p.pk, 'approve', when=at(2026, 12, 7, 18, 0))
+        self.assertIsNone(self._proposal('clock_out'))
+        self._next_morning()
+        self.assertEqual(self._proposal('clock_out').proposed_time, time(9, 43))
+
+    def test_clock_in_approved_next_day_proposes_the_clock_out_at_once(self):
+        self._readings(at(2026, 12, 7, 8, 40), 63)
+        self._review(self.director, self._proposal().pk, 'approve', when=at(2026, 12, 8, 9, 0))
+        self.assertEqual(self._proposal('clock_out').proposed_time, time(9, 43))

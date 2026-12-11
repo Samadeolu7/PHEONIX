@@ -39,6 +39,11 @@ _URLS_BY_MODEL = {
 
 def notification_url(notification):
     ct = getattr(notification, 'content_type', None)
+    if ct is not None and f'{ct.app_label}.{ct.model}' == 'hr.weakgpsclockin':
+        # Open Staff Locations on the day the proposals are for.
+        from hr.models import WeakGpsClockIn
+        p = WeakGpsClockIn.objects.filter(pk=getattr(notification, 'object_id', None)).first()
+        return f'/hr/attendance/locations?date={p.date.isoformat()}' if p else '/hr/attendance/locations'
     if ct is not None:
         url = _URLS_BY_MODEL.get(f'{ct.app_label}.{ct.model}')
         if url:

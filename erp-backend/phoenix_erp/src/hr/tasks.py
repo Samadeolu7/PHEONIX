@@ -335,6 +335,15 @@ def weak_gps_end_of_day():
     return count
 
 
+@shared_task(name='hr.tasks.missing_clock_outs', ignore_result=True)
+def missing_clock_outs():
+    """Next morning: propose clock-outs for anyone still clocked in from yesterday."""
+    from hr.services.weak_gps import next_morning
+    count = next_morning()
+    logger.info('Missing clock-outs waiting for review: %s', count)
+    return count
+
+
 @shared_task(name='hr.tasks.mark_absences', ignore_result=True)
 def mark_absences():
     """Nightly: mark working days with no clock-in absent (see hr.services.absence_marking)."""
