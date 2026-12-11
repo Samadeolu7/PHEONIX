@@ -1388,7 +1388,8 @@ class AttendanceViewSet(ScopedModelViewSet):
             'name': name,
             'branch_name': p.branch.name if p.branch else None,
             'date': p.date.isoformat(),
-            'proposed_clock_in': p.proposed_clock_in.strftime('%H:%M'),
+            'kind': p.kind,
+            'proposed_time': p.proposed_time.strftime('%H:%M'),
             'from': p.first_reading_at.astimezone(tz).strftime('%H:%M'),
             'to': p.last_reading_at.astimezone(tz).strftime('%H:%M'),
             'minutes': p.minutes,
@@ -1397,6 +1398,8 @@ class AttendanceViewSet(ScopedModelViewSet):
             'median_accuracy_meters': p.median_accuracy_meters,
             'radius_meters': getattr(p.branch, 'attendance_radius_meters', None),
             'current_clock_in': att.clock_in.strftime('%H:%M') if att and att.clock_in else None,
+            'current_clock_out': att.clock_out.strftime('%H:%M') if att and att.clock_out else None,
+            'seen_away_at': p.seen_away_at.astimezone(tz).strftime('%H:%M') if p.seen_away_at else None,
             'status': p.status,
             'reviewed_by': ((by.get_full_name() or by.username) if by else None),
             'review_note': p.review_note,
@@ -1433,7 +1436,7 @@ class AttendanceViewSet(ScopedModelViewSet):
         return Response({
             'date': day.isoformat(),
             'min_minutes': min_minutes(),
-            'items': [self._weak_gps_row(p, tz) for p in qs.order_by('proposed_clock_in')],
+            'items': [self._weak_gps_row(p, tz) for p in qs.order_by('kind', 'proposed_time')],
         })
 
     @action(detail=False, methods=['post'], url_path='weak-gps-review')

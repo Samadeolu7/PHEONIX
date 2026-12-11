@@ -173,4 +173,9 @@ def clock_out(*, staff, actor, latitude=None, longitude=None, accuracy=None):
         record.clock_out = attendance_now().time()
         refresh_hours(record)
         record.save()
+        # They clocked out themselves: a proposed clock-out is no longer needed.
+        from hr.models import WeakGpsClockIn
+        WeakGpsClockIn.objects.filter(
+            staff=staff, date=record.date, kind=WeakGpsClockIn.CLOCK_OUT, status=WeakGpsClockIn.PENDING,
+        ).delete()
     return record

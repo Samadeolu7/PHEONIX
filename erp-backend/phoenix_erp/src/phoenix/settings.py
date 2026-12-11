@@ -716,6 +716,13 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'hr.tasks.weak_gps_end_of_day',
         'schedule': crontab(minute=45, hour=16),
     },
+    # Anyone still clocked in from yesterday: propose a clock-out at their
+    # last reading near the office (06:00 UTC = 07:00 Lagos; run the next
+    # morning so people working late aren't proposed out at their desks).
+    'missing-clock-outs': {
+        'task': 'hr.tasks.missing_clock_outs',
+        'schedule': crontab(minute=0, hour=6),
+    },
     # Mark yesterday's (and any missed day's) no-shows absent
     # (23:30 UTC = 00:30 Lagos). Also registered by jobs/0005.
     'mark-absences': {

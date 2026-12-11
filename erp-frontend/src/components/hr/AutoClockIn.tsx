@@ -106,10 +106,14 @@ const AutoClockIn: React.FC = () => {
       const branch = status.branch;
       const wantClockIn =
         !status.is_clocked_in && !status.today?.clock_in && !!branch?.has_location;
-      const wantLog = !!status.office_hours?.now_within;
+      const inOfficeHours = !!status.office_hours?.now_within;
+      // Logged during office hours, and after them while still clocked in
+      // (so a late stay shows, and a forgotten clock-out can be proposed
+      // at the right time). Stops the moment they clock out.
+      const wantLog = inOfficeHours || !!status.is_clocked_in;
 
       // Office hours are over and they're still clocked in: remind once a day.
-      if (status.is_clocked_in && !wantLog && status.office_hours) {
+      if (status.is_clocked_in && !inOfficeHours && status.office_hours) {
         const hhmm = new Date().toTimeString().slice(0, 5);
         const key = `clockOutReminder:${status.date}`;
         if (hhmm >= status.office_hours.end && !localStorage.getItem(key)) {

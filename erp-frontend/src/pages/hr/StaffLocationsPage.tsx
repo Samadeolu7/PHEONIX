@@ -230,7 +230,9 @@ const WeakGpsReview: React.FC<{ date: string }> = ({ date }) => {
       await clockService.reviewWeakGps({ id: it.id, decision });
       success(
         decision === 'approve'
-          ? `${it.name} is clocked in from ${it.proposed_clock_in}.`
+          ? it.kind === 'clock_out'
+            ? `${it.name} is clocked out at ${it.proposed_time}.`
+            : `${it.name} is clocked in from ${it.proposed_time}.`
           : `Rejected; ${it.name}'s attendance is unchanged.`
       );
       queryClient.invalidateQueries({ queryKey: ['weak-gps', date] });
@@ -245,13 +247,20 @@ const WeakGpsReview: React.FC<{ date: string }> = ({ date }) => {
   return (
     <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-4">
       <h2 className="text-sm font-semibold text-amber-900">
-        Weak-GPS clock-ins{pending > 0 ? ` · ${pending} to review` : ''}
+        Attendance to review{pending > 0 ? ` · ${pending} waiting` : ''}
       </h2>
-      <p className="mt-0.5 text-xs text-amber-900/80">
-        Their phone&apos;s GPS was too weak to clock them in, but their readings put them near the
-        office for {data?.min_minutes ?? 60}+ minutes with nothing clearly away in between.
-        Approving clocks them in at their first such reading.
-      </p>
+      <ul className="mt-0.5 list-disc space-y-0.5 pl-4 text-xs text-amber-900/80">
+        <li>
+          <strong>Clock in</strong>: their phone&apos;s GPS was too weak to clock them in, but their
+          readings put them near the office for {data?.min_minutes ?? 60}+ minutes with nothing
+          clearly away in between. Approving clocks them in at their first such reading.
+        </li>
+        <li>
+          <strong>Clock out</strong>: still clocked in when the day ended (weak GPS or forgot).
+          Approving clocks them out at their last reading near the office; readings continue after
+          office hours while someone is clocked in, so late stays count.
+        </li>
+      </ul>
       <ul className="mt-3 divide-y divide-amber-200">
         {items.map(it => (
           <li key={it.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2 text-sm">
@@ -259,13 +268,28 @@ const WeakGpsReview: React.FC<{ date: string }> = ({ date }) => {
               <p className="font-medium text-gray-900">
                 {it.name}{' '}
                 <span className="font-normal text-gray-600">
-                  — clock in at <strong>{it.proposed_clock_in}</strong>
-                  {it.status === 'pending' &&
-                    it.current_clock_in &&
-                    ` (clocked in at ${it.current_clock_in} so far)`}
+                  {it.kind === 'clock_out' ? (
+                    <>
+                      — clock out at <strong>{it.proposed_time}</strong>
+                      {it.current_clock_in && ` (clocked in at ${it.current_clock_in})`}
+                    </>
+                  ) : (
+                    <>
+                      — clock in at <strong>{it.proposed_time}</strong>
+                      {it.status === 'pending' &&
+                        it.current_clock_in &&
+                        ` (clocked in at ${it.current_clock_in} so far)`}
+                    </>
+                  )}
                 </span>
               </p>
               <p className="text-xs text-gray-600">
+                {it.kind === 'clock_out' &&
+                  `Last near the office at ${it.to}${
+                    it.seen_away_at
+                      ? `, then seen away at ${it.seen_away_at}`
+                      : ', no readings after (Phoenix closed or phone off)'
+                  } · `}
                 {it.from}–{it.to} · {it.minutes} min · {it.readings_count} readings · typically{' '}
                 {distanceText(it.median_distance_meters)} from the office (radius{' '}
                 {distanceText(it.radius_meters)}), GPS ±{distanceText(it.median_accuracy_meters)}

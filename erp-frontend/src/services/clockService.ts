@@ -253,7 +253,9 @@ export interface WeakGpsClockIn {
   name: string;
   branch_name: string | null;
   date: string;
-  proposed_clock_in: string;
+  /** clock_in: weak GPS, from an hour of readings; clock_out: still clocked in when the day ended. */
+  kind: 'clock_in' | 'clock_out';
+  proposed_time: string;
   /** The run of readings that supports it (HH:MM). */
   from: string;
   to: string;
@@ -264,6 +266,9 @@ export interface WeakGpsClockIn {
   radius_meters: number | null;
   /** Their clock-in so far, if any (later than proposed). */
   current_clock_in: string | null;
+  current_clock_out: string | null;
+  /** Clock-out: first reading clearly away after the last one near the office. */
+  seen_away_at: string | null;
   status: 'pending' | 'approved' | 'rejected';
   reviewed_by: string | null;
   review_note: string;
