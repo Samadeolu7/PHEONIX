@@ -260,7 +260,9 @@ const WeakGpsReview: React.FC<{ date: string }> = ({ date }) => {
                 {it.name}{' '}
                 <span className="font-normal text-gray-600">
                   — clock in at <strong>{it.proposed_clock_in}</strong>
-                  {it.current_clock_in && ` (clocked in at ${it.current_clock_in} so far)`}
+                  {it.status === 'pending' &&
+                    it.current_clock_in &&
+                    ` (clocked in at ${it.current_clock_in} so far)`}
                 </span>
               </p>
               <p className="text-xs text-gray-600">
